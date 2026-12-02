@@ -112,6 +112,7 @@ export function MediaSelectionControls({
         </DropdownMenu>
       </div>
       <span className="storage-media-selection__total" role="status">
+        <h3 className="media-section-heading">{t("Selected files","Tệp đã chọn")}</h3>
         <strong>{t(`${number.format(count)} selected`,`${number.format(count)} tệp đã chọn`)}</strong>
         {count>0&&<small>{formatBytes(bytes)}{unknownSizes>0&&t(` · ${number.format(unknownSizes)} sizes unknown`,` · ${number.format(unknownSizes)} tệp chưa rõ dung lượng`)}
           {outsideView>0&&t(` · ${number.format(outsideView)} outside this view`,` · ${number.format(outsideView)} tệp ngoài chế độ xem này`)}</small>}

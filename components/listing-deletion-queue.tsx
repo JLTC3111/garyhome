@@ -1234,6 +1234,11 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
           {!holdView&&viewAllowsSelection&&!pageError&&eligibleTotal!==undefined&&eligibleTotal>unusedPageEligible.length&&<p className="storage-media-note">{t(
             `${number.format(eligibleTotal)} files eligible across all pages for this search.`,
             `${number.format(eligibleTotal)} tệp đủ điều kiện trên tất cả các trang của tìm kiếm này.`)}</p>}
+          {page?.available && !holdView && viewAllowsSelection && (
+            <h3 className="media-section-heading">
+              {t("Referenced Unused", "Tệp chưa sử dụng")}
+            </h3>
+          )}
           {page?.available&&!holdView&&(!page.counts||viewAllowsSelection||unusedSelection.rows.length>0)&&<MediaSelectionControls count={unusedSelection.rows.length} bytes={unusedSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
             unknownSizes={unusedSelection.rows.filter(item=>item.bytes===null).length} formatBytes={formatBytes}
             pageCount={unusedPageEligible.length} pageSelected={unusedPageEligible.filter(item=>unusedSelection.has(item.id)).length}

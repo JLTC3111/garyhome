@@ -321,7 +321,7 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
         {labels[value]} <b>{counts?number.format(counts[value]):"—"}</b>
       </button>)}
     </div>
-    <MediaSelectionControls count={selected.length} bytes={selected.reduce((sum,row)=>sum+(row.bytes??0),0)} unknownSizes={0}
+    <MediaSelectionControls title={t("Orphan Review", "Tệp Thừa")} count={selected.length} bytes={selected.reduce((sum,row)=>sum+(row.bytes??0),0)} unknownSizes={0}
       pageCount={pageEligible.length} pageSelected={pageEligible.filter(row=>selection.has(rowId(row))).length}
       formatBytes={formatBytes} allReason={blockedReason||(!page?.eligible?noEligible:"")}
       pageReason={blockedReason||(!pageEligible.length?t("No eligible files on this page.","Trang này không có tệp đủ điều kiện."):"")}

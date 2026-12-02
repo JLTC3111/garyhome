@@ -387,7 +387,7 @@ html[data-home-theme="dark"] .storage-media .storage-manual-actions > button.med
 .storage-media-selection__total { display:grid; gap:2px; color:var(--muted); overflow-wrap:anywhere; font-size:.875rem; line-height:1.25; }
 .storage-media-selection__total strong { color:var(--ink); font-variant-numeric:tabular-nums; }
 .storage-media-selection__total small,.storage-media-toolbar__action > small { color:var(--muted); font-size:.75rem; }
-.storage-media-toolbar__action { display:grid; justify-items:end; gap:4px; min-width:0; max-width:min(100%,25rem); text-align:end; margin-inline-start: auto;}
+.storage-media-toolbar__action { display:grid; justify-items:end; gap:4px; min-width:0; max-width:min(100%,25rem); text-align:end;}
 .storage-media-selection-menu[data-slot="dropdown-menu-content"] {
   z-index:90; min-width:0; width:max-content; max-width:min(22rem,calc(100vw - 24px));
   max-height:min(70dvh,var(--radix-dropdown-menu-content-available-height,70dvh)); overflow-y:auto; overscroll-behavior:contain; padding:4px;

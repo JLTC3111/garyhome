@@ -83,11 +83,17 @@ test('saved photo recovery and reversible holds use the authenticated database p
     assert.deepEqual(await read(second),[]);
     const checkpoint={key:'10000000-0000-4000-8000-000000000003',listingId:listing,title:'Fixture',savedAt:1,
       baseGallery:{images:[files[0],files[4]]},gallery:{images:[]},pending:[],
+      draft:{id:listing,title_en:'Unsaved title',title_vi:'',amenities:[],address:'Unsaved address'},
       removed:[{src:files[1]},{src:files[2]},{src:url(secondKey)}]};
     assert.equal(await rpc('home_media_gallery_checkpoints',[editor,checkpoint,false]),'saved');
     await as();
     assert.deepEqual(await value('select links value from private.home_media_edit_checkpoints where id=$1',[checkpoint.key]),[bucket+'/'+firstKeys[1]]);
+    await as('authenticated',other);
+    assert.deepEqual(await rpc('home_media_gallery_checkpoints',[other]),[]);
+    await assert.rejects(()=>rpc('home_media_gallery_checkpoints',[editor]),problem('42501'));
+    await assert.rejects(()=>rpc('home_media_gallery_checkpoints',[editor,checkpoint,true]),problem('42501'));
     await as('authenticated',editor);
+    assert.deepEqual((await rpc('home_media_gallery_checkpoints',[editor]))[0].draft,checkpoint.draft);
     assert.equal(await rpc('home_media_gallery_checkpoints',[editor,checkpoint,true]),'discarded');
     await assert.rejects(()=>restore(listing,all,before),problem('PT409'));
     await assert.rejects(()=>restore(listing,[visible[0],visible[0]],before),problem('PT409'));

@@ -15,9 +15,16 @@ import { HeaderAccountMenu } from "./header-account-menu";
 import { FloatingContact } from "./listing-author";
 import { ServiceAppsMenu } from "./service-apps";
 
-export function Brand({light=false,href="/",compact=false}:{light?:boolean;href?:string;compact?:boolean}){const {t,language}=useSite();return <Link className={`brand rental-brand ${light?"brand-light":""}`} href={href} aria-label={t("Gary Home homepage","Trang chủ Gary Home")}>{compact
-  ? <ContentImage className="studio-brand-mark" src="/favicon.svg" alt="" width={36} height={36}/>
-  : <><ContentImage src="/images/brand/gary-home-logo.png" alt="Gary Home" width={220} height={64} sizes="(max-width: 640px) 193px, 220px" loading="eager"/><small className="brand-tagline" lang={language}>{t("HANOI RENTALS","NHÀ CHO THUÊ HÀ NỘI")}</small></>}</Link>;}
+export function Brand({light=false,href="/",compact=false}:{light?:boolean;href?:string;compact?:boolean}){
+  const {t,language}=useSite();
+  const className=`brand rental-brand ${light?"brand-light":""}`;
+  const label=t("Gary Home homepage","Trang chủ Gary Home");
+  const logo=compact
+    ? <ContentImage className="studio-brand-mark" src="/favicon.svg" alt="" width={36} height={36}/>
+    : <><ContentImage src="/images/brand/gary-home-logo.png" alt="Gary Home" width={220} height={64} sizes="(max-width: 640px) 193px, 220px" loading="eager"/><small className="brand-tagline" lang={language}>{t("HANOI RENTALS","NHÀ CHO THUÊ HÀ NỘI")}</small></>;
+  return href.startsWith("https://")?<a className={className} href={href} aria-label={label}>{logo}</a>:
+    <Link className={className} href={href} aria-label={label}>{logo}</Link>;
+}
 export function Header(){
  const {t,content}=useSite(),pathname=usePathname(),path=unlocalizedPath(pathname);
  const [open,setOpen]=useState(false),[dropdown,setDropdown]=useState<"districts"|"about"|null>(null);

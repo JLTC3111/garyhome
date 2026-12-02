@@ -3,10 +3,10 @@ import { imageOriginalFilename } from "./image-filenames";
 import { imageOptimizationErrorText, optimizeImage, propertyPhoto } from "./image-optimization.mjs";
 import { uploadListingFile, type ListingUploadProgress } from "./listing-file-upload";
 import { PROPERTY_IMAGE_MAX_BYTES, PROPERTY_IMAGE_SOURCE_MAX_BYTES, PROPERTY_IMAGE_BUCKET, propertyImageFormat, propertyPhotoStorageKey } from "./property-photo-files";
-import type { PlannedListingPhoto } from "./listing-gallery-checkpoint";
+import { matchesPlannedPhoto, type PlannedListingPhoto } from "./listing-gallery-checkpoint";
 
 export { PROPERTY_IMAGE_MAX_BYTES, PROPERTY_IMAGE_BUCKET };
-const uploadPaths = new WeakMap<File, { scope: string; path: string }>();
+const uploadPaths = new WeakMap<File, { scope: string; actor?: string; path: string; started?: boolean }>();
 const encodedPhotos = new WeakMap<File, Awaited<ReturnType<typeof optimizeImage>>>();
 
 const unsupportedImage = "This file is not a supported image. Choose a JPG, PNG, WebP, or AVIF file.";
@@ -94,13 +94,28 @@ export async function uploadPropertyImage(db: SupabaseClient, file: File, signal
   const {listingId,onPlanned,...progress}=options;
   const scope=listingId ? `properties/listings/${listingId}` : "properties";
   let attempt = uploadPaths.get(file);
-  if (!attempt || attempt.scope!==scope) {
-    attempt={scope,path:propertyPhotoStorageKey(originalFilename,prepared.extension,crypto.randomUUID(),listingId)};
+  if (!attempt || attempt.scope!==scope || attempt.actor!==options.expectedUserId) {
+    attempt={scope,actor:options.expectedUserId,path:propertyPhotoStorageKey(originalFilename,prepared.extension,crypto.randomUUID(),listingId)};
     uploadPaths.set(file, attempt);
   }
-  await onPlanned?.({path:attempt.path,url:db.storage.from(PROPERTY_IMAGE_BUCKET).getPublicUrl(attempt.path).data.publicUrl,
-    filename:originalFilename,bytes:prepared.body.size,mime:prepared.contentType});
+  if(onPlanned||attempt.started){
+    const storage=db.storage.from(PROPERTY_IMAGE_BUCKET);
+    const planned={path:attempt.path,url:storage.getPublicUrl(attempt.path).data.publicUrl,
+      filename:originalFilename,bytes:prepared.body.size,mime:prepared.contentType};
+    await onPlanned?.(planned);
+    signal?.throwIfAborted();
+    if(attempt.started){
+      const existing=await storage.info(attempt.path).catch(()=>null);
+      signal?.throwIfAborted();
+      if(existing?.data&&!existing.error&&matchesPlannedPhoto(planned,existing.data)){
+        uploadPaths.delete(file);
+        encodedPhotos.delete(file);
+        return planned.url;
+      }
+    }
+  }
   try {
+    attempt.started=true;
     const url = await uploadListingFile({ client: db, file: prepared.body, resumeKey: file, bucket: PROPERTY_IMAGE_BUCKET,
       path: attempt.path, contentType: prepared.contentType, originalFilename, ...progress, signal });
     uploadPaths.delete(file);

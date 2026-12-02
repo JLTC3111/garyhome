@@ -8,8 +8,8 @@ import { CUSTOMER_ACCOUNT_URL, STAFF_PORTAL_ORIGIN } from "@/lib/site-origin";
 export function PortalSwitcher({ active }: { active: "customer" | "staff" }) {
   const { t } = useSite();
   return <nav className="portal-switcher" aria-label={t("Login portals", "Cổng đăng nhập")}>
-    <Link href={CUSTOMER_ACCOUNT_URL} className={active === "customer" ? "active portal-switcher-customer" : "portal-switcher-customer"} aria-current={active === "customer" ? "page" : undefined}><UserRound size={17}/>{t("Customer portal", "Cổng khách hàng")}</Link>
-    <Link href={`${STAFF_PORTAL_ORIGIN}/admin`} className={active === "staff" ? "active portal-switcher-staff" : "portal-switcher-staff"} aria-current={active === "staff" ? "page" : undefined}><ShieldCheck size={17}/>{t("Staff portal", "Cổng nhân viên")}</Link>
+    <a href={CUSTOMER_ACCOUNT_URL} className={active === "customer" ? "active portal-switcher-customer" : "portal-switcher-customer"} aria-current={active === "customer" ? "page" : undefined}><UserRound size={17}/>{t("Customer portal", "Cổng khách hàng")}</a>
+    <a href={`${STAFF_PORTAL_ORIGIN}/admin`} className={active === "staff" ? "active portal-switcher-staff" : "portal-switcher-staff"} aria-current={active === "staff" ? "page" : undefined}><ShieldCheck size={17}/>{t("Staff portal", "Cổng nhân viên")}</a>
   </nav>;
 }
 

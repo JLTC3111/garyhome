@@ -36,7 +36,7 @@ function harness(t,{session=true,configured=true,transport,encode}={}){
     calls.push(input);if(transport)return transport(input);
     return 'https://unit-test.invalid/storage/v1/object/public/'+input.bucket+'/'+input.path;
    }};
-   if(id.startsWith('.'))return load(path.resolve(path.dirname(file),id+'.ts'));
+   if(id.startsWith('.'))return load(path.resolve(path.dirname(file),id.endsWith('.ts')?id:id+'.ts'));
    return require(id);
   }
   vm.runInThisContext('(function(exports,require,module){'+source+'\n})',{filename:file})(loaded.exports,dependency,loaded);
@@ -95,7 +95,7 @@ test('listing uploads reserve a per-listing path and retry the same key',async t
   if(first){first=false;throw new Error('Failed to fetch');}
   return input.path;
  }});
- h.db.storage={from:bucket=>({getPublicUrl:path=>({data:{publicUrl:`https://unit-test.invalid/storage/v1/object/public/${bucket}/${path}`}})})};
+ h.db.storage={from:bucket=>({info:async()=>({data:null}),getPublicUrl:path=>({data:{publicUrl:`https://unit-test.invalid/storage/v1/object/public/${bucket}/${path}`}})})};
  const file=new File([jpeg],'Living room.jpg.jpg');
  const planned=[];
  await assert.rejects(h.uploadPropertyImage(h.db,file,undefined,{listingId,onPlanned:photo=>{
@@ -169,4 +169,18 @@ test('upload errors distinguish permissions, authentication, size, type and conn
  ]){
   const message=h.imageUploadError(error);assert.match(message,pattern);assert.equal(h.imageUploadError(new Error(message)),message);
  }
+});
+
+test('retry reuses a completed object when the first upload acknowledgement was lost',async t=>{
+ const h=harness(t,{transport:()=>{throw new Error('Failed to fetch');}});
+ const listingId='11111111-1111-4111-8111-111111111111';
+ h.db.storage={from:bucket=>({
+  getPublicUrl:name=>({data:{publicUrl:'https://unit-test.invalid/'+bucket+'/'+name}}),
+  info:async name=>({data:{name,bucketId:bucket,size:jpeg.length,contentType:'image/jpeg'}})
+ })};
+ const file=new File([jpeg],'Room.jpg');
+ await assert.rejects(h.uploadPropertyImage(h.db,file,undefined,{listingId}),/connection failed/);
+ const path=h.calls[0].path;
+ assert.equal(await h.uploadPropertyImage(h.db,file,undefined,{listingId}),'https://unit-test.invalid/property-media/'+path);
+ assert.equal(h.calls.length,1);
 });

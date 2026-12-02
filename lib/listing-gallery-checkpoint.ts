@@ -9,6 +9,7 @@ export type GalleryCheckpoint = {
   baseVersion: string | null;
   baseGallery: ListingGallery;
   gallery: ListingGallery;
+  draft?: Property;
   pending: PlannedListingPhoto[];
   removed?: WorkingPhotoRemoval[];
   title: string;
@@ -70,6 +71,7 @@ export function pendingListingPhotos(checkpoint: GalleryCheckpoint, gallery: Lis
 
 export function canResumeGallery(checkpoint: GalleryCheckpoint, saved: Property | null): boolean {
   if (!saved) return checkpoint.baseVersion === null;
+  if (checkpoint.draft) return checkpoint.baseVersion !== null && sameListingVersion(checkpoint.baseVersion, saved.updated_at);
   const matches = (planned: ListingGallery) => sameJson(planned, listingGallery({ ...saved,
     video_url: planned.video_url===undefined?undefined:saved.video_url }));
   return (checkpoint.baseVersion !== null && sameListingVersion(checkpoint.baseVersion, saved.updated_at)) ||
@@ -83,6 +85,8 @@ export function isGalleryCheckpoint(candidate: unknown): candidate is GalleryChe
     Number.isSafeInteger(value.savedAt) && Array.isArray(value.baseGallery?.images) && Array.isArray(value.gallery?.images) &&
     value.gallery.images.length <= 40 && value.gallery.images.every(image => typeof image === "string") &&
     [value.baseGallery.video_url,value.gallery.video_url].every(video => video==null || typeof video === "string") &&
+    (value.draft===undefined || value.draft?.id===value.listingId && Array.isArray(value.draft.amenities) &&
+      typeof value.draft.title_en==="string" && typeof value.draft.title_vi==="string") &&
     (value.removed===undefined || Array.isArray(value.removed)&&value.removed.every(isWorkingPhotoRemoval)) &&
     Array.isArray(value.pending) && value.pending.every(photo => typeof photo?.path === "string" &&
       photo.path.startsWith(`properties/listings/${value.listingId}/`) && typeof photo.url === "string" &&

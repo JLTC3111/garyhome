@@ -6,7 +6,7 @@ import type { WorkingPhotoRemoval } from "@/lib/listing-photo-recovery";
 import type { useSite } from "./site-context";
 
 type EditTask = ReturnType<typeof useSite>["editorTask"];
-type Edit = { actor: string; initial: ListingGallery; checkpoint: GalleryCheckpoint; stored: boolean };
+type Edit = { actor: string; initial: ListingGallery; base: Property; checkpoint: GalleryCheckpoint; stored: boolean };
 type Checkpoints = { actor?: string; entries: GalleryCheckpoint[] };
 const nextRevision = (checkpoint: GalleryCheckpoint) => Math.max(Date.now(), checkpoint.savedAt + 1);
 
@@ -15,6 +15,7 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
   const remote = useRef<Checkpoints>({entries: []});
   const requests = useRef(new Map<string, Promise<boolean>>());
   const actorRef = useRef(actor);
+  const scheduled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [saved, setSaved] = useState<Checkpoints>({entries: []});
   const [localIssue, setLocalIssue] = useState(false);
   const [syncIssue, setSyncIssue] = useState(false);
@@ -67,7 +68,8 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
         }
         refresh(account);
         setSyncIssue(false);
-        return result==="saved"||result==="legacy"||discard&&result==="discarded";
+        return result==="saved"||discard&&result==="discarded"||result==="legacy"&&
+          (discard||localEntries(account).some(value=>value.key===checkpoint.key&&value.savedAt>=checkpoint.savedAt));
       } catch {
         if(actorRef.current===account)setSyncIssue(true);
         return false;
@@ -84,7 +86,14 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     if(actor)refresh(actor);
     const onStorage = (event: StorageEvent) => { if(actor&&event.key?.startsWith(`gary-home:gallery:${actor}:`))refresh(actor); };
     window.addEventListener("storage",onStorage);
-    return ()=>window.removeEventListener("storage",onStorage);
+    return ()=>{
+      actorRef.current=undefined;
+      active.current=null;
+      remote.current={entries:[]};
+      requests.current.clear();
+      clearTimeout(scheduled.current);
+      window.removeEventListener("storage",onStorage);
+    };
     // Local changes are also read synchronously as checkpoints are written.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actor]);
@@ -119,14 +128,22 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[actor,editorTask]);
 
-  function persist(entry: Edit) {
-    if(entry.checkpoint.pending.length||entry.checkpoint.removed?.length||!sameJson(entry.checkpoint.gallery,entry.initial)){
+  function persist(entry: Edit, defer = false) {
+    if(actorRef.current!==entry.actor)return Promise.resolve(false);
+    clearTimeout(scheduled.current);
+    if(entry.checkpoint.pending.length||entry.checkpoint.removed?.length||!sameJson(entry.checkpoint.gallery,entry.initial)||
+      entry.checkpoint.draft&&!sameJson(entry.checkpoint.draft,entry.base)){
       try {
         storeGalleryCheckpoint(window.localStorage,entry.actor,entry.checkpoint);
         setLocalIssue(false);
       } catch { setLocalIssue(true); }
       entry.stored=true;
       refresh(entry.actor);
+      if(defer){
+        const checkpoint=entry.checkpoint;
+        scheduled.current=setTimeout(()=>void sync(entry.actor,checkpoint),650);
+        return Promise.resolve(true);
+      }
       return sync(entry.actor,entry.checkpoint);
     }
     if(!entry.stored)return Promise.resolve(true);
@@ -141,9 +158,9 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     if (!actor) return;
     const initial = listingGallery(current);
     const checkpoint = {key:crypto.randomUUID(), listingId:current.id, baseVersion:isNew?null:current.updated_at,baseGallery:initial,
-      gallery:recovered?{...initial,...recovered.gallery}:initial, pending:recovered?.pending??[], removed:recovered?.removed,
+      gallery:recovered?{...initial,...recovered.gallery}:initial, draft:recovered?.draft, pending:recovered?.pending??[], removed:recovered?.removed,
       title:current.title_en||current.title_vi, savedAt:Date.now()};
-    const entry = {actor,initial,checkpoint,stored:false};
+    const entry = {actor,initial,base:current,checkpoint,stored:false};
     active.current=entry;
     if (recovered) {
       // Keep the original recovery copy until the replacement has been recorded.
@@ -155,9 +172,12 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     const entry=active.current;
     if (!property || !entry || entry.actor!==actor || entry.checkpoint.listingId!==property.id) return;
     const gallery=listingGallery(property), pending=pendingListingPhotos(entry.checkpoint,gallery);
-    if (sameJson(gallery,entry.checkpoint.gallery)&&pending.length===entry.checkpoint.pending.length&&sameJson(removed,entry.checkpoint.removed??[])) return;
-    entry.checkpoint={...entry.checkpoint,gallery,pending,removed,title:property.title_en||property.title_vi,savedAt:nextRevision(entry.checkpoint)};
-    void persist(entry);
+    if (sameJson(gallery,entry.checkpoint.gallery)&&pending.length===entry.checkpoint.pending.length&&sameJson(removed,entry.checkpoint.removed??[])&&
+      sameJson(property,entry.checkpoint.draft??entry.base)) return;
+    const mediaChanged=!sameJson(gallery,entry.checkpoint.gallery)||pending.length!==entry.checkpoint.pending.length||
+      !sameJson(removed,entry.checkpoint.removed??[]);
+    entry.checkpoint={...entry.checkpoint,gallery,draft:property,pending,removed,title:property.title_en||property.title_vi,savedAt:nextRevision(entry.checkpoint)};
+    void persist(entry,!mediaChanged);
     // Preserve the media values before the next interaction with the editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actor,property,removed]);
@@ -181,14 +201,15 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     hasChanges(current: Property) {
       const entry=active.current;
       return !!entry&&entry.actor===actor&&entry.checkpoint.listingId===current.id&&
-        (entry.checkpoint.pending.length>0||!!entry.checkpoint.removed?.length||!sameJson(listingGallery(current),entry.initial));
+        (entry.checkpoint.pending.length>0||!!entry.checkpoint.removed?.length||!sameJson(current,entry.base));
     },
     confirm(current: Property, confirmed: Property, keepRemovals=false) {
       if(!keepRemovals)setRemoved([]);
       const entry=active.current;
       if (!entry||entry.actor!==actor||entry.checkpoint.listingId!==current.id) return;
       entry.initial=listingGallery(confirmed);
-      entry.checkpoint={...entry.checkpoint,baseVersion:confirmed.updated_at,baseGallery:entry.initial,removed:keepRemovals?entry.checkpoint.removed:undefined,
+      entry.base=keepRemovals?{...entry.base,...entry.initial,source_url:confirmed.source_url,updated_at:confirmed.updated_at}:confirmed;
+      entry.checkpoint={...entry.checkpoint,baseVersion:confirmed.updated_at,baseGallery:entry.initial,gallery:entry.initial,draft:undefined,removed:keepRemovals?entry.checkpoint.removed:undefined,
         pending:pendingListingPhotos(entry.checkpoint,entry.initial),savedAt:nextRevision(entry.checkpoint)};
       void persist(entry);
     },

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canResumeGallery, confirmedListingWrite, getGalleryCheckpoints, listingGallery, matchesPlannedPhoto,
+import {canResumeGallery, confirmedListingWrite, getGalleryCheckpoints, isGalleryCheckpoint, listingGallery, matchesPlannedPhoto,
   pendingListingPhotos, removeGalleryCheckpoint, sameListingVersion, storeGalleryCheckpoint} from '../lib/listing-gallery-checkpoint.ts';
 import {recoverGallery} from '../scripts/recover-listing-gallery.mjs';
 import {mergeSavedPhotoRestoration, removeWorkingPhotos, restoreWorkingPhotos} from '../lib/listing-photo-recovery.ts';
@@ -103,4 +103,14 @@ test('GH-645 recovery verifies 14 object identities, preserves metadata and read
   current={...saved,updated_at:updated};
   await assert.rejects(recoverGallery({...actions,apply:true}),/draft or gallery changed/);
   assert.equal(writes,1);
+});
+
+test('full drafts keep listing fields and require the saved listing version before reopening',()=>{
+  const draft={...saved,title_en:'Unsaved title',title_vi:'',address:'Unsaved address',price:1700,amenities:['Pool']};
+  const full={...checkpoint,draft};
+  assert.equal(isGalleryCheckpoint(JSON.parse(JSON.stringify(full))),true);
+  assert.equal(isGalleryCheckpoint({...full,draft:{...draft,id:'different-listing'}}),false);
+  assert.equal(canResumeGallery(full,saved),true);
+  assert.equal(canResumeGallery(full,{...saved,updated_at:updated}),false);
+  assert.equal(canResumeGallery({...full,baseVersion:null},null),true);
 });

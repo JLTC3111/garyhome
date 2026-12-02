@@ -15,7 +15,6 @@ import { RentalPropertyFields } from "./rental-property-fields";
 import { AMENITIES, RENTAL_TYPES, isPublicRental, typeLabel, listingCode } from "@/lib/rentals";
 import { SelectField } from "./select-field";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, Mail, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, RefreshCw, Save, Phone, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images } from "lucide-react";
 import { StudioShell } from "./studio-sidebar";
 import { useSite } from "./site-context";
@@ -79,6 +78,12 @@ const amenityOptions=Object.keys(AMENITIES);
 const emptyProperty=():Property=>({id:crypto.randomUUID(),slug:"",title_en:"",title_vi:"",description_en:"",description_vi:"",district_slug:"tay-ho",address:"",price:null,price_max:null,price_vnd:null,price_vnd_max:null,currency:"USD",listing_type:"rent",property_type:"Apartment",bedrooms:1,bathrooms:null,area_sqm:null,amenities:[],images:[],featured:false,status:"draft",availability:"on_request",source_url:null,sort_order:100,created_at:new Date().toISOString(),updated_at:new Date().toISOString()});
 
 export function AdminPage() {
+  const {user,editor,demo}=useSite();
+  const workspace=demo?"preview":user&&editor?user.id:"signed-out";
+  return <AdminWorkspace key={workspace}/>;
+}
+
+function AdminWorkspace() {
   const site=useSite();const {content,setContent,configured,ready,client,user,editor,demo,enterDemo,exitDemo,studioDataReady,enquiries,setEnquiries,notice,refresh,language,editorTask,reconnect,sessionPhase}=site;
   const text=useStudioText();
   const publicHome = CANONICAL_SITE_ORIGIN + localizedPath("/", language);
@@ -104,7 +109,11 @@ export function AdminPage() {
   ];
   const [refreshing,setRefreshing]=useState(false);
   const [workspaceLoadFailed,setWorkspaceLoadFailed]=useState(false);
-  const lastAccount=useRef<string|null>(null);const currentAccount=useRef(user?.id);useLayoutEffect(()=>{currentAccount.current=user?.id;},[user?.id]);
+  const currentAccount=useRef(user?.id);
+  useLayoutEffect(()=>{
+    currentAccount.current=user?.id;
+    return ()=>{currentAccount.current=undefined;};
+  },[user?.id]);
   const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [authBusy,setAuthBusy]=useState(false);const [resetMode,setResetMode]=useState(false);
   const accountId=user?.id;
   const gallery=useListingGalleryCheckpoint(!demo&&editor?accountId:undefined,editing,editorTask);
@@ -173,8 +182,9 @@ export function AdminPage() {
           const url=storage.getPublicUrl(photo.path).data.publicUrl;
           if(url!==photo.url||propertyPhotoPath(url)!==photo.path){pending.push(photo);continue;}
           if(draft.images.includes(url))continue;
-          const {data,error}=await storage.info(photo.path);
-          if(error||!data||!matchesPlannedPhoto(photo,data)){pending.push(photo);continue;}
+          const info=await storage.info(photo.path).catch(()=>null);
+          abort.throwIfAborted();
+          if(!info?.data||info.error||!matchesPlannedPhoto(photo,info.data)){pending.push(photo);continue;}
           draft.images.push(url);
           draft.image_filenames=addImageFilename(draft.image_filenames,url,photo.filename);
         }
@@ -188,7 +198,7 @@ export function AdminPage() {
       const base=recovered.saved??{...emptyProperty(),id:checkpoint.listingId,title_en:checkpoint.title,
         author_id:defaultListingAuthorId(content.authors||[],actor)};
       gallery.begin(base,!recovered.saved,{...checkpoint,gallery:recovered.draft,pending:recovered.pending});
-      setNewPropertyId(recovered.saved?null:base.id);setEditing({...base,...recovered.draft});
+      setNewPropertyId(recovered.saved?null:base.id);setEditing({...base,...checkpoint.draft,...recovered.draft});
       if(recovered.pending.length)setError(site.t("Some uploads are still unconfirmed. Reconnect or select those original files again. Confirmed photos are in the gallery.","Một số ảnh tải lên chưa được xác nhận. Hãy kết nối lại hoặc chọn lại tệp gốc. Các ảnh đã xác nhận có trong bộ ảnh."));
     } catch {
       if(actor===currentAccount.current&&!controller.signal.aborted)setError(site.t("Couldn’t check the saved listing or uploads. Reconnect and try recovery again.","Không thể kiểm tra tin đăng hoặc ảnh tải lên. Hãy kết nối lại rồi thử khôi phục."));
@@ -226,10 +236,6 @@ export function AdminPage() {
     });
     return()=>{cancelled=true;};
   },[accountId,editor,client,refresh]);
-  useLayoutEffect(()=>{
-    // Clear private workspace state before a different account can paint it.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPendingDelete(null);setDeleteError("");setBusy(false);setPhotoTransfer(false);setOpeningProperty(null);setMediaFilenames({});setError("");reading.current.clear();if(accountId){if(lastAccount.current && lastAccount.current!==accountId){setEditing(null);setNewPropertyId(null);setArea(null);setLead(null);setSettingsDraft(null);setTeamDraft(emptyTeamDraft());setCustomerDraft(null);setError("");}lastAccount.current=accountId;}},[accountId]);
   function discardStaffDrafts(){
     setEditing(null);setNewPropertyId(null);setArea(null);setLead(null);setSettingsDraft(null);setTeamDraft(emptyTeamDraft());setCustomerDraft(null);
   }
@@ -509,7 +515,7 @@ export function AdminPage() {
   const authConnectionLabel=site.t("Connecting to sign-in…", "Đang kết nối để đăng nhập…");
   if(!demo&&configured&&(!site.sessionResolved||site.staffPasswordReminderPending))return <SessionGate label={site.t("Checking staff access…", "Đang kiểm tra quyền truy cập nhân viên…")}
     connectionLabel={authConnectionLabel}/>;
-  if(!demo && !(user&&editor))return <div className="admin-auth"><div className="admin-auth-intro"><div className="admin-auth-header"><BackNavigation/><Brand light href={publicHome}/><LanguageSwitcher light/></div><div><h1>{text("Staff portal.")}</h1><p>{text("For the Gary Home team: manage listings, customers, viewings and site content.")}</p></div><Link href={publicHome}><ArrowLeft size={16}/>{text("Back to the website")}</Link></div><div className="admin-login"><PortalSwitcher active="staff"/><div className="eyebrow">{text("STAFF ACCESS · ASSIGNED ACCOUNTS")}</div><h2>{configured?resetMode?text("Reset staff password."):text("Staff sign in."):site.seedPreview?text("Your workspace is ready."):text("Staff sign-in is temporarily unavailable.")}</h2>{configured?<><p>{user?(sessionPhase!=="ready"?text("We’re checking your editor access. Reconnect if this does not finish."):text("Signed in as {email}. Studio requires an account assigned by a higher-level team member.",{email:user.email||""})):resetMode?text("Enter your team email to request a password reset."):text("Use your assigned company or Gmail address. Staff access must be granted by a higher-level team member.")}</p>{!user?<form onSubmit={signIn} className="enquiry-form" aria-label={text("Staff account access")}><label>{text("Staff email / owner account")}<input name="email" type="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" placeholder="you@garyhome.com" required/></label>{!resetMode&&<label>{text("Password")}<PasswordInput inputProps={{"name":"password","required":true,"autoComplete":"current-password"}}/></label>}{error&&<div className="form-error" role="alert">{text(error)}</div>}<button className="button" disabled={authBusy||!ready||!client}>{authBusy?text("Please wait…"):resetMode?text("Request reset link"):text("Sign in as staff")}<ArrowRight size={17}/></button>{!ready?<DelayedLattice operation="authentication" label={authConnectionLabel}/>:!client?<div className="form-error" role="alert">{site.t("Sign-in could not connect.", "Không thể kết nối để đăng nhập.")} <button type="button" className="text-link" onClick={()=>void reconnect()}>{text("Reconnect")}</button></div>:null}<button type="button" className="text-link" onClick={()=>{setResetMode(!resetMode);setError("");}}>{resetMode?text("Back to sign in"):text("Forgot your password?")}</button></form>:<div className="staff-account-choice"><Link href={CUSTOMER_ACCOUNT_URL} className="button button-outline">{text("Open customer portal")}<ArrowUpRight size={16}/></Link><button className="text-link" disabled={authBusy} onClick={()=>void signOut()}>{text("Sign out and use a staff account")}</button></div>}</>:site.seedPreview?<><p>{text("The CMS is built and ready for your Supabase project. Explore its working browser preview while the account connection is being completed.")}</p><div className="admin-preview-explainer"><Check size={16}/>{text("Create and edit property listings")}<br/><Check size={16}/>{text("Manage photos, neighbourhoods, and site content")}<br/><Check size={16}/>{text("Review preview viewing requests")}</div><button className="button" onClick={enterDemo}>{text("Explore the CMS preview")}<ArrowRight size={17}/></button><p className="small muted">{text("Preview edits are saved only in this browser. Live sign-in, uploads, and shared data become available once Supabase is connected.")}</p></>:<p className="form-error" role="status">{text("Staff sign-in is temporarily unavailable.")}</p>}<p className="staff-login-password-help">{text("Sign in with the password you chose after verifying your email. Your Home role is granted separately by a higher-level team member.")}</p><div className="staff-access-note"><ShieldCheck size={17}/><p>{text("Staff accounts are created or assigned by a higher-level team member. Contact your team manager to request access.")}</p></div><Link href={CUSTOMER_ACCOUNT_URL} className="portal-other-link"><Users size={19}/><span><strong>{text("Looking for a home?")}</strong><small>{text("Customer sign in and registration")}</small></span><ArrowUpRight size={17}/></Link></div></div>;
+  if(!demo && !(user&&editor))return <div className="admin-auth"><div className="admin-auth-intro"><div className="admin-auth-header"><BackNavigation fallbackHref={publicHome}/><Brand light href={publicHome}/><LanguageSwitcher light/></div><div><h1>{text("Staff portal.")}</h1><p>{text("For the Gary Home team: manage listings, customers, viewings and site content.")}</p></div><a href={publicHome}><ArrowLeft size={16}/>{text("Back to the website")}</a></div><div className="admin-login"><PortalSwitcher active="staff"/><div className="eyebrow">{text("STAFF ACCESS · ASSIGNED ACCOUNTS")}</div><h2>{configured?resetMode?text("Reset staff password."):text("Staff sign in."):site.seedPreview?text("Your workspace is ready."):text("Staff sign-in is temporarily unavailable.")}</h2>{configured?<><p>{user?(sessionPhase!=="ready"?text("We’re checking your editor access. Reconnect if this does not finish."):text("Signed in as {email}. Studio requires an account assigned by a higher-level team member.",{email:user.email||""})):resetMode?text("Enter your team email to request a password reset."):text("Use your assigned company or Gmail address. Staff access must be granted by a higher-level team member.")}</p>{!user?<form onSubmit={signIn} className="enquiry-form" aria-label={text("Staff account access")}><label>{text("Staff email / owner account")}<input name="email" type="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" placeholder="you@garyhome.com" required/></label>{!resetMode&&<label>{text("Password")}<PasswordInput inputProps={{"name":"password","required":true,"autoComplete":"current-password"}}/></label>}{error&&<div className="form-error" role="alert">{text(error)}</div>}<button className="button" disabled={authBusy||!ready||!client}>{authBusy?text("Please wait…"):resetMode?text("Request reset link"):text("Sign in as staff")}<ArrowRight size={17}/></button>{!ready?<DelayedLattice operation="authentication" label={authConnectionLabel}/>:!client?<div className="form-error" role="alert">{site.t("Sign-in could not connect.", "Không thể kết nối để đăng nhập.")} <button type="button" className="text-link" onClick={()=>void reconnect()}>{text("Reconnect")}</button></div>:null}<button type="button" className="text-link" onClick={()=>{setResetMode(!resetMode);setError("");}}>{resetMode?text("Back to sign in"):text("Forgot your password?")}</button></form>:<div className="staff-account-choice"><a href={CUSTOMER_ACCOUNT_URL} className="button button-outline">{text("Open customer portal")}<ArrowUpRight size={16}/></a><button className="text-link" disabled={authBusy} onClick={()=>void signOut()}>{text("Sign out and use a staff account")}</button></div>}</>:site.seedPreview?<><p>{text("The CMS is built and ready for your Supabase project. Explore its working browser preview while the account connection is being completed.")}</p><div className="admin-preview-explainer"><Check size={16}/>{text("Create and edit property listings")}<br/><Check size={16}/>{text("Manage photos, neighbourhoods, and site content")}<br/><Check size={16}/>{text("Review preview viewing requests")}</div><button className="button" onClick={enterDemo}>{text("Explore the CMS preview")}<ArrowRight size={17}/></button><p className="small muted">{text("Preview edits are saved only in this browser. Live sign-in, uploads, and shared data become available once Supabase is connected.")}</p></>:<p className="form-error" role="status">{text("Staff sign-in is temporarily unavailable.")}</p>}<p className="staff-login-password-help">{text("Sign in with the password you chose after verifying your email. Your Home role is granted separately by a higher-level team member.")}</p><div className="staff-access-note"><ShieldCheck size={17}/><p>{text("Staff accounts are created or assigned by a higher-level team member. Contact your team manager to request access.")}</p></div><a href={CUSTOMER_ACCOUNT_URL} className="portal-other-link"><Users size={19}/><span><strong>{text("Looking for a home?")}</strong><small>{text("Customer sign in and registration")}</small></span><ArrowUpRight size={17}/></a></div></div>;
   function refreshWorkspace(){
     if(refreshing)return;
     const requestingUser=user?.id;
@@ -607,7 +613,7 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
   const text=useStudioText();const {language,content,t,demo,editorTask}=useSite();
   const automaticUrl=isListingUrlAutomatic(isNew,content.properties.find(row=>row.id===p.id));
   const uploadsActive=useRef(true);const uploadController=useRef<AbortController|null>(null);
-  useEffect(()=>{uploadsActive.current=true;return()=>{uploadsActive.current=false;uploadController.current?.abort();};},[]);
+  useLayoutEffect(()=>{uploadsActive.current=true;return()=>{uploadsActive.current=false;uploadController.current?.abort();};},[]);
   const [videoUploading,setVideoUploading]=useState(false);
   const [uploading,setUploading]=useState(false);const [uploadError,setUploadError]=useState("");const [failedUploadFile,setFailedUploadFile]=useState("");const [imageUrl,setImageUrl]=useState("");
   const uploadAttempt=useRef(0);
@@ -624,9 +630,15 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
     setRecoveryIssue("");
     void editorTask(async(db,signal)=>{
       const {data,error}=await db.rpc("home_listing_photo_recovery",{p_listing:p.id}).abortSignal(AbortSignal.any([signal,controller.signal]));
+      if(error?.code==="PGRST202"||error?.code==="42883")return null;
       if(error)throw error;
       if(!Array.isArray(data?.items))throw new Error("restore_unavailable");
-      if(!controller.signal.aborted)setSavedPhotos(data.items);
+      return data.items;
+    }).then(items=>{
+      if(!controller.signal.aborted){
+        setSavedPhotos(items??[]);
+        if(items===null)setRecoveryIssue("recovery_setup");
+      }
     }).catch(()=>{
       if(!controller.signal.aborted){setSavedPhotos([]);setRecoveryIssue("recovery_read");}
     });
@@ -637,6 +649,7 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
       "Tin đăng đã thay đổi. Nội dung đang sửa vẫn còn mở. Hãy mở lại tin đăng để kiểm tra khôi phục."):
     recoveryIssue==="media_busy"?t("A media operation is in progress. Try restoring again shortly.",
       "Đang có thao tác trên tệp. Hãy thử khôi phục lại sau giây lát."):
+    recoveryIssue==="recovery_setup"?t("Saved photo recovery is temporarily unavailable. You can still edit and upload photos.","Tính năng khôi phục ảnh đã lưu tạm thời không khả dụng. Bạn vẫn có thể chỉnh sửa và tải ảnh lên."):
     recoveryIssue==="recovery_read"?t("Couldn’t load recoverable photos.","Không thể tải ảnh có thể khôi phục."):
     recoveryIssue?t("The selected photos couldn’t be restored. Refresh recovery and try again.",
       "Không thể khôi phục ảnh đã chọn. Hãy làm mới tệp khôi phục rồi thử lại."):"";
@@ -676,27 +689,40 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
     }
   }
   async function uploadPhotos(files:File[]){
-    if(!files.length||mediaBusy||restoreFlight.current)return;
+    if(!files.length||mediaBusy||restoreFlight.current||uploadController.current)return;
     if(p.images.length+files.length>40){setFailedUploadFile("");setUploadError("A listing can contain up to 40 photos.");return;}
     const controller=new AbortController();uploadController.current=controller;
     onPhotoTransfer(true);setUploading(true);setUploadError("");setFailedUploadFile("");setRetryFiles([]);
-    let remaining=files;
-    try{for(const file of files){
-      if(!uploadsActive.current||controller.signal.aborted)break;
-      const filename=imageOriginalFilename(file.name);setFailedUploadFile(filename);
-      const attempt={id:++uploadAttempt.current,filename};
-      setPhotoUpload({...attempt,progress:{phase:"preparing"}});
-      const url=await upload(file,{listingId:p.id,onPlanned,signal:controller.signal,onProgress:progress=>{
-        if(uploadsActive.current&&!controller.signal.aborted)setPhotoUpload({...attempt,progress});
-      }});
-      if(!uploadsActive.current||controller.signal.aborted)break;
-      setProperty(previous=>previous.images.includes(url)?previous:({...previous,images:[...previous.images,url],image_filenames:addImageFilename(pruneImageFilenames(previous.images,previous.image_filenames),url,file.name)}));
-      setPhotoUpload({...attempt,progress:{phase:"done"}});
-      remaining=remaining.slice(1);setFailedUploadFile("");
-    }}catch(error){if(uploadsActive.current&&!controller.signal.aborted){
-      setUploadError(error instanceof Error?error.message:"Upload failed.");setRetryFiles(remaining);
-      setPhotoUpload(previous=>previous&&({...previous,progress:{phase:"error",percent:previous.progress.phase==="uploading"?previous.progress.percent:undefined}}));
-    }}finally{if(uploadsActive.current){onPhotoTransfer(false);setUploading(false);if(controller.signal.aborted)setPhotoUpload(null);}}
+    const failures:File[]=[];
+    try{
+      for(const [index,file] of files.entries()){
+        if(!uploadsActive.current||controller.signal.aborted){failures.push(...files.slice(index));break;}
+        const filename=imageOriginalFilename(file.name);
+        const attempt={id:++uploadAttempt.current,filename};
+        setPhotoUpload({...attempt,progress:{phase:"preparing"}});
+        try{
+          const url=await upload(file,{listingId:p.id,onPlanned,signal:controller.signal,onProgress:progress=>{
+            if(uploadsActive.current&&!controller.signal.aborted)setPhotoUpload({...attempt,progress});
+          }});
+          if(!uploadsActive.current)break;
+          setProperty(previous=>previous.images.includes(url)?previous:({...previous,images:[...previous.images,url],
+            image_filenames:addImageFilename(pruneImageFilenames(previous.images,previous.image_filenames),url,file.name)}));
+          setPhotoUpload({...attempt,progress:{phase:"done"}});
+        }catch(error){
+          failures.push(file);
+          if(!uploadsActive.current||controller.signal.aborted)continue;
+          setFailedUploadFile(filename);
+          setUploadError(error instanceof Error?error.message:"Upload failed.");
+          setPhotoUpload({...attempt,progress:{phase:"error"}});
+        }
+      }
+    }finally{
+      if(uploadController.current===controller)uploadController.current=null;
+      if(uploadsActive.current){
+        setRetryFiles(failures);onPhotoTransfer(false);setUploading(false);
+        if(controller.signal.aborted)setPhotoUpload(null);
+      }
+    }
   }
   function cancelPhotoUpload(){uploadController.current?.abort();setUploadError("");setFailedUploadFile("");}
   function patch(key:keyof Property,value:unknown){setProperty(previous=>({...previous,[key]:value}));}

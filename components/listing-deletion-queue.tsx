@@ -1234,12 +1234,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
           {!holdView&&viewAllowsSelection&&!pageError&&eligibleTotal!==undefined&&eligibleTotal>unusedPageEligible.length&&<p className="storage-media-note">{t(
             `${number.format(eligibleTotal)} files eligible across all pages for this search.`,
             `${number.format(eligibleTotal)} tệp đủ điều kiện trên tất cả các trang của tìm kiếm này.`)}</p>}
-          {page?.available && !holdView && viewAllowsSelection && (
-            <h3 className="media-section-heading">
-              {t("Referenced Unused", "Tệp chưa sử dụng")}
-            </h3>
-          )}
-          {page?.available&&!holdView&&(!page.counts||viewAllowsSelection||unusedSelection.rows.length>0)&&<MediaSelectionControls count={unusedSelection.rows.length} bytes={unusedSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
+          {page?.available&&!holdView&&(!page.counts||viewAllowsSelection||unusedSelection.rows.length>0)&&<MediaSelectionControls title={t("Referenced Unused", "Tệp chưa sử dụng")} count={unusedSelection.rows.length} bytes={unusedSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
             unknownSizes={unusedSelection.rows.filter(item=>item.bytes===null).length} formatBytes={formatBytes}
             pageCount={unusedPageEligible.length} pageSelected={unusedPageEligible.filter(item=>unusedSelection.has(item.id)).length}
             allReason={allUnusedReason} pageReason={unusedPageReason} clearReason={unusedSelectionReason||(!unusedSelection.rows.length?t("Selection is empty.","Chưa chọn tệp nào."):"")}
@@ -1250,7 +1245,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
             {unusedBulkReason&&<small id={`${id}-unused-bulk`} className={noVerifiedFiles&&viewAllowsSelection&&unusedBulkReason===noVerifiedHint?"sr-only":undefined}>{unusedBulkReason}</small>}
           </MediaSelectionControls>}
           {page?.available&&(page.counts||holdView)&&fileFilter!=="released"&&(fileFilter==="recovery"||recoverySelection.rows.length>0)&&
-            <MediaSelectionControls count={recoverySelection.rows.length}
+            <MediaSelectionControls title={t("Recovery Hold", "Giữ để khôi phục")} count={recoverySelection.rows.length}
               bytes={recoverySelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
               unknownSizes={recoverySelection.rows.filter(item=>item.bytes===null).length} formatBytes={formatBytes}
               pageCount={recoveryPageTargets.length} pageSelected={recoveryPageTargets.filter(item=>recoverySelection.has(recoveryId(item))).length}
@@ -1268,7 +1263,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
               {(recoveryDeleteReason||!recoverySelection.rows.length)&&<small id={`${id}-recovery-delete`}>{recoveryDeleteReason||noRecoverySelection}</small>}
             </MediaSelectionControls>}
           {page?.available&&holdView&&fileFilter==="released"&&
-            <MediaSelectionControls count={releasedSelection.rows.length}
+            <MediaSelectionControls title={t("Released Hold", "Bỏ Khoá")} count={releasedSelection.rows.length}
               bytes={releasedSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
               unknownSizes={releasedSelection.rows.filter(item=>item.bytes===null).length} formatBytes={formatBytes}
               pageCount={releasedPageTargets.length} pageSelected={releasedPageTargets.filter(item=>releasedSelection.has(releaseId(item))).length}
@@ -1299,7 +1294,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
           <MediaSearchField label={t("Filter this page by filename","Lọc trang này theo tên tệp")}
             placeholder={t("Filter this page by filename","Lọc trang này theo tên tệp")} value={trashFilter} disabled={!!busy}
             onChange={setTrashFilter} onClear={()=>setTrashFilter("")}/>
-          <MediaSelectionControls count={trashSelection.rows.length} bytes={trashSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
+          <MediaSelectionControls title={t("Trash", "Thùng rác")} count={trashSelection.rows.length} bytes={trashSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
             unknownSizes={trashSelection.rows.filter(item=>item.bytes===null).length} formatBytes={formatBytes}
             pageCount={pageEligible.length} pageSelected={pageEligible.filter(item=>trashSelection.has(item.id)).length}
             allReason={allSelectionReason} pageReason={pageSelectionReason} clearReason={selectionReason||(!trashSelection.rows.length?t("Selection is empty.","Chưa chọn tệp nào."):"")}

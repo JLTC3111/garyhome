@@ -68,9 +68,9 @@ export function MediaSearchField({label,placeholder,value,onChange,onClear,canCl
 }
 
 export function MediaSelectionControls({
-  count,bytes,unknownSizes,formatBytes,pageCount,pageSelected,allReason,pageReason,clearReason,selectAll,selectPage,clearPage,clear,children,
+  title, count,bytes,unknownSizes,formatBytes,pageCount,pageSelected,allReason,pageReason,clearReason,selectAll,selectPage,clearPage,clear,children,
 }: {
-  count:number;bytes:number;unknownSizes:number;formatBytes:(bytes:number)=>string;
+  title?:string; count:number;bytes:number;unknownSizes:number;formatBytes:(bytes:number)=>string;
   pageCount:number;pageSelected:number;allReason:string;pageReason:string;clearReason:string;
   selectAll:()=>void;selectPage:()=>void;clearPage:()=>void;clear:()=>void;children?:ReactNode;
 }) {
@@ -112,7 +112,7 @@ export function MediaSelectionControls({
         </DropdownMenu>
       </div>
       <span className="storage-media-selection__total" role="status">
-        <h3 className="media-section-heading">{t("Selected files","Tệp đã chọn")}</h3>
+      <span className="media-section-heading">{title}</span>
         <strong>{t(`${number.format(count)} selected`,`${number.format(count)} tệp đã chọn`)}</strong>
         {count>0&&<small>{formatBytes(bytes)}{unknownSizes>0&&t(` · ${number.format(unknownSizes)} sizes unknown`,` · ${number.format(unknownSizes)} tệp chưa rõ dung lượng`)}
           {outsideView>0&&t(` · ${number.format(outsideView)} outside this view`,` · ${number.format(outsideView)} tệp ngoài chế độ xem này`)}</small>}

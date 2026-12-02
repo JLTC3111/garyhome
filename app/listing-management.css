@@ -93,16 +93,51 @@
 .storage-media-body :is(p,ul,dl,h3) { margin:0; }
 .storage-overview { display:grid; gap:13px; }
 .storage-overview-intro,.storage-control-heading p,.storage-cleanup-policy p { color:var(--muted); }
+.storage-overview {
+  container: storage-overview / inline-size;
+}
+
 .storage-overview-primary {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 18px; padding:15px 0;
-  border-block:1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px clamp(12px, 2cqi, 24px);
+  padding: 15px 0;
+  border-block: 1px solid var(--line);
 }
-.storage-overview-primary dt { color:var(--muted); }
+
+.storage-overview-primary > div {
+  min-width: 0;
+}
+
+.storage-overview-primary dt {
+  color: var(--muted);
+  font-size: clamp(0.75rem, 0.7rem + 0.3cqi, 0.875rem);
+}
+
 .storage-overview-primary dd {
-  margin:3px 0 0; color:var(--ink); font-size:clamp(1.35rem,1rem + 1.7cqi,2.1rem); line-height:1.15;
-  font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: clamp(1rem, 0.9rem + 1.7cqi, 2.1rem);
+  line-height: 1.15;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
-.storage-overview-primary dd[data-tone="pending"] { color:var(--action-archive-ink); }
+.storage-overview-primary dd[data-tone="pending"] {
+  color: var(--action-archive-ink);
+}
+@container storage-overview (max-width: 680px) {
+  .storage-overview-primary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container storage-overview (max-width: 260px) {
+  .storage-overview-primary {
+    grid-template-columns: 1fr;
+  }
+}
 .storage-overview-section { display:grid; gap:6px; padding-block-end:11px; border-block-end:1px solid var(--line); }
 .storage-overview-section h3,.storage-control-heading h3 { color:var(--ink); font-size:var(--storage-heading-size); font-weight:700; line-height:1.35; }
 .storage-overview-statlines { display:grid; gap:5px; }

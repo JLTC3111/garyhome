@@ -11,7 +11,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "width" | "height
 export function ContentImage({src, width, height, alt, decoding = "async", ...props}: Props) {
   const attributes = {...props, src:publicPropertyImageSource(src), width, height, decoding};
   const local = src.startsWith("/") && !src.startsWith("//") && !src.startsWith("/api/") && !/\.(svg|gif)(?:\?|$)/i.test(src);
-  if (local) return <Image {...attributes} alt={alt}/>;
-  // eslint-disable-next-line @next/next/no-img-element -- Storage delivery works independently of the optimizer quota.
+  if (local && !props.srcSet) return <Image {...attributes} alt={alt}/>;
+  // eslint-disable-next-line @next/next/no-img-element -- Storage URLs and prebuilt source sets are served directly.
   return <img {...attributes} alt={alt}/>;
 }

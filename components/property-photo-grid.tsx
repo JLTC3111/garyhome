@@ -35,12 +35,18 @@ export function nearestPhotoIndex(pointer: { x: number; y: number }, cards: read
   return bestIndex < 0 || bestIndex === from ? null : bestIndex;
 }
 
-export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetadataChange, makeCover, move, remove, rename, disabled = false }: {
+export type RecoverablePhotoCard = {id:string;src:string;filename?:string|null;expiresAt?:string};
+
+export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetadataChange, makeCover, move, remove, removeMany,
+  recoverable=[], restore, rename, disabled = false }: {
   images: string[]; title?: string; filenames?: ImageFilenames; makeCover: (index: number) => void;
   metadata?: ImageMetadata; onMetadataChange?: (src: string, patch: PhotoMetadata) => void;
   move?: (from: number, to: number) => void;
   rename?: PhotoRenameControls;
   remove: (index: number, src: string) => void; disabled?: boolean;
+  removeMany?: (indices:number[])=>void;
+  recoverable?: RecoverablePhotoCard[];
+  restore?: (ids:string[])=>void;
 }) {
   const text = useStudioText();
   const { t } = useSite();
@@ -49,6 +55,14 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [orderMessage, setOrderMessage] = useState("");
+  const [removeKeys,setRemoveKeys]=useState<string[]>([]),[restoreKeys,setRestoreKeys]=useState<string[]>([]);
+  const [now,setNow]=useState(Date.now);
+  const hasCountdown=recoverable.some(row=>row.expiresAt);
+  useEffect(()=>{
+    if(!hasCountdown)return;
+    const timer=setInterval(()=>setNow(Date.now()),15_000);
+    return ()=>clearInterval(timer);
+  },[hasCountdown]);
   const panelId = useId(), panel = useRef<HTMLElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const focusAfterChange = useRef<{ index: number; src: string | undefined; control?: "preview" | "reorder" } | null>(null);
@@ -71,6 +85,18 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
   const reorderHelp = t("Drag or use the Up and Down arrow keys to reorder. Position 1 is the cover photo.", "Kéo hoặc dùng phím mũi tên Lên và Xuống để sắp xếp. Vị trí 1 là ảnh bìa.");
   const removeHintId = `${panelId}-remove-help`;
   const canReorder = !!move && images.length > 2;
+  const pickedPhotos=namedPhotos.flatMap((photo,index)=>removeKeys.includes(photo.key)?[index]:[]);
+  const canRestore=(photo:RecoverablePhotoCard)=>!photo.expiresAt||Date.parse(photo.expiresAt)>Math.max(now,Date.now());
+  const pickedRemovals=recoverable.filter(row=>restoreKeys.includes(row.id)&&canRestore(row));
+  const toggle=(keys:string[],key:string)=>keys.includes(key)?keys.filter(id=>id!==key):[...keys,key];
+  function recoveryTime(photo:RecoverablePhotoCard) {
+    if(!photo.expiresAt)return t("Removed before saving","Đã gỡ, chưa lưu");
+    const minutes=Math.ceil((Date.parse(photo.expiresAt)-Math.max(now,Date.now()))/60_000);
+    if(minutes<=0)return t("Recovery expired","Đã hết hạn khôi phục");
+    const hours=Math.floor(minutes/60),remainder=minutes%60;
+    return hours?t(`${hours} hr ${remainder} min remaining`,`Còn ${hours} giờ ${remainder} phút`):
+      t(`${minutes} min remaining`,`Còn ${minutes} phút`);
+  }
 
   useLayoutEffect(() => {
     const target = focusAfterChange.current;
@@ -180,6 +206,11 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
   }
 
   return <PropertyGallery images={images} metadata={metadata} title={title || t("Listing photos", "Ảnh tin đăng")} renderOpeners={showPhoto => <>
+  {removeMany&&pickedPhotos.length>0&&<div className="editor-photo-batch">
+    <span>{t(`Remove ${pickedPhotos.length} selected photos`,`Gỡ ${pickedPhotos.length} ảnh đã chọn`)}</span>
+    <PhotoRemoveButton disabled={disabled} hintId={removeHintId} label={t("Remove selected photos","Gỡ ảnh đã chọn")}
+      onRemove={()=>{removeMany(pickedPhotos);setRemoveKeys([]);grid.current?.focus({preventScroll:true});}}/>
+  </div>}
   <div ref={grid} className="editor-photo-grid" role="group" aria-label={t("Listing photos", "Ảnh tin đăng")} tabIndex={-1}
     data-photo-reordering={draggingKey ? "true" : undefined}>{namedPhotos.map(({ key, src, filename, source, storageName }, index) => {
     const reorderable = canReorder;
@@ -197,6 +228,9 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
         <span className="editor-photo-order">{index === 0 ? text("COVER") : index + 1}</span>
       </div>
       <div className="editor-photo-actions">
+        {removeMany&&<label className="editor-photo-choice"><input type="checkbox" checked={removeKeys.includes(key)} disabled={disabled}
+          aria-label={t(`Select photo ${index+1} for removal`,`Chọn ảnh ${index+1} để gỡ`)}
+          onChange={()=>setRemoveKeys(keys=>toggle(keys,key))}/></label>}
         <button type="button" data-button-variant="view" data-button-size="icon" data-photo-control="preview"
           disabled={disabled} aria-haspopup="dialog" aria-label={t(`Preview photo ${index + 1}`, `Xem trước ảnh ${index + 1}`)}
           title={t("Preview photo", "Xem trước ảnh")} onClick={event => showPhoto(index, event.currentTarget)}><Eye size={16} aria-hidden="true"/></button>
@@ -228,6 +262,7 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
           if (restoreFocus) focusAfterChange.current = { index: index < images.length - 1 ? index : Math.max(0, index - 1), src: next };
           if (src === selected?.src) setSelectedSrc(next);
           remove(index, src);
+          setRemoveKeys(keys=>keys.filter(value=>value!==key));
           setOrderMessage(t(`Photo ${index + 1} removed. Save the listing to apply the change.`, `Đã gỡ ảnh ${index + 1}. Lưu tin đăng để áp dụng thay đổi.`));
         }}/>
       </div>
@@ -239,7 +274,27 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
           onClick={()=>{setSelectedSrc(src);setRenameSrc(src);}}>{t("Rename","Đổi tên")}</button>}
       </figcaption>
     </figure>;
-  })}</div>
+  })}{recoverable.map(photo=><figure className="editor-photo-card editor-photo-recoverable" key={photo.id}>
+    <div className="editor-photo-preview"><ContentImage src={photo.src} alt="" width={320} height={210}
+      sizes="(max-width: 650px) 50vw, 220px" loading="lazy"/></div>
+    <figcaption className="editor-photo-filename">
+      <span>{recoveryTime(photo)}</span>
+      <span>{photo.filename||imageFilenameDetails(photo.src).filename||t("Removed photo","Ảnh đã gỡ")}</span>
+    </figcaption>
+    <div className="editor-photo-actions">
+      <label className="editor-photo-choice"><input type="checkbox" checked={restoreKeys.includes(photo.id)}
+        disabled={disabled||!canRestore(photo)} aria-label={t("Select removed photo to restore","Chọn ảnh đã gỡ để khôi phục")}
+        onChange={()=>setRestoreKeys(keys=>toggle(keys,photo.id))}/></label>
+      <button type="button" className="text-link editor-photo-restore" disabled={disabled||!canRestore(photo)}
+        onClick={()=>restore?.([photo.id])}>{t("Restore","Khôi phục")}</button>
+    </div>
+  </figure>)}</div>
+    {pickedRemovals.length>0&&<div className="editor-photo-batch">
+      <button type="button" className="button button-outline button-small" disabled={disabled}
+        onClick={()=>restore?.(pickedRemovals.map(row=>row.id))}>
+        {t(`Restore ${pickedRemovals.length} selected`,`Khôi phục ${pickedRemovals.length} ảnh đã chọn`)}
+      </button>
+    </div>}
     {images.length > 0 && <p className="sr-only" id={removeHintId}>{t("Hold for 2 seconds to remove. Tap or briefly press Space or Enter for confirmation options.", "Nhấn giữ 2 giây để gỡ ảnh. Chạm hoặc nhấn nhanh phím Cách hoặc Enter để mở tùy chọn xác nhận.")}</p>}
     {canReorder && <p className="sr-only" id={`${panelId}-order-help`}>{reorderHelp}</p>}
     <p className="sr-only editor-photo-order-status" role="status" aria-atomic="true">{orderMessage}</p>

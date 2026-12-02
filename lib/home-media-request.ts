@@ -5,7 +5,7 @@ const inventoryActions = new Set(["status", "scan", "trash", "restore", ...panel
 const reviewActions = new Map<string, string>(["page", "verify", "hold", "release", "enroll"].map(action => [`orphan_${action}`, action]));
 export const storageMediaActions = new Set([...inventoryActions, ...reviewActions.keys(), "worker_status", "run", "purge", "purge_unused",
   "trash_manifest", "trash_receipt", "retention_page", "retention_manifest", "retention_receipt", "observation_status", "verify_unused",
-  "release_recovery", "purge_recovery"]);
+  "release_recovery", "purge_recovery", "reinstate_recovery", "recovery_hold_page", "recovery_hold_manifest"]);
 const rpcMissing = (code?: string) => code === "PGRST202" || code === "42883";
 const mediaFilters = new Set(["verified", "protected", "awaiting", "recovery", "removing"]);
 
@@ -17,6 +17,23 @@ export async function executeStorageMedia(
 ) {
   const review = reviewActions.get(input.action);
   const offset = Number.isInteger(input.offset) ? input.offset : 0;
+  if (["reinstate_recovery","recovery_hold_page","recovery_hold_manifest"].includes(input.action)) {
+    const isReinstate=input.action==="reinstate_recovery";
+    const filter=input.filter;
+    if (isReinstate?typeof input.releaseId!=="string"||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input.releaseId)):
+      filter!=="recovery"&&filter!=="released") return {status:400,data:{error:"invalid_request"}};
+    const p_query=typeof input.query==="string"?input.query.slice(0,120):"";
+    const call=isReinstate?db.rpc("home_media_reinstate_recovery",{p_release:input.releaseId}):
+      db.rpc("home_media_recovery_holds",{p_state:filter,p_query,p_offset:offset,p_manifest:input.action==="recovery_hold_manifest"});
+    const {data,error}=await call.abortSignal(signal);
+    if (!error&&data) return {status:200,data};
+    if (error?.code==="42501") return {status:403,data:{error:"forbidden"}};
+    if (error?.code==="55P03") return {status:409,data:{error:"media_busy"}};
+    if (error?.code==="PT409") return {status:409,data:{error:"manifest_changed"}};
+    if (error?.code==="57014") return {status:504,data:{error:"inventory_timeout"}};
+    if (rpcMissing(error?.code)) return {status:503,data:{error:"recovery_setup"}};
+    return {status:503,data:{error:"inventory_unavailable"}};
+  }
   if (input.action === "release_recovery" || input.action === "purge_recovery") {
     if (input.confirm !== true || !input.target || typeof input.target !== "object" || Array.isArray(input.target))
       return {status:400,data:{error:"invalid_request"}};
@@ -26,6 +43,7 @@ export async function executeStorageMedia(
       if (error?.code==="42501") return {status:403,data:{error:"forbidden"}};
       if (error?.code==="55P03") return {status:409,data:{error:"media_busy"}};
       if (error?.code==="PT409") return {status:409,data:{error:"manifest_changed"}};
+      if (error?.code==="57014") return {status:504,data:{error:"inventory_timeout"}};
       if (["22023","22P02","22007","22008"].includes(error?.code??"")) return {status:400,data:{error:"invalid_manifest"}};
       if (rpcMissing(error?.code)) return {status:503,data:{error:"recovery_setup"}};
       return {status:503,data:{error:"inventory_unavailable"}};

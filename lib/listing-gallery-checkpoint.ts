@@ -1,4 +1,5 @@
 import type { Property } from "./types";
+import { isWorkingPhotoRemoval, type WorkingPhotoRemoval } from "./listing-photo-recovery.ts";
 
 export type ListingGallery = Pick<Property, "images" | "image_filenames" | "image_metadata" | "video_url">;
 export type PlannedListingPhoto = { path: string; url: string; filename: string; bytes: number; mime: string };
@@ -9,6 +10,7 @@ export type GalleryCheckpoint = {
   baseGallery: ListingGallery;
   gallery: ListingGallery;
   pending: PlannedListingPhoto[];
+  removed?: WorkingPhotoRemoval[];
   title: string;
   savedAt: number;
 };
@@ -81,6 +83,7 @@ export function isGalleryCheckpoint(candidate: unknown): candidate is GalleryChe
     Number.isSafeInteger(value.savedAt) && Array.isArray(value.baseGallery?.images) && Array.isArray(value.gallery?.images) &&
     value.gallery.images.length <= 40 && value.gallery.images.every(image => typeof image === "string") &&
     [value.baseGallery.video_url,value.gallery.video_url].every(video => video==null || typeof video === "string") &&
+    (value.removed===undefined || Array.isArray(value.removed)&&value.removed.every(isWorkingPhotoRemoval)) &&
     Array.isArray(value.pending) && value.pending.every(photo => typeof photo?.path === "string" &&
       photo.path.startsWith(`properties/listings/${value.listingId}/`) && typeof photo.url === "string" &&
       typeof photo.filename === "string" && Number.isSafeInteger(photo.bytes) && typeof photo.mime === "string");

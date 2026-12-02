@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {canResumeGallery, confirmedListingWrite, getGalleryCheckpoints, listingGallery, matchesPlannedPhoto,
   pendingListingPhotos, removeGalleryCheckpoint, sameListingVersion, storeGalleryCheckpoint} from '../lib/listing-gallery-checkpoint.ts';
 import {recoverGallery} from '../scripts/recover-listing-gallery.mjs';
+import {mergeSavedPhotoRestoration, removeWorkingPhotos, restoreWorkingPhotos} from '../lib/listing-photo-recovery.ts';
 
 const listingId='003be3a7-963d-4e2c-911d-90774a70fe44';
 const created='2026-11-26T01:38:24.861Z';
@@ -36,6 +37,25 @@ test('resuming across newer edits uses the latest listing and rejects a diverged
   assert.equal(canResumeGallery(checkpoint,{...saved,updated_at:updated,title_en:'Concurrent title'}),true);
   assert.equal(canResumeGallery(checkpoint,{...saved,updated_at:updated,images:['newer.jpg']}),false);
   assert.equal(canResumeGallery(checkpoint,{...saved,updated_at:updated,...gallery}),true);
+});
+
+test('working removal receipts survive reload and undo whole batches in their original order',()=>{
+  const [left,first,middle,last,right]=['left','first','middle','last','right'].map(name=>`https://example.test/${name}.webp`);
+  const original={images:[left,first,middle,last,right],image_filenames:{[first]:'First caption.webp'},
+    image_metadata:{[last]:{alt_vi:'Ảnh ban công'}}};
+  const batch=removeWorkingPhotos(original,[3,1,1]);
+  const next=removeWorkingPhotos(batch.gallery,[1]);
+  const items=new Map();
+  const storage={get length(){return items.size;},key:i=>[...items.keys()][i],getItem:k=>items.get(k),setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)};
+  storeGalleryCheckpoint(storage,'first',{...checkpoint,gallery:next.gallery,removed:[...next.removed,...batch.removed]});
+  const [reopened]=getGalleryCheckpoints(storage,'first');
+  assert.deepEqual(reopened.gallery.images,[left,right]);
+  assert.deepEqual(restoreWorkingPhotos(reopened.gallery,reopened.removed),original);
+  assert.deepEqual(restoreWorkingPhotos(original,reopened.removed),original);
+  const draft={...original,images:[left,middle,right],image_filenames:{},image_metadata:{[right]:{alt_en:'Edited cover'}}};
+  assert.deepEqual(mergeSavedPhotoRestoration(draft,{added:[first,last],gallery:original}),{
+    ...original,image_metadata:{...original.image_metadata,[right]:{alt_en:'Edited cover'}},
+  });
 });
 
 test('media checkpoints include video changes and preserve compatibility with earlier photo checkpoints',()=>{

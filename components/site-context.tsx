@@ -49,7 +49,7 @@ type SiteContext = {
   editorTask: <T>(operation: (db: SupabaseClient, signal: AbortSignal) => PromiseLike<T>, timeoutMs?: number | null) => Promise<T>;
   accountTask: <T>(operation: (db: SupabaseClient, signal: AbortSignal, userId: string) => PromiseLike<T>) => Promise<T>;
   studioDataReady: boolean; enquiries: Enquiry[]; setEnquiries: (list: Update<Enquiry[]>) => void; refresh: () => Promise<void>;
-  notice: (message: string, tone?: ToastTone) => void;
+  notice: (message: string, tone?: ToastTone, action?: {label:string;run:()=>void}) => void;
 };
 const Context = createContext<SiteContext | null>(null);
 export function SiteProvider({ children, initial, initialLanguage = "en", initialCurrency = "USD" }: { children: ReactNode; initialLanguage?: Language; initialCurrency?: PriceCurrency; initial: { content: Content; configured: boolean; error: boolean; exchangeRate?: ExchangeRate | null; publicOrigin?: string; publicPath?: string; contentPath?: string; seedPreview?: boolean } }) {
@@ -128,12 +128,12 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const content = studioRoute && editor && !demo && studioContent ? studioContent : publicContent;
   const [studioDataReady, setStudioDataReady] = useState(false);
   const [enquiries, updateEnquiries] = useState<Enquiry[]>([]);
-  const [toasts, setToasts] = useState<{ id: number; message: string; tone: ToastTone }[]>([]);
+  const [toasts, setToasts] = useState<{ id: number; message: string; tone: ToastTone; action?:{label:string;run:()=>void} }[]>([]);
   const toastSerial = useRef(0);
-  const notice = useCallback((message: string, tone: ToastTone = "success") => {
+  const notice = useCallback((message: string, tone: ToastTone = "success", action?: {label:string;run:()=>void}) => {
     const id = ++toastSerial.current;
-    setToasts(current => current.some(toast => toast.message === message && toast.tone === tone)
-      ? current : [...current.slice(-2), { id, message, tone }]);
+    setToasts(current => !action&&current.some(toast => !toast.action&&toast.message === message && toast.tone === tone)
+      ? current : [...current.slice(-2), { id, message, tone, action }]);
   }, []);
   const clientRef = useRef<SupabaseClient | null>(null);
   const sessionRef = useRef<SessionRecovery | null>(null);
@@ -654,7 +654,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     {backendError && <div className="service-banner" role="status">{initial.seedPreview === false ? studioText("Some site content is temporarily unavailable.", language) : studioText("We couldn’t refresh listings. Showing reference listings; please confirm prices and availability with the team.", language)} <button type="button" disabled={contentRecovering} onClick={() => void reconnect()}>{studioText(contentRecovering ? "Refreshing listings…" : "Retry", language)}</button></div>}
     <FormValidationMessages language={language}/>{children}
     <div className="action-toast-host" data-action-toast-host>
-      {toasts.map(toast => <SwipeToast key={toast.id} tone={toast.tone} language={language}
+      {toasts.map(toast => <SwipeToast key={toast.id} tone={toast.tone} language={language} action={toast.action} closeButton={!toast.action}
         dismiss={() => setToasts(current => current.filter(item => item.id !== toast.id))}>
         {studioText(toast.message, language)}
       </SwipeToast>)}

@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
-import {ChevronLeft,ChevronRight,FileCheck2,Search,Shield,ShieldOff,Trash2} from "lucide-react";
+import {ChevronLeft,ChevronRight,FileCheck2,LockKeyholeOpen,Search,Shield,ShieldOff,Trash2} from "lucide-react";
 import {mediaBatchSize} from "@/lib/home-media-trash";
 import {useSite} from "./site-context";
 import {MediaActionButton,MediaSearchField,MediaSelectionControls,useMediaSelection} from "./media-selection";
@@ -124,11 +124,17 @@ export function StorageOrphanReview({request,disabled,onStaged,onVerificationCha
     if(!window.confirm(message))return;
     flight.current=true;setWorking(true);setError("");setProgress({done:0,total:0});
     try{
-      await request({action:`orphan_${action}`,...identity(row),...evidence,confirm:true});
+      const result=await request<{releaseId?:string}>({action:`orphan_${action}`,...identity(row),...evidence,confirm:true});
       if(!active.current)return;
       setVerified(previous=>{const next={...previous};delete next[verificationKey(row)];return next;});
       notice(action==="enroll"?t("File moved to Trash. Its 48-hour restore window has started.","Đã chuyển tệp vào Thùng rác. Thời hạn khôi phục 48 giờ đã bắt đầu."):
-        action==="hold"?t("File protected from cleanup.","Đã bảo vệ tệp khỏi dọn dẹp."):t("Review hold released.","Đã bỏ giữ tệp để kiểm tra."));
+        action==="hold"?t("File protected from cleanup.","Đã bảo vệ tệp khỏi dọn dẹp."):t("Review hold released.","Đã bỏ giữ tệp để kiểm tra."),
+      "success",result?.releaseId?{label:t("Undo","Hoàn tác"),run:()=>{
+        void request({action:"reinstate_recovery",releaseId:result.releaseId}).then(()=>{
+          if(active.current){setRevision(value=>value+1);onStaged();}
+          notice(t("Recovery hold reinstated.","Đã giữ lại tệp để khôi phục."));
+        }).catch(issue=>notice(reason(issueCode(issue)),"error"));
+      }}:undefined);
       setRevision(value=>value+1);
       if(action==="enroll")selection.remove([rowKey(row)]);
       onStaged();
@@ -202,7 +208,7 @@ export function StorageOrphanReview({request,disabled,onStaged,onVerificationCha
           </div>
           <div className="storage-media-actions storage-file-actions">
             <MediaActionButton icon={FileCheck2} disabled={busy||!canCheck} onClick={()=>void verify([row])}>{t("Verify","Xác minh")}</MediaActionButton>
-            <MediaActionButton icon={row.held?ShieldOff:Shield} tone={row.held?"warning":"secondary"} disabled={busy||!canCheck} onClick={()=>void update(row,row.held?"release":"hold")}>
+            <MediaActionButton icon={row.reason==="recovery_hold"?LockKeyholeOpen:row.held?ShieldOff:Shield} tone={row.held?"warning":"secondary"} disabled={busy||!canCheck} onClick={()=>void update(row,row.held?"release":"hold")}>
               {row.held?t("Release review hold","Bỏ giữ tệp"):t("Protect file","Bảo vệ tệp")}</MediaActionButton>
           </div>
         </li>;

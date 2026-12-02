@@ -17,8 +17,8 @@ function insideButton(button: HTMLButtonElement, { clientX, clientY }: PointerPo
   return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
 }
 
-export function PhotoRemoveButton({ number, disabled, hintId, onRemove }: {
-  number: number; disabled: boolean; hintId: string; onRemove: (restoreFocus: boolean) => void;
+export function PhotoRemoveButton({ number, label, disabled, hintId, onRemove }: {
+  number?: number; label?: string; disabled: boolean; hintId: string; onRemove: (restoreFocus: boolean) => void;
 }) {
   const { t } = useSite();
   const text = useStudioText();
@@ -113,7 +113,7 @@ export function PhotoRemoveButton({ number, disabled, hintId, onRemove }: {
   return <>
     <button ref={button} type="button" className="editor-photo-remove" data-button-variant="danger" data-button-size="icon"
       data-holding={phase === "holding" || undefined} disabled={disabled} aria-describedby={hintId}
-      aria-label={text("Remove photo {number}", { number })} aria-expanded={confirming} aria-controls={confirming ? confirmationId : undefined}
+      aria-label={label??text("Remove photo {number}", { number:number??0 })} aria-expanded={confirming} aria-controls={confirming ? confirmationId : undefined}
       title={t("Hold for 2 seconds to remove", "Nhấn giữ 2 giây để gỡ ảnh")}
       style={{ "--photo-hold-duration": `${HOLD_MS}ms` } as CSSProperties}
       onPointerDown={event => {
@@ -169,7 +169,7 @@ export function PhotoRemoveButton({ number, disabled, hintId, onRemove }: {
         closeConfirmation();
       }}>
       <button ref={confirmButton} type="button" className="text-link text-danger" onClick={confirmRemoval}
-        aria-label={t(`Confirm removal of photo ${number}`, `Xác nhận gỡ ảnh ${number}`)}>{t("Confirm removal", "Xác nhận gỡ ảnh")}</button>
+        aria-label={label??t(`Confirm removal of photo ${number}`, `Xác nhận gỡ ảnh ${number}`)}>{t("Confirm removal", "Xác nhận gỡ ảnh")}</button>
       <button type="button" className="text-link" onClick={closeConfirmation}>{text("Cancel")}</button>
     </div>}
   </>;

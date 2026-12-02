@@ -61,7 +61,7 @@ function loadGallery(carousels, count) {
   return load('property-gallery').PropertyGallery;
 }
 
-async function gallery(t, reduce = false) {
+async function gallery(t, reduce = false, options = {}) {
   const changes = {
     IS_REACT_ACT_ENVIRONMENT: true,
     window: {matchMedia: query => ({matches: reduce && query.includes('reduced-motion')})},
@@ -73,7 +73,7 @@ async function gallery(t, reduce = false) {
   const dialog = {open: false, showModal() { this.open = true; }, close() { this.open = false; }};
   let renderer;
   await act(async () => {
-    renderer = TestRenderer.create(React.createElement(Gallery, {images, title: 'Test property', verticalRail: true}), {
+    renderer = TestRenderer.create(React.createElement(Gallery, {images, title: 'Test property', verticalRail: true, ...options}), {
       createNodeMock: node => node.type === 'dialog' ? dialog : null,
     });
   });
@@ -156,4 +156,31 @@ test('one photo fills the hero and a two-photo gallery has one side image withou
   assert.equal((pair.match(/embla-detail-rail-slide/g) ?? []).length, 1);
   assert.match(pair, /aria-label="Show photo 2"/);
   assert.doesNotMatch(pair, /Scroll side photos (up|down)/);
+});
+
+
+test('prebuilt gallery sources serve responsive previews, thumbnails and the original only when opened', async t => {
+  const previewFor = (src, context) => {
+    const widths = context === 'thumbnail' ? [160] : [480, 960, 1440];
+    const atWidth = width => src.replace('.jpg', `-${width}w.webp`);
+    return {src: atWidth(widths[0]), srcSet: widths.map(width => `${atWidth(width)} ${width}w`).join(', '), width: 1920, height: 2560};
+  };
+  const h = await gallery(t, false, {previewFor, verticalRail: false});
+  const img = node => node.findByType('img').props;
+  assert.equal(h.selected(), '/photos/1-480w.webp');
+  const cover = img(h.button('Open property gallery'));
+  assert.match(cover.sizes, /max-width: 860px.*100vw.*70vw/);
+  assert.match(cover.srcSet, /1440w\.webp 1440w/);
+  assert.deepEqual([cover.width, cover.height], [1920, 2560]);
+  for (const [index, source] of images.entries()) {
+    const thumbnail = img(h.button(`Open photo ${index + 1}`));
+    assert.equal(thumbnail.src, previewFor(source, 'thumbnail').src);
+    assert.equal(thumbnail.sizes, '72px');
+  }
+  assert.ok(h.renderer.root.findAllByType('img').every(node => node.props.src.endsWith('.webp')));
+  await h.press(h.button('Open photo 3'));
+  assert.equal(h.dialog.open, true);
+  const original = h.renderer.root.findAllByType('img').find(node => node.props.src === images[2]);
+  assert.ok(original);
+  assert.equal(original.props.srcSet, undefined);
 });

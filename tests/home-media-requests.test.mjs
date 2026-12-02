@@ -5,6 +5,26 @@ import {verifyObservationCycle} from '../lib/home-media-observation.ts';
 
 const signal=new AbortController().signal;
 
+test('released hold pages, manifests and conflict handling use the Owner RPCs',async()=>{
+ const calls=[];
+ const db={rpc(name,args){calls.push({name,args});return {abortSignal:async supplied=>{
+  assert.equal(supplied,signal);
+  return name==='home_media_reinstate_recovery'?{error:{code:'55P03'}}:{data:{items:[]}};
+ }};}};
+ const request=payload=>executeStorageMedia(db,payload,signal,()=>assert.fail('Hold management cannot call the cleanup worker'));
+ const releaseId='12345678-1234-4321-1234-123456789abc';
+ const view={filter:'released',query:'GH-645',offset:30};
+ assert.equal((await request({action:'recovery_hold_page',...view})).status,200);
+ assert.equal((await request({action:'recovery_hold_manifest',...view})).status,200);
+ assert.deepEqual(await request({action:'reinstate_recovery',releaseId}),{status:409,data:{error:'media_busy'}});
+ assert.equal((await request({action:'reinstate_recovery',releaseId:'invalid'})).status,400);
+ assert.deepEqual(calls,[
+  {name:'home_media_recovery_holds',args:{p_state:'released',p_query:'GH-645',p_offset:30,p_manifest:false}},
+  {name:'home_media_recovery_holds',args:{p_state:'released',p_query:'GH-645',p_offset:30,p_manifest:true}},
+  {name:'home_media_reinstate_recovery',args:{p_release:releaseId}},
+ ]);
+});
+
 test('Home storage inventory, scan, soft staging and restore work independently of the Edge worker',async()=>{
  const calls=[];
  const report={objects:4,bytes:120,candidates:1,enabled:false,items:[],runs:[]};

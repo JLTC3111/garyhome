@@ -2,6 +2,29 @@
 
 The protected Gary Home Owner can open **Properties → Storage & Media Management**. The inventory covers the listing photo and video buckets, saved listing states, editorial links and the existing media ledgers. A potential orphan is an audit finding. The queue records the evidence that makes a file eligible for cleanup.
 
+## Roll out inline photo recovery and reversible holds
+
+1. Apply the two pending migrations from the Gary Home repository root using the existing database service.
+
+   ```sh
+   /opt/homebrew/opt/libpq/bin/psql -X -w -d 'service=gary-home-media sslmode=verify-full' -v ON_ERROR_STOP=1 \
+     -f supabase/migrations/20261202051706_home_listing_inline_media_recovery.sql \
+     -f supabase/migrations/20261202051738_home_media_reversible_recovery_holds.sql
+   ```
+
+   For the Supabase SQL Editor on macOS, copy the raw SQL and check that the pasted query begins with `begin;`.
+
+   ```sh
+   cat supabase/migrations/20261202051706_home_listing_inline_media_recovery.sql \
+       supabase/migrations/20261202051738_home_media_reversible_recovery_holds.sql | pbcopy
+   ```
+
+2. Release the reviewed staff app revision through the existing Gary Home pipeline. The database migrations use the current cleanup worker and its existing schedule. [Home Vercel pipeline](vercel-deployment.md)
+
+3. On a disposable staging listing, remove two photos, use the toast to undo both, then remove them again and save. Reopen the editor and check the countdown and Restore action. Check the original order and metadata after restoring. For staff recovery, use a listing created by that staff account with photos uploaded by two different accounts. The original creator can only see and restore their own uploads. Existing records with no verified creator or uploader are eligible for Owner recovery when the 48-hour ledger contains the photo. Use File Trash for existing deleted-listing recovery.
+
+4. In **Storage & Media Management → Total Files**, open **Active holds** and **Released holds**. Release a staging hold and use **Undo** to reinstate it. Repeat from the released list and check that successful unused verification starts a fresh 96-hour window. Active and released counts reflect these actions in the overview. Existing File Trash deadlines retain their original 48-hour schedule. History records hold periods from the first release after this migration.
+
 ## Roll out legacy paths and recovery hold controls
 
 1. Confirm the resumable verification rollout is installed. Set `listing_inactivity_enabled=false` for acceptance using the preview-mode command if needed. Leave `permanent_enabled` and the hourly schedule at their existing settings so File Trash can process its original 48-hour deadlines. [Resumable verification](#roll-out-resumable-verification-and-bulk-deletion) · [Preview mode](#apply-the-sql-in-preview-mode)
@@ -58,7 +81,7 @@ The production classifier inspected on November 28, 2026 had body hash `8332de88
        supabase/migrations/20261128082541_home_media_dashboard_persisted_counts.sql | pbcopy
    ```
 
-2. Verify that all three function bodies match the migration source. Run this read-only query in the Gary Home project. Each row should show `matches_source = true`.
+2. Verify that all three function bodies match the migration source. Run this read-only query in the Gary Home project. Each row should show `matches_source = true`. After the reversible-holds migration, use dashboard hash `c3dae1cac2a1d7f670c31597d5046569`.
 
    ```sql
    with expected(signature, body_md5) as (

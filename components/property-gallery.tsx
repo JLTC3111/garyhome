@@ -24,9 +24,11 @@ function revealActiveThumbnail(strip: HTMLDivElement, behavior: ScrollBehavior) 
   return true;
 }
 
-export function PropertyGallery({images,title,metadata,variant="property",verticalRail=false,renderOpeners}:{
+export function PropertyGallery({images,title,metadata,variant="property",verticalRail=false,renderOpeners,previewFor}:{
   images:string[];title:string;metadata?:ImageMetadata;variant?:"property"|"feedback";
   verticalRail?: boolean;
+  previewFor?: (src: string, context: "display" | "thumbnail") =>
+    {src: string; srcSet: string; width: number; height: number} | undefined;
   renderOpeners?: (showPhoto: (index: number, opener?: HTMLElement) => void) => ReactNode;
 }) {
   const feedback=variant==="feedback";
@@ -104,14 +106,15 @@ export function PropertyGallery({images,title,metadata,variant="property",vertic
     // Cancel a pending smooth scroll if the selection changes before it ends.
     if (moved && !reducedMotion) return () => strip.scrollTo({ left: strip.scrollLeft, behavior: "auto" });
   }, [open, feedback, sideCarousel, index, source, images.length]);
-  function picture(src:string,alt:string,priority=false,variant:"display"|"thumbnail"|"original"="display"){
+  function picture(src:string,alt:string,priority=false,variant:"display"|"thumbnail"|"original"="display",displaySizes="(max-width: 860px) 100vw, 70vw"){
     const key=variant+":"+src;
     if(failed.includes(key))return <div className="photo-unavailable"><ImageOff size={28}/><span>{t("This photo is unavailable.","Ảnh này hiện chưa xem được.")}</span></div>;
-    const attributes={src,alt,width:feedback?900:1200,height:feedback?1600:800,
+    const preview=previewFor?.(src,variant==="thumbnail"?"thumbnail":"display");
+    const attributes={src,alt,width:preview?.width??(feedback?900:1200),height:preview?.height??(feedback?1600:800),
       loading:priority?"eager" as const:"lazy" as const,fetchPriority:priority?"high" as const:"auto" as const,
       onError:()=>setFailed(previous=>[...new Set([...previous,key])])};
     return variant==="original" ? <img {...attributes} src={publicPropertyImageSource(src)}/> :
-      <ContentImage {...attributes} sizes={variant==="thumbnail"?"72px":"(max-width: 860px) 100vw, 70vw"}/>;
+      <ContentImage {...attributes} {...preview} sizes={variant==="thumbnail"?"72px":displaySizes}/>;
   }
   if(!hasImages)return renderOpeners ? renderOpeners(show) : <div className="rental-gallery-empty"><ImageOff size={35}/>{t("Ask the team for property photographs.","Liên hệ đội ngũ để nhận ảnh bất động sản.")}</div>;
   const lightbox = <dialog ref={dialog} className="rental-lightbox" data-photo-caption={info ? "" : undefined} aria-label={insideEditor?t("Photo preview","Xem trước ảnh"):feedback?t("Feedback photo gallery","Thư viện ảnh phản hồi"):t("Property photo gallery","Thư viện ảnh bất động sản")} aria-modal="true" onCancel={event=>{event.preventDefault();if(insideEditor)event.stopPropagation();close();}} onClose={()=>setOpen(false)} onClick={event=>{if(event.target===event.currentTarget)close();}} onKeyDown={event=>{
@@ -163,7 +166,7 @@ export function PropertyGallery({images,title,metadata,variant="property",vertic
         : <button type="button" className="rental-gallery-cover" onClick={()=>show(0)} aria-label={t("Open feedback photos","Mở ảnh phản hồi")}>{picture(images[0],title,true)}</button>}
       {sideCarousel ? images.length>1&&<EmblaDetailPhotoRail photos={images} selected={index} onSelect={setPhoto}
         renderPhoto={(src,i)=>picture(src,photoInfo(src,i)?.alt||`${title} · ${i+1}`)}/>
-        : <div className="rental-gallery-side">{images.slice(1,3).map((src,i)=><button key={src+i} type="button" onClick={()=>show(i+1)} aria-label={t(`View photo ${i+2}`,`Xem ảnh ${i+2}`)}>{picture(src,photoInfo(src,i+1)?.alt||`${title} · ${i+2}`)}</button>)}</div>}
+        : <div className="rental-gallery-side">{images.slice(1,3).map((src,i)=><button key={src+i} type="button" onClick={()=>show(i+1)} aria-label={t(`View photo ${i+2}`,`Xem ảnh ${i+2}`)}>{picture(src,photoInfo(src,i+1)?.alt||`${title} · ${i+2}`,false,"display",previewFor?"(max-width: 680px) 0px, (max-width: 1352px) 37vw, 460px":undefined)}</button>)}</div>}
       <button className="button rental-gallery-count" type="button" onClick={event=>show(carousel?index:0,event.currentTarget)}><Camera size={17}/>{t("View all photos","Xem tất cả ảnh")} · {images.length}</button>
     </div>
     <div ref={sideCarousel?inlineThumbnails:undefined} className="rental-inline-thumbs" aria-label={feedback?t("Feedback photos","Ảnh phản hồi"):t("Property photos","Ảnh bất động sản")}>{images.map((src,i)=><button key={src+i} type="button" onClick={event=>show(i,event.currentTarget)} aria-current={carousel&&index===i?"true":undefined} aria-label={t(`Open photo ${i+1}`,`Mở ảnh ${i+1}`)}>{picture(src,"",false,"thumbnail")}</button>)}</div>

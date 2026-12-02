@@ -1,4 +1,5 @@
 import suppliedProjects from "../data/vinhomes.json";
+import photoDimensions from "../data/vinhomes-photo-dimensions.json";
 import type { Language } from "./types";
 
 export type VinhomesProject = {
@@ -10,6 +11,18 @@ export type VinhomesProject = {
 
 // Keep the owner's supplied photographs and original VND rental quotes.
 export const vinhomesProjects: readonly VinhomesProject[] = suppliedProjects;
+const dimensions: Record<string, number[] | undefined> = photoDimensions;
+
+export function vinhomesPreview(original: string, context: "card" | "display" | "thumbnail") {
+  const size = dimensions[original];
+  if (!size) return undefined;
+  const [width, height] = size;
+  const limits = context === "thumbnail" ? [160] : context === "card" ? [480, 960] : [480, 960, 1440];
+  const candidates = [...new Set(limits.map(limit => Math.min(width, limit)))];
+  const atWidth = (value: number) => original.replace(/\.jpg$/i, `-${value}w.webp`);
+  return {src: atWidth(candidates[0]), srcSet: candidates.map(value => `${atWidth(value)} ${value}w`).join(", "), width, height};
+}
+
 export function projectSummary(project: VinhomesProject, language: Language) {
   return [
     `${project.bedrooms}${project.bedroomPlus ? "+" : ""} ${language === "vi" ? "phòng ngủ" : "bedrooms"}`,

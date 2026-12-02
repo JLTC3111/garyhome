@@ -45,7 +45,21 @@
 }
 .storage-media-heading::-webkit-details-marker { display:none; }
 .storage-media > .storage-media-heading[aria-disabled="true"] { cursor:not-allowed; }
-.storage-media-heading > svg { flex:none; color:var(--green); }
+.storage-media-heading > svg { flex:none; color:var(--green); }.storage-media-heading > span { min-width:0; overflow-wrap:anywhere; }
+.storage-media-count {
+  flex:none; border:1px solid var(--line); border-radius:999px; padding:1px 7px;
+  color:var(--ink); background:var(--warm); font-size:.75rem; font-variant-numeric:tabular-nums;
+}
+.gallery-recovery > h3 { display:flex; align-items:center; gap:8px; }
+.gallery-recovery > h3 > svg { flex:none; color:var(--green); }
+.gallery-recovery-list { display:grid; gap:6px; padding:0; list-style:none; }
+.gallery-recovery-list > li { min-width:0; display:grid; gap:4px; padding:10px; border:1px solid var(--line); border-radius:6px; }
+.gallery-recovery-list h4 { margin:0; font-size:.875rem; color:var(--ink); overflow-wrap:anywhere; }
+.gallery-recovery-list p { color:var(--muted); }
+.gallery-recovery-list .storage-media-actions { margin-block-start:4px; }
+@media(max-width:480px){
+  .gallery-recovery-list .storage-media-actions { display:grid; grid-template-columns:minmax(0,1fr); }
+}
 .storage-media-heading > svg:last-child { margin-inline-start:auto; transition:transform .18s ease-out; }
 .storage-media[open] > .storage-media-heading > svg:last-child { transform:rotate(180deg); }
 .storage-media-body,.storage-media-list { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; min-width:0; }
@@ -227,6 +241,8 @@
 .storage-file-status svg,.storage-file-detail svg { flex:none; }
 .storage-file-status[data-file-status="verified"] { color:var(--green); }
 .storage-file-status:is([data-file-status="awaiting"],[data-file-status="recovery"]) { background:var(--action-archive-tint); color:var(--action-archive-ink); }
+.storage-file-status[data-file-status="released"] { background:var(--studio-quiet-hover); color:var(--ink); }
+.storage-media-rows li .storage-retention-countdown { color:var(--green); font-variant-numeric:tabular-nums; }
 .storage-file-tools { display:flex; align-items:flex-start; flex-wrap:wrap; gap:0 13px; max-width:100%; }
 .storage-file-tools > [open] { flex-basis:100%; }
 .storage-file-detail > summary { display:flex; align-items:center; gap:5px; min-height:28px; }

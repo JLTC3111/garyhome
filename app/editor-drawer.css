@@ -20,6 +20,15 @@
 }
 .editor-photo-grid .editor-photo-order { pointer-events:none; }
 .editor-photo-card[data-photo-selected="true"] { border-color:var(--studio-focus,var(--olive)); }
+.editor-photo-grid .editor-photo-recoverable { border-style:dashed; }
+.editor-photo-recoverable .editor-photo-preview { opacity:.5; }
+.editor-photo-recoverable .editor-photo-filename { color:var(--muted); }
+.editor-photo-batch { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:var(--ink); }
+.editor-photo-choice { display:inline-flex; align-items:center; justify-content:center; min-width:30px; min-height:30px; }
+.editor-photo-choice input { width:16px; height:16px; accent-color:var(--green); }
+.editor-photo-grid .editor-photo-actions .editor-photo-restore { width:auto; height:auto; min-height:32px; padding:4px 8px; }
+.editor-photo-toast { min-width:0; }
+.editor-photo-toast .action-toast { max-width:100%; }
 .editor-photo-remove {
   --photo-remove-fill:color-mix(in srgb,var(--action-red) 65%,var(--action-danger-border));
   position:relative;

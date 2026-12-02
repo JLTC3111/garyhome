@@ -32,7 +32,7 @@ function assertPanelLocked(view, classNames) {
       assert.ok(!node.props.hidden,`${className} stays visible during processing`);
   }
 }
-const names = ['media-removal-progress', 'media-selection', 'listing-deletion-queue', 'storage-orphan-review'];
+const names = ['media-removal-progress', 'media-selection', 'listing-deletion-queue', 'storage-orphan-review', 'gallery-recovery-panel'];
 const sources = [...names.map(name => [name,`components/${name}.tsx`]), ['storage-media-route','app/api/admin/storage-media/route.ts']];
 const components = new Map(sources.map(([name,path]) => [name, new vm.Script('(function(exports,require,module){' +
   ts.transpileModule(read(path), { compilerOptions: {
@@ -41,7 +41,7 @@ const components = new Map(sources.map(([name,path]) => [name, new vm.Script('(f
 function load(name, mocks, context) {
   const module = { exports: {} };
   components.get(name).runInContext(context)(module.exports, id =>
-    id==='@/lib/home-media-observation'?observationWorkflow:mocks[id] ?? require(id), module);
+    id==='@/lib/home-media-observation'?observationWorkflow:id==='./gallery-recovery-panel'?load('gallery-recovery-panel',mocks,context):mocks[id] ?? require(id), module);
   return module.exports;
 }
 
@@ -229,6 +229,81 @@ test('Owners can release one hold or confirm a bulk release and deletion from To
     const panel=view.root.findByProps({className:'storage-media-list'});
     assert.equal(textOf(panel.findByProps({id:panel.props['aria-labelledby']})),'Tệp chưa sử dụng đã xác minh');
     assert.deepEqual(metrics().slice(2,5).map(textOf),['Tệp chưa sử dụng đã xác minh','Giữ để khôi phục','Tệp thừa từ lần quét gần nhất']);
+  }finally{
+    if(view)await act(async()=>view.unmount());
+    globalThis.IS_REACT_ACT_ENVIRONMENT=false;
+  }
+});
+
+test('hold filters remain independent and Undo reinstates the full cross-page release',async()=>{
+  const heldAt='2026-11-28T08:00:00Z',releasedAt='2026-11-28T09:00:00Z';
+  const rows=['first','second'].map((key,i)=>({bucket:'property-media',name:key+'.webp',objectId:'object-'+i,version:'1',heldAt,bytes:100}));
+  const released=new Map(),toasts=[],reads=[],writes=[];
+  const context=vm.createContext({
+    Date,Error,AbortController,performance,setTimeout,clearTimeout,setInterval,clearInterval,navigator:{},
+    localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
+    window:{confirm:()=>true,addEventListener(){},removeEventListener(){}},
+    async fetch(_,{body}){
+      const {action,filter,offset,target,releaseId}=JSON.parse(body);
+      const holdCounts={recovery:rows.length-released.size,released:released.size};
+      switch(action){
+        case 'overview':return Response.json({panelVersion:2,objects:2,bytes:200,holdCounts,retentionCounts:{verified:released.size},
+          checkedAt:heldAt,activeUploads:0,broken:0,enabled:true,crossAppProtection:true,earlyEligible:0,overdue:0,trashed:0});
+        case 'worker_status':return Response.json({status:'ok',manualUnused:true,manualRecovery:true});
+        case 'observation_status':return Response.json({status:'idle',cycle:1,checked:0,total:0,recorded:0,reset:0});
+        case 'retention_page':
+          reads.push(action);return Response.json({error:'inventory_timeout'},{status:504});
+        case 'recovery_hold_manifest':
+        case 'recovery_hold_page':{
+          reads.push(filter);
+          const items=filter==='released'?[...released.values()]:rows.filter(row=>!released.has(row.objectId));
+          return Response.json(action==='recovery_hold_manifest'?{items}:{available:true,hasMore:offset===0&&items.length>1,holdCounts,
+            items:items.slice(offset===0?0:1,offset===0?1:2).map(row=>({...row,object_id:row.objectId,status:filter,
+              reason:filter==='released'?'waiting':'recovery_hold',eligible_at:filter==='released'?'2026-12-02T09:00:00Z':null,
+              recovery_target:filter==='recovery'?row:null,released_target:filter==='released'?row:null}))});
+        }
+        case 'release_recovery':{
+          const record={...target,releaseId:target.objectId,releasedAt};
+          writes.push(action);released.set(target.objectId,record);
+          return Response.json({status:'released',releaseId:record.releaseId,releasedAt,reason:'waiting'});
+        }
+        case 'reinstate_recovery':{
+          const target=rows.find(row=>row.objectId===releaseId);
+          writes.push(action);released.delete(releaseId);
+          return Response.json({status:'held',target});
+        }
+        default:assert.fail('Unexpected action '+action);
+      }
+    },
+  });
+  const site={t:en=>en,language:'en',user:{id:'owner'},notice:(message,tone,action)=>toasts.push({message,tone,action}),
+    editorTask:operation=>operation({auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})}},new AbortController().signal)};
+  const mocks={'@/lib/home-media-trash':trash,'./site-context':{useSite:()=>site},'./ui/dropdown-menu':dropdown,
+    '@/lib/property-photo-files':{PROPERTY_IMAGE_ORIGIN:'https://fixture.example'},'./storage-orphan-review':{StorageOrphanReview:()=>null}};
+  for(const component of ['media-selection','media-removal-progress'])mocks['./'+component]=load(component,mocks,context);
+  const {StorageMediaManagement}=load('listing-deletion-queue',mocks,context);
+  let view;
+  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  try{
+    await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored(){}}));});
+    await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
+    const button=label=>view.root.findAllByType('button').find(node=>textOf(node)===label);
+    const filter=value=>view.root.findByProps({'data-file-filter':value});
+    const count=value=>textOf(filter(value).findByType('b'));
+    await act(async()=>button('Total Files').props.onClick());
+    await act(async()=>filter('recovery').props.onClick());
+    assert.equal(count('recovery'),'2');
+    await act(async()=>view.root.findByProps({role:'menuitem','aria-label':'Select all eligible files'}).props.onSelect());
+    await act(async()=>button('Release selected holds').props.onClick());
+    assert.deepEqual([count('recovery'),count('released')],['0','2']);
+    const undo=toasts.at(-1).action;
+    assert.equal(undo.label,'Undo');
+    await act(async()=>filter('released').props.onClick());
+    assert.ok(view.root.findByProps({'aria-label':'Reinstate hold for first.webp'}));
+    await act(async()=>undo.run());
+    assert.deepEqual([count('recovery'),count('released')],['2','0']);
+    assert.deepEqual(writes,['release_recovery','release_recovery','reinstate_recovery','reinstate_recovery']);
+    assert.equal(reads.filter(action=>action==='retention_page').length,1,'hold actions did not rescan the inventory');
   }finally{
     if(view)await act(async()=>view.unmount());
     globalThis.IS_REACT_ACT_ENVIRONMENT=false;
@@ -898,5 +973,46 @@ test('Referenced Unused loads exact previews on demand and shares single and bat
   } finally {
     if(view)await act(async()=>view.unmount());
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+
+test('recovery-only media panel renders localized counts and dispatches the three distinct actions', async () => {
+  const context=vm.createContext({});
+  const entry={key:'test-checkpoint',title:'Gardenia A1',gallery:{images:['/photo.webp']},pending:[{}]};
+  for(const [language,labels] of Object.entries({
+    en:['1 unsaved gallery','Unsaved photo galleries','Resume gallery','Copy recovery data','Discard local copy'],
+    vi:['1 bộ ảnh chưa lưu','Bộ ảnh chưa lưu','Tiếp tục bộ ảnh','Sao chép dữ liệu khôi phục','Bỏ bản trên thiết bị'],
+  })){
+    const site={language,t:(en,vi)=>language==='en'?en:vi};
+    const mocks={'./site-context':{useSite:()=>site},'./ui/dropdown-menu':dropdown};
+    mocks['./media-selection']=load('media-selection',mocks,context);
+    const {StorageMediaPanel,GalleryRecovery}=load('gallery-recovery-panel',mocks,context);
+    const calls=[];
+    const recovery=entries=>React.createElement(StorageMediaPanel,{count:entries.length},React.createElement(GalleryRecovery,{
+      entries,resumeDisabled:false,discardDisabled:false,onResume:value=>calls.push(['resume',value]),
+      onCopy:value=>calls.push(['copy',value]),onDiscard:value=>calls.push(['discard',value]),
+    }));
+    globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+    let view;
+    try{
+      await act(async()=>{view=TestRenderer.create(recovery([entry]));});
+      const summary=view.root.findByType('summary');
+      assert.ok(textOf(summary).includes(labels[0]));
+      assert.equal(summary.parent.props.open,undefined);
+      assert.equal(textOf(view.root.findByType('h3')),labels[1]);
+      assert.equal(textOf(view.root.findByType('h4')),entry.title);
+      const buttons=view.root.findAllByType('button');
+      assert.deepEqual(buttons.map(textOf),labels.slice(2));
+      assert.deepEqual(buttons.map(button=>button.props['data-button-variant']),['confirm','view','danger-primary']);
+      for(const button of buttons)await act(async()=>button.props.onClick());
+      assert.deepEqual(calls.map(([action,value])=>[action,value===entry]),[['resume',true],['copy',true],['discard',true]]);
+      await act(async()=>view.update(recovery([])));
+      assert.equal(view.root.findAllByType('section').length,0);
+      assert.equal(view.root.findAllByProps({className:'storage-media-count'}).length,0);
+    }finally{
+      if(view)await act(async()=>view.unmount());
+      delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    }
   }
 });

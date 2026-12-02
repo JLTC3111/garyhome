@@ -6,7 +6,7 @@ import { useSite } from "./site-context";
 import { PropertyGallery } from "./property-gallery";
 import { Price } from "./property-card";
 import { CurrencySwitcher } from "./currency-switcher";
-import { projectSummary, vinhomesProjects } from "@/lib/vinhomes";
+import { projectSummary, vinhomesPreview, vinhomesProjects } from "@/lib/vinhomes";
 
 export function VinhomesCollection() {
   const { t, language } = useSite();
@@ -17,7 +17,7 @@ export function VinhomesCollection() {
       <CurrencySwitcher className="vinhomes-currency-choice"/>
     </div><Link className="text-link" href="/vinhomes">{t("Explore the collection", "Khám phá bộ sưu tập")}<ArrowUpRight size={18}/></Link></div>
     <div className="vinhomes-collection-grid">{vinhomesProjects.map(project => <article key={project.slug} className="vinhomes-card">
-      <Link href={`/vinhomes#${project.slug}`} className="vinhomes-card-cover" aria-label={t(`Explore ${project.name}`, `Khám phá ${project.name}`)}><ContentImage src={project.images[0]} alt={t(`Apartment interior at ${project.name}`, `Không gian căn hộ tại ${project.name}`)} width={720} height={540} sizes="(max-width: 700px) 100vw, (max-width: 1000px) 50vw, 33vw" loading="lazy"/></Link>
+      <Link href={`/vinhomes#${project.slug}`} className="vinhomes-card-cover" aria-label={t(`Explore ${project.name}`, `Khám phá ${project.name}`)}><ContentImage src={project.images[0]} width={720} height={540} {...vinhomesPreview(project.images[0], "card")} alt={t(`Apartment interior at ${project.name}`, `Không gian căn hộ tại ${project.name}`)} sizes="(max-width: 680px) calc(100vw - 30px), (max-width: 1352px) 33vw, 400px" loading="lazy"/></Link>
       <div className="vinhomes-card-body"><div className="eyebrow">{project.location[language === "vi" ? 1 : 0]}</div>
         <h3><Link href={`/vinhomes#${project.slug}`}>{project.name}</Link></h3><p>{projectSummary(project, language)}</p>
         <p className="vinhomes-rent"><Price property={{price:null,price_vnd:project.rentVnd,currency:"VND"}}/></p>
@@ -39,7 +39,7 @@ export function VinhomesPage() {
     <nav className="vinhomes-project-links popular-search" aria-label={t("Vinhomes projects", "Các dự án Vinhomes")}>{vinhomesProjects.map(p => <a href={`#${p.slug}`} key={p.slug}>{p.name}</a>)}</nav>
     {vinhomesProjects.map(project => <article key={project.slug} id={project.slug} className="vinhomes-project" aria-labelledby={`project-${project.slug}`}>
       <header><div><div className="eyebrow">{project.location[language === "vi" ? 1 : 0]}</div><h2 id={`project-${project.slug}`}>{project.name}</h2><p>{projectSummary(project, language)}{project.reference ? ` · ${project.reference}` : ""}</p></div><Building2 size={32} aria-hidden="true"/></header>
-      <PropertyGallery images={project.images} title={`${project.name} · ${project.building}`}/>
+      <PropertyGallery images={project.images} previewFor={vinhomesPreview} title={`${project.name} · ${project.building}`}/>
       <div className="vinhomes-project-details"><dl className="vinhomes-project-facts">
         <div><dt>{t("Building", "Tòa nhà")}</dt><dd>{project.building}</dd></div>
         <div><dt>{t("Bedrooms", "Phòng ngủ")}</dt><dd>{project.bedrooms}{project.bedroomPlus ? "+" : ""}</dd></div>

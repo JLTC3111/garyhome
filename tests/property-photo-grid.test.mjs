@@ -99,6 +99,28 @@ test('filenames render as escaped text rather than HTML',()=>{
  assert.match(html,/-tay-ho\.JPG/);
 });
 
+test('editor recovery shows a countdown and selects only restorable photos for the batch',async t=>{
+ const restored=[];
+ const recoverable=[{id:'working',src:'https://media.example/working.webp'},
+  {id:'saved',src:'https://media.example/saved.webp',expiresAt:new Date(Date.now()+60*60*1000).toISOString()},
+  {id:'expired',src:'https://media.example/expired.webp',expiresAt:'2020-01-01T00:00:00Z'}];
+ const h=await harness(t,{recoverable,restore:items=>restored.push(items)});
+ const cards=h.renderer.root.findAllByProps({className:'editor-photo-card editor-photo-recoverable'});
+ const controls=card=>card.findByType('button');
+ assert.equal(cards.length,3);
+ assert.match(cards[0].findByType('figcaption').findAllByType('span')[0].children[0],/before saving/);
+ assert.match(cards[1].findByType('figcaption').findAllByType('span')[0].children[0],/remaining/);
+ assert.equal(controls(cards[2]).props.disabled,true);
+ await act(async()=>controls(cards[1]).props.onClick());
+ await act(async()=>{for(const card of cards.slice(0,2))card.findByType('input').props.onChange();});
+ const batch=h.renderer.root.findAllByType('button').find(node=>node.children.includes('Restore 2 selected'));
+ await act(async()=>batch.props.onClick());
+ assert.deepEqual(restored,[['saved'],['working','saved']]);
+ const css=fs.readFileSync(path.join(root,'app/editor-drawer.css'),'utf8');
+ assert.match(css,/editor-photo-recoverable \{ border-style:dashed; \}/);
+ assert.match(css,/editor-photo-recoverable \.editor-photo-preview \{ opacity:\.5; \}/);
+});
+
 test('legacy URLs show their full decoded stored filename while unnamed inline images are explicit',async t=>{
  const source='https://media.example/3-bedroom-apartment-tay-ho-%2A-%2A-%2A.jpg?token=ignored';
  const h=await harness(t,{images:[source,'data:image/jpeg;base64,AAAA']});

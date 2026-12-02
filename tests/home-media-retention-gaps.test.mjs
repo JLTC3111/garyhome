@@ -361,7 +361,8 @@ test('authenticated media HTTP reads meet the eight-second database deadline on 
   assert.equal(preview.counts.protected,undefined);
   assert.equal(preview.manualCount,90);
   assert.equal(preview.counts.verified,inventory.counts.verified);
-  assert.equal((await read({action:'orphan_page'})).available,false);
+  // This fixture stops before the later Orphan Review migration.
+  assert.equal((await db.query("select public.home_media_review('page','{}') as result")).rows[0].result.available,false);
   await db.exec(`reset role;
     update private.home_media_control set last_scan_at=now(), inventory_sample=jsonb_build_object(
       'checkedAt',now(),'candidates',1,'candidateBytes',100,'entries',
@@ -375,7 +376,7 @@ test('authenticated media HTTP reads meet the eight-second database deadline on 
   assert.equal(scanned.candidates,1);
   assert.ok(Date.parse(scanned.retentionVerifiedAt));
   assert.equal((await read({action:'retention_page',filter:'verified'})).manualCount,90);
-  assert.equal((await read({action:'orphan_page'})).items[0].key,'archive/fixture-1000.webp');
+  assert.equal((await db.query("select public.home_media_review('page','{}') as result")).rows[0].result.items[0].key,'archive/fixture-1000.webp');
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[staff]);
   assert.equal((await request({action:'overview'})).status,403);
 });

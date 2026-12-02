@@ -2,10 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const panelActions = new Set(["overview", "inventory_scan", "inventory_page", "trash_page", "removed_page", "run_page"]);
 const inventoryActions = new Set(["status", "scan", "trash", "restore", ...panelActions]);
-const reviewActions = new Map<string, string>(["page", "verify", "hold", "release", "enroll"].map(action => [`orphan_${action}`, action]));
+const reviewActions = new Map<string, string>(["page", "manifest", "verify", "hold", "release", "enroll"].map(action => [`orphan_${action}`, action]));
 export const storageMediaActions = new Set([...inventoryActions, ...reviewActions.keys(), "worker_status", "run", "purge", "purge_unused",
   "trash_manifest", "trash_receipt", "retention_page", "retention_manifest", "retention_receipt", "observation_status", "verify_unused",
-  "release_recovery", "purge_recovery", "reinstate_recovery", "recovery_hold_page", "recovery_hold_manifest"]);
+  "release_recovery", "purge_recovery", "reinstate_recovery", "recovery_hold_page", "recovery_hold_manifest", "set_cleanup_policy"]);
 const rpcMissing = (code?: string) => code === "PGRST202" || code === "42883";
 const mediaFilters = new Set(["verified", "protected", "awaiting", "recovery", "removing"]);
 
@@ -17,6 +17,21 @@ export async function executeStorageMedia(
 ) {
   const review = reviewActions.get(input.action);
   const offset = Number.isInteger(input.offset) ? input.offset : 0;
+  if (input.action === "set_cleanup_policy") {
+    const { policy, enabled, confirm } = input;
+    if ((policy !== "detached" && policy !== "referenced") || typeof enabled !== "boolean" || (enabled && confirm !== true)) {
+      return { status: 400, data: { error: "invalid_request" } };
+    }
+    const { data, error } = await db.rpc("home_media_set_cleanup_policy", {
+      p_policy: policy, p_enabled: enabled, p_confirm: confirm === true,
+    }).abortSignal(signal);
+    if (!error && data) return { status: 200, data };
+    if (error?.code === "42501") return { status: 403, data: { error: "forbidden" } };
+    if (error?.code === "PT409") return { status: 409, data: { error: "cleanup_policy_unavailable" } };
+    if (rpcMissing(error?.code)) return { status: 503, data: { error: "cleanup_policy_setup" } };
+    if (error?.code === "57014") return { status: 504, data: { error: "inventory_timeout" } };
+    return { status: 503, data: { error: "inventory_unavailable" } };
+  }
   if (["reinstate_recovery","recovery_hold_page","recovery_hold_manifest"].includes(input.action)) {
     const isReinstate=input.action==="reinstate_recovery";
     const filter=input.filter;
@@ -103,7 +118,7 @@ export async function executeStorageMedia(
     const dashboard = input.action === "overview" || input.action === "trash_page"
       ? await db.rpc("home_media_dashboard", { p_action: input.action, p_offset: offset }).abortSignal(signal) : null;
     const { data, error } = dashboard && !rpcMissing(dashboard.error?.code) ? dashboard :
-      await db.rpc(review ? "home_media_review" : "home_media_management", args).abortSignal(signal);
+      await db.rpc(review ? "home_media_orphan_review" : "home_media_management", args).abortSignal(signal);
     if (!error && data) return { status: 200, data };
     const code = error?.code;
     if (code === "42501") return { status: 403, data: { error: "forbidden" } };

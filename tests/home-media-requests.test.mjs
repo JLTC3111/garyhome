@@ -5,6 +5,27 @@ import {verifyObservationCycle} from '../lib/home-media-observation.ts';
 
 const signal=new AbortController().signal;
 
+test('automatic cleanup changes require a confirmed enable and use the Owner policy RPC',async()=>{
+ const calls=[];
+ const settings={detached:{enabled:false,retentionHours:48},referenced:{enabled:true,retentionHours:96}};
+ let response={data:settings};
+ const db={rpc(name,args){calls.push({name,args});return {abortSignal:async supplied=>{
+  assert.equal(supplied,signal);return response;
+ }};}};
+ const request=payload=>executeStorageMedia(db,{action:'set_cleanup_policy',...payload},signal,
+   ()=>assert.fail('Policy changes never invoke the worker'));
+ assert.equal((await request({policy:'referenced',enabled:true})).status,400);
+ assert.equal((await request({policy:'other',enabled:false})).status,400);
+ assert.deepEqual(await request({policy:'referenced',enabled:true,confirm:true}),{status:200,data:settings});
+ assert.deepEqual(calls[0],{name:'home_media_set_cleanup_policy',args:{p_policy:'referenced',p_enabled:true,p_confirm:true}});
+ response={error:{code:'42501'}};
+ assert.deepEqual(await request({policy:'detached',enabled:false}),{status:403,data:{error:'forbidden'}});
+ assert.deepEqual(calls[1].args,{p_policy:'detached',p_enabled:false,p_confirm:false});
+ response={error:{code:'PT409'}};
+ assert.deepEqual(await request({policy:'detached',enabled:true,confirm:true}),
+  {status:409,data:{error:'cleanup_policy_unavailable'}});
+});
+
 test('released hold pages, manifests and conflict handling use the Owner RPCs',async()=>{
  const calls=[];
  const db={rpc(name,args){calls.push({name,args});return {abortSignal:async supplied=>{
@@ -144,10 +165,10 @@ test('Owner orphan actions use the guarded review RPC and report missing review 
  const calls=[];
  const db={rpc(name,args){calls.push({name,args});return {abortSignal:async()=>({data:{result:'fixture'}})};}};
  const worker=()=>assert.fail('Orphan review must stay on the authenticated database path');
- for(const operation of ['page','verify','hold','release','enroll']){
+ for(const operation of ['page','manifest','verify','hold','release','enroll']){
   const input={action:'orphan_'+operation,objectId:'fixture',offset:30};
   assert.equal((await executeStorageMedia(db,input,signal,worker)).status,200);
-  assert.deepEqual(calls.at(-1),{name:'home_media_review',args:{p_action:operation,p_payload:input}});
+  assert.deepEqual(calls.at(-1),{name:'home_media_orphan_review',args:{p_action:operation,p_payload:input}});
  }
  const missing={rpc(){return {abortSignal:async()=>({error:{code:'PGRST202',message:'discarded provider detail'}})};}};
  assert.deepEqual(await executeStorageMedia(missing,{action:'orphan_page'},signal,worker),{status:503,data:{error:'orphan_review_setup'}});

@@ -2,6 +2,27 @@
 
 The protected Gary Home Owner can open **Properties → Storage & Media Management**. The inventory covers the listing photo and video buckets, saved listing states, editorial links and the existing media ledgers. A potential orphan is an audit finding. The queue records the evidence that makes a file eligible for cleanup.
 
+## Roll out the revised storage dashboard
+
+1. Start in a Gary Home staging environment with the media retention and [reversible Recovery Hold migrations](#roll-out-inline-photo-recovery-and-reversible-holds) installed. Apply these files individually, in order, through the Supabase SQL Editor or the existing Gary Home database connection with stop-on-error enabled.
+
+   - `supabase/migrations/20261202140509_home_media_orphan_review_interface.sql`
+   - `supabase/migrations/20261202143305_home_media_management_policies.sql`
+
+2. Check the existing `gary-home-media-expiry` Cron job and the `media-orphan-cleanup` worker. The job runs at minute 7 UTC in production. The policy migration preserves the current 48-hour behavior and the existing 96-hour setting. It reuses the active job, worker and credentials. The worker checks the switches before issuing a scheduled delete. A Storage request already authorized when a policy is paused may finish.
+
+   ```sql
+   select schedule, active, current_setting('cron.timezone', true) as time_zone
+   from cron.job where jobname = 'gary-home-media-expiry';
+
+   select permanent_enabled, detached_cleanup_enabled, listing_inactivity_enabled
+   from private.home_media_control where singleton;
+   ```
+
+3. Release the reviewed staff app after the database changes. Verify the live inventory timestamp and last scan timestamp with the Owner account. On disposable staging media, cancel and confirm enabling each switch. Pause both switches, verify unused files, move an eligible file with its backup and custody evidence to File Trash, and restore it. Confirm an active Recovery Hold is excluded from a scheduled run and a non-Owner receives a denial when attempting a policy change. [Gary Home Vercel pipeline](vercel-deployment.md)
+
+4. Apply the same sequence to production after rollout approval. To suspend automatic deletion, turn off the applicable Owner switch. Cron still runs bounded verification, and confirmed manual cleanup and recovery remain available. If the staff app needs to roll back, restore the prior app revision and check the policy settings through the database query above.
+
 ## Roll out inline photo recovery and reversible holds
 
 1. Apply the two pending migrations from the Gary Home repository root using the existing database service.
@@ -23,7 +44,7 @@ The protected Gary Home Owner can open **Properties → Storage & Media Manageme
 
 3. On a disposable staging listing, remove two photos, use the toast to undo both, then remove them again and save. Reopen the editor and check the countdown and Restore action. Check the original order and metadata after restoring. For staff recovery, use a listing created by that staff account with photos uploaded by two different accounts. The original creator can only see and restore their own uploads. Existing records with no verified creator or uploader are eligible for Owner recovery when the 48-hour ledger contains the photo. Use File Trash for existing deleted-listing recovery.
 
-4. In **Storage & Media Management → Total Files**, open **Active holds** and **Released holds**. Release a staging hold and use **Undo** to reinstate it. Repeat from the released list and check that successful unused verification starts a fresh 96-hour window. Active and released counts reflect these actions in the overview. Existing File Trash deadlines retain their original 48-hour schedule. History records hold periods from the first release after this migration.
+4. In **Storage & Media Management → Recovery Hold**, open **Active holds** and **Released holds**. Release a staging hold and use **Undo** to reinstate it. Repeat from the released list and check that successful unused verification starts a fresh 96-hour window. The overview reflects the active hold count. Existing File Trash deadlines retain their original 48-hour schedule. History records hold periods from the first release after this migration.
 
 ## Roll out legacy paths and recovery hold controls
 

@@ -32,7 +32,7 @@ function assertPanelLocked(view, classNames) {
       assert.ok(!node.props.hidden,`${className} stays visible during processing`);
   }
 }
-const names = ['media-removal-progress', 'media-selection', 'listing-deletion-queue', 'storage-orphan-review', 'gallery-recovery-panel'];
+const names = ['media-removal-progress', 'media-selection', 'listing-deletion-queue', 'storage-orphan-review', 'gallery-recovery-panel', 'media-review-file', 'storage-media-controls'];
 const sources = [...names.map(name => [name,`components/${name}.tsx`]), ['storage-media-route','app/api/admin/storage-media/route.ts']];
 const components = new Map(sources.map(([name,path]) => [name, new vm.Script('(function(exports,require,module){' +
   ts.transpileModule(read(path), { compilerOptions: {
@@ -41,7 +41,9 @@ const components = new Map(sources.map(([name,path]) => [name, new vm.Script('(f
 function load(name, mocks, context) {
   const module = { exports: {} };
   components.get(name).runInContext(context)(module.exports, id =>
-    id==='@/lib/home-media-observation'?observationWorkflow:id==='./gallery-recovery-panel'?load('gallery-recovery-panel',mocks,context):mocks[id] ?? require(id), module);
+    id==='@/lib/home-media-observation'?observationWorkflow:
+      ['./gallery-recovery-panel','./media-review-file','./storage-media-controls'].includes(id)?load(id.slice(2),mocks,context):
+      id==='@/lib/property-photo-files'?mocks[id]??{PROPERTY_IMAGE_ORIGIN:'https://fixture.example'}:mocks[id] ?? require(id), module);
   return module.exports;
 }
 
@@ -58,7 +60,7 @@ test('overview and list failures stay local while other media panels continue to
   const overview=new Promise(resolve=>{finishOverview=resolve;});
   const inventory=new Promise(resolve=>{finishInventory=resolve;});
   const review=new Promise(resolve=>{finishReview=resolve;});
-  const orphan={bucket:'property-media',key:'orphan.webp',objectId:'orphan',version:'1',etag:'etag',bytes:100,held:false,reason:'potential'};
+  const orphan={bucket:'property-media',key:'orphan.webp',objectId:'orphan',version:'1',etag:'etag',bytes:100,held:false,reason:'potential',status:'unchecked',checkable:true};
   const context=vm.createContext({
     Date,Error,AbortController,performance,setTimeout,clearTimeout,setInterval,clearInterval,navigator:{},
     localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
@@ -68,9 +70,9 @@ test('overview and list failures stay local while other media panels continue to
       calls.push(action);
       switch(action){
         case 'overview':return overview;
-        case 'inventory_page':return inventory;
-        case 'retention_page':return Response.json({items:[],counts:{all:0},hasMore:false,available:true,manualCount:0,automatic:false});
-        case 'orphan_page':return Response.json({items:query?[orphan]:[],hasMore:false,available:true,holds:0});
+        case 'retention_page':return inventory;
+        case 'inventory_page':return Response.json({items:[],counts:{all:0},hasMore:false,available:true,manualCount:0,automatic:false});
+        case 'orphan_page':return Response.json({items:query?[orphan]:[],hasMore:false,available:true,eligible:query?1:0,counts:{all:query?1:0,unchecked:query?1:0,verified:0,attention:0}});
         case 'orphan_verify':return review;
         case 'worker_status':return Response.json({status:'ok',manualUnused:true,manualRecovery:true,cronConfigured:true});
         case 'observation_status':return Response.json({status:'idle',cycle:1,checked:0,total:0,recorded:0,reset:0});
@@ -89,53 +91,56 @@ test('overview and list failures stay local while other media panels continue to
   try {
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}}));});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
-    const button=label=>view.root.findAllByType('button').find(node=>textOf(node)===label);
+    const button=label=>view.root.findAllByType('button').find(node=>(node.props['aria-label']??textOf(node))===label);
     const assertSelectedView=label=>{
       const panel=view.root.findByProps({className:'storage-media-list'});
       assert.equal(button(label).props['aria-pressed'],true);
       assert.equal(button(label).props['aria-controls'],panel.props.id);
       assert.equal(textOf(panel.findByProps({id:panel.props['aria-labelledby']})),label);
     };
-    assert.deepEqual(view.root.findByProps({className:'storage-media-actions'}).findAllByType('button').map(textOf),[
-      'Run storage scan','Orphan review','Move verified orphans to Trash (—)','Run expired-file cleanup (—)','Bulk deletion from File Trash (—)',
+    const operations=view.root.findByProps({className:'storage-manual-actions'}).findAllByType('button');
+    assert.deepEqual(operations.map(node=>node.props['aria-label']),[
+      'Refresh inventory','Scan for unreferenced files','Verify unused files','Clean up verified orphaned files',
+    ]);
+    assert.deepEqual(operations.map(node=>node.props.className.split(' ').at(-1)),[
+      'media-action--refresh','media-action--scan','media-action--verify','media-action--cleanup',
     ]);
     assert.deepEqual(view.root.findByProps({'aria-label':'Media lists'}).findAllByType('button').map(textOf),[
-      'Refresh inventory','Total Files','Referenced Unused','File Trash','Cleanup History','Cleanup runs',
+      'Total Files','Referenced Unused','Orphan Review','Recovery Hold','File Trash','Cleanup History','Cleanup Runs',
     ]);
     assert.equal(button('Refresh inventory').props['aria-busy'],true);
     assert.equal(button('Referenced Unused').props.disabled,false);
     assert.equal(button('Referenced Unused').props['aria-pressed'],false);
-    assert.match(button('Referenced Unused').props.title,/saved references/);
+    assert.match(button('Referenced Unused').props.title,/96-hour policy/);
     await act(async()=>button('Referenced Unused').props.onClick());
-    assert.equal(button('Run storage scan').props['data-button-variant'],'scan');
     assert.equal(button('Referenced Unused').props['data-button-variant'],'confirm');
     assertSelectedView('Referenced Unused');
-    assert.ok(calls.includes('inventory_page'));
+    assert.ok(calls.includes('retention_page'));
     assert.equal(button('Total Files').props.disabled,false);
-    assert.match(button('Total Files').props.title,/96-hour listing media policy/);
+    assert.match(button('Total Files').props.title,/complete media inventory/);
     await act(async()=>button('Total Files').props.onClick());
     assertSelectedView('Total Files');
     assert.equal(button('Referenced Unused').props['aria-pressed'],false);
-    assert.ok(calls.includes('retention_page'));
+    assert.ok(calls.includes('inventory_page'));
     assert.ok(button('Verify unused files'));
     await act(async()=>finishInventory(Response.json({error:'inventory_timeout'},{status:504})));
     assert.equal(view.root.findAllByProps({role:'alert'}).length,0,'a response from a previous tab is ignored');
     await act(async()=>finishOverview(Response.json({error:'inventory_unavailable'},{status:503})));
     assert.match(textOf(view.root.findByProps({role:'alert'})),/Inventory overview/);
-    assert.equal(button('Run storage scan').props.disabled,false);
-    await act(async()=>button('Orphan review').props.onClick());
+    assert.equal(button('Scan for unreferenced files').props.disabled,false);
+    await act(async()=>button('Orphan Review').props.onClick());
     assert.ok(calls.includes('orphan_page'));
-    assert.match(textOf(view.root.findByProps({className:'storage-media-empty'})),/No review candidates/);
+    assert.match(textOf(view.root.findByProps({className:'storage-media-empty'})),/No review files/);
     const search=()=>view.root.findByProps({type:'search'});
     await act(async()=>search().props.onChange({target:{value:'orphan'}}));
     await act(async()=>view.root.findByProps({role:'search'}).props.onSubmit({preventDefault(){}}));
-    await act(async()=>button('Verify').props.onClick());
+    await act(async()=>button('Verify orphan.webp').props.onClick());
     assert.ok(calls.includes('orphan_verify'));
-    assertPanelLocked(view,['storage-media-actions storage-media-navigation','storage-media-rows']);
+    assertPanelLocked(view,['storage-media-actions storage-media-navigation','storage-media-rows storage-review-rows']);
     assert.equal(search().props.disabled,true);
-    for(const name of ['Run storage scan','Orphan review','Refresh inventory','Total Files','Referenced Unused'])
+    for(const name of ['Scan for unreferenced files','Orphan Review','Refresh inventory','Total Files','Referenced Unused'])
       assert.equal(button(name).props.disabled,true);
-    await act(async()=>finishReview(Response.json({result:'evidence_required'})));
+    await act(async()=>finishReview(Response.json({result:'evidence_required',checkedAt:'2026-12-02T09:00:00Z'})));
     assert.equal(button('Referenced Unused').props.disabled,false);
     assert.equal(panelHeading(view).props['aria-disabled'],undefined);
   }finally{
@@ -163,7 +168,7 @@ test('Owners can release one hold or confirm a bulk release and deletion from To
         case 'observation_status':return Response.json({status:'idle',cycle:1,checked:0,total:0,recorded:0,reset:0});
         case 'overview':return Response.json({panelVersion:2,objects:rows.size,candidates:4,candidateBytes:2_000_000,bytes:300,
           lastScanAt:'2026-11-28T12:00:00Z',checkedAt:'2026-11-28T12:00:00Z',
-          activeUploads:0,broken:0,enabled:true,crossAppProtection:true,earlyEligible:0,overdue:0,trashed:0,retentionCounts});
+          activeUploads:0,broken:0,enabled:true,crossAppProtection:true,earlyEligible:0,overdue:0,trashed:0,retentionCounts,holdCounts:{recovery:rows.size}});
         case 'inventory_page':
         case 'retention_page':
           return Response.json({items:[...rows.values()],available:true,hasMore:false,manualCount:0,
@@ -195,13 +200,15 @@ test('Owners can release one hold or confirm a bulk release and deletion from To
   try {
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}}));});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
-    const button=label=>view.root.findAllByType('button').find(node=>textOf(node)===label);
+    const button=label=>view.root.findAllByType('button').find(node=>(node.props['aria-label']??textOf(node))===label);
     const filter=()=>view.root.findByProps({'data-file-filter':'recovery'});
-    const metrics=()=>view.root.findByProps({className:'storage-media-stats'}).findAllByType('dt');
+    const metrics=()=>view.root.findByProps({className:'storage-overview-primary'}).findAllByType('dt');
     await act(async()=>button('Total Files').props.onClick());
-    assert.deepEqual(metrics().slice(2,5).map(node=>[textOf(node),textOf(node.parent.findByType('dd'))]),[
-      ['Referenced Unused','0'],['Recovery Hold','3'],['Orphans from Last Scan','4 · 2 MB'],
+    assert.deepEqual(metrics().slice(2).map(node=>[textOf(node),textOf(node.parent.findByType('dd'))]),[
+      ['Referenced Unused','0'],['Recovery Hold','3'],
     ]);
+    const scan=view.root.findAllByProps({className:'storage-overview-section'}).at(-1);
+    assert.deepEqual(scan.findAllByType('dd').slice(0,3).map(textOf),['4','—','2 MB']);
     assert.equal(textOf(filter().findByType('b')),'3');
     await act(async()=>view.root.findByProps({'aria-label':'Release hold for release.webp'}).props.onClick());
     assert.deepEqual(mutations,[]);
@@ -219,16 +226,16 @@ test('Owners can release one hold or confirm a bulk release and deletion from To
     assert.deepEqual(mutations,[['release_recovery','release'],['purge_recovery','first'],['purge_recovery','second']]);
     assert.equal(textOf(filter().findByType('b')),'0');
     await act(async()=>button('Referenced Unused').props.onClick());
-    assert.equal(textOf(filter().findByType('b')),'0');
+    assert.equal(view.root.findAllByProps({'data-file-filter':'recovery'}).length,0);
     site.t=(_,vi)=>vi;
     site.language='vi';
     await act(async()=>view.update(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}})));
     const navigation=view.root.findByProps({'aria-label':'Danh sách tệp'});
-    assert.deepEqual(navigation.findAllByType('button').slice(1,3).map(textOf),['Tất cả tệp','Tệp chưa sử dụng đã xác minh']);
-    assert.match(button('Tệp chưa sử dụng đã xác minh').props.title,/tham chiếu đã lưu/);
+    assert.deepEqual(navigation.findAllByType('button').slice(0,2).map(textOf),['Tất cả tệp','Tệp chưa sử dụng']);
+    assert.match(button('Tệp chưa sử dụng').props.title,/chính sách 96 giờ/);
     const panel=view.root.findByProps({className:'storage-media-list'});
-    assert.equal(textOf(panel.findByProps({id:panel.props['aria-labelledby']})),'Tệp chưa sử dụng đã xác minh');
-    assert.deepEqual(metrics().slice(2,5).map(textOf),['Tệp chưa sử dụng đã xác minh','Giữ để khôi phục','Tệp thừa từ lần quét gần nhất']);
+    assert.equal(textOf(panel.findByProps({id:panel.props['aria-labelledby']})),'Tệp chưa sử dụng');
+    assert.deepEqual(metrics().slice(2).map(textOf),['Tệp chưa sử dụng','Giữ để khôi phục']);
   }finally{
     if(view)await act(async()=>view.unmount());
     globalThis.IS_REACT_ACT_ENVIRONMENT=false;
@@ -287,11 +294,10 @@ test('hold filters remain independent and Undo reinstates the full cross-page re
   try{
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored(){}}));});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
-    const button=label=>view.root.findAllByType('button').find(node=>textOf(node)===label);
+    const button=label=>view.root.findAllByType('button').find(node=>(node.props['aria-label']??textOf(node))===label);
     const filter=value=>view.root.findByProps({'data-file-filter':value});
     const count=value=>textOf(filter(value).findByType('b'));
-    await act(async()=>button('Total Files').props.onClick());
-    await act(async()=>filter('recovery').props.onClick());
+    await act(async()=>button('Recovery Hold').props.onClick());
     assert.equal(count('recovery'),'2');
     await act(async()=>view.root.findByProps({role:'menuitem','aria-label':'Select all eligible files'}).props.onSelect());
     await act(async()=>button('Release selected holds').props.onClick());
@@ -303,7 +309,7 @@ test('hold filters remain independent and Undo reinstates the full cross-page re
     await act(async()=>undo.run());
     assert.deepEqual([count('recovery'),count('released')],['2','0']);
     assert.deepEqual(writes,['release_recovery','release_recovery','reinstate_recovery','reinstate_recovery']);
-    assert.equal(reads.filter(action=>action==='retention_page').length,1,'hold actions did not rescan the inventory');
+    assert.equal(reads.filter(action=>action==='retention_page').length,0,'hold actions do not depend on the inventory catalogue');
   }finally{
     if(view)await act(async()=>view.unmount());
     globalThis.IS_REACT_ACT_ENVIRONMENT=false;
@@ -419,7 +425,7 @@ for (const theme of ['light', 'dark']) {
           case 'trash_receipt': return Response.json(live.has(args.id)?{status:'eligible',bytes:120}:{status:'removed',bytes:120});
           case 'trash_page': return Response.json({items:[...live.values()].map(item=>({...item,state:'trashed',restore_mode:'file'})),
             hasMore:false, available:true});
-          case 'retention_page': return Response.json({items:[
+          case 'inventory_page': return Response.json({items:[
             {name:'fixtures/recovery.webp',bucket:'property-media',listing_code:'GH-645',object_id:'photo',reason:'recovery_hold',bytes:120},
             {name:'fixtures/tour % clip.mp4',bucket:'listing-videos',object_id:'tour',reason:'waiting',eligible_at:expires_at,bytes:200},
             {name:'fixtures/unused.webp',bucket:'property-media',object_id:'unused',reason:'eligible',eligible_at:'2026-01-01T00:00:00Z',scheduled_eligible:true,bytes:300},
@@ -452,7 +458,7 @@ for (const theme of ['light', 'dark']) {
       React.createElement(StorageMediaManagement, {visible,latest:null,onListingRestored:()=>{}}));
     let view;
     const saved = () => trash.readTrashRun(store.get(key));
-    const button = label => view.root.findAllByType('button').find(node=>textOf(node)===label);
+    const button = label => view.root.findAllByType('button').find(node=>(node.props['aria-label']??textOf(node))===label);
     const state = () => view.root.findByProps({className:'storage-removal-progress'}).props['data-state'];
     const click = async label => act(async()=>button(label).props.onClick());
     const filter = async value => act(async()=>view.root.findByProps({type:'search'}).props.onChange({target:{value}}));
@@ -503,9 +509,9 @@ for (const theme of ['light', 'dark']) {
       assert.equal(view.root.findByProps({type:'search'}).props.value,'');
       await click('Resume');
       assert.equal(state(),'running');
-      assertPanelLocked(view,['storage-media-stats','storage-media-actions storage-media-navigation','storage-media-rows']);
+      assertPanelLocked(view,['storage-overview-primary','storage-media-actions storage-media-navigation','storage-media-rows']);
       assert.equal(button('File Trash').props['aria-pressed'],true);
-      for(const name of ['Run storage scan','Orphan review','Refresh inventory','Referenced Unused','File Trash','Keep file','Permanently delete selected'])
+      for(const name of ['Scan for unreferenced files','Orphan Review','Refresh inventory','Referenced Unused','File Trash','Keep file','Permanently delete selected'])
         assert.equal(button(name).props.disabled,true);
       assert.equal(view.root.findByProps({type:'search'}).props.disabled,true);
       assert.equal(master().props.disabled,true);
@@ -662,7 +668,7 @@ test('selected deletion confirms the live manifest and dispatches each eligible 
   mocks['./media-removal-progress']=load('media-removal-progress',mocks,context);
   const {StorageMediaManagement}=load('listing-deletion-queue',mocks,context);
   let view;
-  const button=label=>view.root.findAllByType('button').find(node=>textOf(node)===label);
+  const button=label=>view.root.findAllByType('button').find(node=>(node.props['aria-label']??textOf(node))===label);
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   try{
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}}));});
@@ -712,10 +718,12 @@ test('Orphan Review resets applied search and selects eligible files across page
   mocks['./media-selection']=load('media-selection',mocks,context);
   const {StorageOrphanReview}=load('storage-orphan-review',mocks,context);
   const calls=[];
+  const rows=[0,30].map(offset=>({bucket:'property-media',key:'file-'+offset+'.webp',objectId:'id-'+offset,
+    version:'1',etag:'etag',bytes:2000,held:false,reason:'potential',status:'unchecked',checkable:true}));
   const request=async args=>{
     calls.push(args);
-    return {items:[{bucket:'property-media',key:`file-${args.offset}.webp`,objectId:`id-${args.offset}`,
-      version:'1',etag:'etag',bytes:2000,held:false,reason:'potential'}],available:true,hasMore:args.offset===0,holds:0};
+    return {items:args.action==='orphan_manifest'?rows:[rows[args.offset===0?0:1]],available:true,
+      hasMore:args.action!=='orphan_manifest'&&args.offset===0,eligible:2,counts:{all:3,unchecked:2,verified:0,attention:1}};
   };
   const chosen=()=>JSON.parse(storage.get('gary-home:media:owner:orphan-selection')??'[]').map(row=>row.key);
   let view;
@@ -728,8 +736,11 @@ test('Orphan Review resets applied search and selects eligible files across page
     assert.equal(calls.at(-1).query,'sample');
     const pick=label=>view.root.findByProps({role:'menuitem','aria-label':label});
     await act(async()=>pick('Select all eligible files').props.onSelect());
-    assert.deepEqual(calls.slice(-2).map(({query,offset})=>[query,offset]),[['sample',0],['sample',30]]);
+    assert.deepEqual({...calls.at(-1)},{action:'orphan_manifest',query:'sample',filter:'all',offset:0});
     assert.deepEqual(chosen(),['file-0.webp','file-30.webp']);
+    assert.match(textOf(view.root.findByProps({className:'storage-media-selection__total'})),/2 selected.*1 outside this view/);
+    assert.equal(view.root.findByProps({'aria-label':'Select eligible files on this page'}).props.checked,true);
+    assert.equal(textOf(view.root.findByProps({'data-orphan-filter':'attention'}).findByType('b')),'1');
     await act(async()=>view.root.findByProps({'aria-label':'Clear search'}).props.onClick());
     assert.equal(calls.at(-1).query,'');
     await act(async()=>view.root.findByProps({'aria-label':'Select eligible files on this page'}).props.onChange());
@@ -742,7 +753,7 @@ test('Orphan Review resets applied search and selects eligible files across page
   }
 });
 
-test('Referenced Unused loads exact previews on demand and shares single and batch removal with Total Files',async()=>{
+test('Total Files loads exact previews on demand and shares verification and removal with Referenced Unused',async()=>{
   const source='unused_listing',expires_at=new Date(Date.now()+3600000).toISOString();
   const files=[
     {id:'first',bucket:'property-media',name:'fixtures/first photo #1.webp',bytes:100_000},
@@ -836,8 +847,8 @@ test('Referenced Unused loads exact previews on demand and shares single and bat
   try {
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}}));});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
-    const button=label=>view.root.findAllByType('button').find(node=>textOf(node)===label);
-    await act(async()=>button('Referenced Unused').props.onClick());
+    const button=label=>view.root.findAllByType('button').find(node=>(node.props['aria-label']??textOf(node))===label);
+    await act(async()=>button('Total Files').props.onClick());
     assert.match(view.root.findByProps({role:'alert'}).children.join(''),/request timed out/);
     assert.equal(view.root.findAllByType('p').some(node=>node.children.join('')==='No records on this page.'),false);
     inventoryTimeout=false;
@@ -858,14 +869,14 @@ test('Referenced Unused loads exact previews on demand and shares single and bat
     await chooseFilter('all');
     assert.equal(view.root.findByProps({'aria-label':'Select first photo #1.webp'}).props.disabled,true);
     await act(async()=>button('Verify unused files').props.onClick());
-    assert.equal(button('Verifying…').props.disabled,true);
+    assert.equal(button('Verify unused files').props.disabled,true);
     assert.equal(verificationRequests,1);
-    assertPanelLocked(view,['storage-media-stats','storage-media-actions storage-media-navigation','storage-media-filters','storage-media-rows']);
-    for(const name of ['Run storage scan','Orphan review','Refresh inventory','File Trash','Cleanup History','Cleanup runs'])
+    assertPanelLocked(view,['storage-overview-primary','storage-media-actions storage-media-navigation','storage-media-filters','storage-media-rows']);
+    for(const name of ['Scan for unreferenced files','Orphan Review','Refresh inventory','File Trash','Cleanup History','Cleanup Runs'])
       assert.equal(button(name).props.disabled,true);
     assert.equal(tour().props.disabled,false);
     await act(async()=>tour().props.onChange({target:{checked:true}}));
-    await act(async()=>button('Total Files').props.onClick());
+    await act(async()=>button('Referenced Unused').props.onClick());
     assert.equal(tour().props.checked,true);
     assert.equal(tour().props.disabled,false);
     await act(async()=>button('Pause verification').props.onClick());
@@ -873,9 +884,9 @@ test('Referenced Unused loads exact previews on demand and shares single and bat
     delayRetentionRefresh=true;
     await act(async()=>releaseVerification());
     assert.equal(typeof releaseOldPage,'function');
-    await act(async()=>button('Referenced Unused').props.onClick());
+    await act(async()=>button('Total Files').props.onClick());
     await act(async()=>releaseOldPage());
-    assert.equal(button('Referenced Unused').props['aria-pressed'],true);
+    assert.equal(button('Total Files').props['aria-pressed'],true);
     assert.equal(observationPanel().findByProps({role:'progressbar'}).props['aria-valuenow'],43);
     assert.equal(observationPanel().props['data-progress-state'],'paused');
     assert.match(textOf(observationPanel().findByProps({className:'storage-media-meter__summary'})),/43%.*Elapsed.*Remaining files.*41/);
@@ -888,12 +899,12 @@ test('Referenced Unused loads exact previews on demand and shares single and bat
     await act(async()=>view.unmount());
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}}));});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
-    await act(async()=>button('Referenced Unused').props.onClick());
+    await act(async()=>button('Total Files').props.onClick());
     assert.equal(tour().props.checked,true);
     const preview=filename=>view.root.findByProps({'aria-label':'Preview '+filename}).parent;
     await act(async()=>preview('first photo #1.webp').props.onToggle(openedDetails()));
     assert.equal(view.root.findByType('img').props.src,'https://fixture.example/storage/v1/object/public/property-media/fixtures/first%20photo%20%231.webp');
-    await act(async()=>button('Resume verification').props.onClick());
+    await act(async()=>button('Verify unused files').props.onClick());
     const removeFirst=()=>view.root.findByProps({'aria-label':'Permanently delete first photo #1.webp'});
     assert.equal(removeFirst().props.disabled,false);
     await act(async()=>removeFirst().props.onClick());
@@ -962,11 +973,11 @@ test('Referenced Unused loads exact previews on demand and shares single and bat
     assert.ok(confirmations[1].includes('70 verified unused files'));
     const firstBatchRemoval=calls.findIndex(call=>call.id==='second'&&call.action==='purge_unused');
     assert.equal(calls[firstBatchRemoval+1].action,'purge_unused');
-    const counters=view.root.findByProps({className:'storage-media-stats'}).findAllByType('dd');
+    const counters=view.root.findByProps({className:'storage-overview-primary'}).findAllByType('dd');
     assert.equal(counters[0].children.join(''),'3');
     assert.ok(calls.filter(call=>call.action==='inventory_page').length>=3);
     assert.ok(calls.some(call=>call.action==='removed_page'));
-    await act(async()=>button('Total Files').props.onClick());
+    await chooseFilter('all');
     assert.equal(view.root.findByProps({'aria-label':'Permanently delete recovery.webp'}).props.disabled,true);
     const journal=trash.readTrashRun(store.get('gary-home:media:owner:trash-run'));
     assert.equal(trash.trashRunTotals(journal).reclaimedBytes,7_310_000);

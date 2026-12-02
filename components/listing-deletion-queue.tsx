@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArchiveRestore, ChevronLeft, ChevronRight, Database, Eye, FileCheck2, FileClock, Files, FolderSearch,
-  History, ListChecks, ListTree, LockKeyhole, LockKeyholeOpen, RefreshCw, ScanSearch, Search, Shield, Trash2, type LucideIcon } from "lucide-react";
+  History, ListTree, LockKeyhole, LockKeyholeOpen, RefreshCw, Search, Shield, Trash2, type LucideIcon } from "lucide-react";
 import { PROPERTY_IMAGE_ORIGIN } from "@/lib/property-photo-files";
 import { observationCycle, observationFinished, verifyObservationCycle, type Observation, type ObservationStep } from "@/lib/home-media-observation";
 import { cancelTrashRun, isTrashTarget, makeTrashRun, matchingTrashTargets, mediaRequestTimeoutMs, pendingTrashRequest, processTrashRun,
@@ -13,8 +13,11 @@ import type { ListingDeletion } from "@/lib/property-deletion-server";
 import { useSite } from "./site-context";
 import { StorageMediaPanel } from "./gallery-recovery-panel";
 import { StorageOrphanReview } from "./storage-orphan-review";
+import { MediaReviewFile } from "./media-review-file";
 import { MediaActionButton, MediaSearchField, MediaSelectionControls, useMediaSelection } from "./media-selection";
-import { MediaRemovalProgress, MediaVerificationProgress } from "./media-removal-progress";
+import { MediaRemovalProgress, MediaVerificationProgress, type VerificationAttempt } from "./media-removal-progress";
+import { StorageAutomaticCleanup, StorageCleanupFlow, StorageManualButton, StorageOverview,
+  type CleanupPolicies, type CleanupPolicy } from "./storage-media-controls";
 
 export function listingDeletionRequest<T>(editorTask: ReturnType<typeof useSite>["editorTask"], payload: Record<string, unknown>) {
   return editorTask(async (db,signal)=>{
@@ -52,7 +55,7 @@ type InventoryItem = {bucket:string; name:string; bytes:number|null; reason:stri
 type RecoveryTarget = {bucket:string;name:string;objectId:string;version:string|null;heldAt:string;bytes:number|null};
 type ReleasedTarget = RecoveryTarget & {releaseId:string;releasedAt:string};
 type HoldCounts = {recovery:number;released:number};
-type MediaFile = InventoryItem & {listing_code?:string|null; object_id?:string; object_version?:string|null;
+type MediaFile = InventoryItem & {listing_code?:string|null; object_id?:string; object_version?:string|null; etag?:string|null;
   listing_title_en?:string|null; listing_title_vi?:string|null; saved_reference?:boolean;
   eligible_at?:string|null; legacy_expiry?:string|null; scheduled_eligible?:boolean; manual_target?:TrashTarget|null;
   status?:FileStatus; recovery_target?:RecoveryTarget|null; released_target?:ReleasedTarget|null};
@@ -70,20 +73,22 @@ type MediaReport = {
   enabled:boolean; lastScanAt:string|null; checkedAt:string; newlyTrashed:number; automaticScheduled?:boolean;
   crossAppProtection?:boolean; inventoryCheckedAt?:string; nextExpiry?:string|null;
   earlyEligible?:number; retentionCounts?:FileCounts; retentionVerifiedAt?:string|null;holdCounts?:HoldCounts;
+  cleanupPolicies?:CleanupPolicies;
 };
-type PageKind = "inventory_page"|"trash_page"|"removed_page"|"run_page"|"retention_page";
-type PageView = {kind:PageKind|null; offset:number; query:string; filter?:FileFilter;holdView?:boolean};
+type PageKind = "inventory_page"|"trash_page"|"removed_page"|"run_page"|"retention_page"|"recovery_hold_page";
+type PageView = {kind:PageKind|null; offset:number; query:string; filter?:FileFilter};
 type MediaPage = {items:(MediaFile|MediaItem|RemovedItem|MediaRun)[]; hasMore:boolean; available:boolean; automatic?:boolean; manualCount?:number;
   counts?:FileCounts;retentionCounts?:FileCounts;holdCounts?:HoldCounts};
 type MediaAction = "overview"|"inventory_scan"|"trash"|"restore"|"run";
-type PanelAction = MediaAction|PageKind|"purge"|"cancel_purge"|"check_receipt"|"recovery";
-const mediaWrites=new Set<PanelAction>(["inventory_scan","trash","restore","run","purge","recovery"]);
+type PanelAction = MediaAction|PageKind|"purge"|"cancel_purge"|"check_receipt"|"recovery"|"cleanup_policy";
+const mediaWrites=new Set<PanelAction>(["inventory_scan","trash","restore","run","purge","recovery","cleanup_policy"]);
 const pageSize=30;
 const trashId=(item:TrashTarget)=>item.id;
 const unusedTarget=(item:unknown):item is TrashTarget=>isTrashTarget(item)&&item.source==="unused_listing";
 const trashTarget=(item:unknown):item is TrashTarget=>isTrashTarget(item)&&item.source===undefined;
 const isMediaFilePage=(page:PageKind|null)=>page==="inventory_page"||page==="retention_page";
-const recoveryId=(item:RecoveryTarget)=>item.objectId;
+const hasFileRows=(page:PageKind|null)=>isMediaFilePage(page)||page==="recovery_hold_page";
+const recoveryId=(item:RecoveryTarget)=>JSON.stringify([item.objectId,item.version,item.heldAt]);
 const releaseId=(item:ReleasedTarget)=>item.releaseId;
 const isHoldFilter=(filter:FileFilter|undefined)=>filter==="recovery"||filter==="released";
 
@@ -176,6 +181,8 @@ function mediaMessage(issue:unknown,t:ReturnType<typeof useSite>["t"]) {
     case "restore_snapshot_missing": return t("The original listing details needed for restore are unavailable.","Thiếu dữ liệu của tin đăng gốc cần thiết để khôi phục.");
     case "restore_conflict": return t("The listing media changed. Review the current listing before restoring this file.","Tệp tin đăng đã thay đổi. Kiểm tra tin hiện tại trước khi khôi phục.");
     case "cleanup_disabled": return t("Permanent cleanup is paused.","Đang tạm dừng xóa vĩnh viễn.");
+    case "cleanup_policy_setup": return t("Apply the automatic cleanup policy migration before changing these settings.","Áp dụng bản cập nhật chính sách dọn tự động trước khi đổi các thiết lập này.");
+    case "cleanup_policy_unavailable": return t("The active cleanup schedule and permanent-removal policy are required to enable automatic deletion.","Cần lịch dọn đang hoạt động và chính sách cho phép xóa vĩnh viễn để bật xóa tự động.");
     case "cleanup_worker_busy": return t("Another cleanup run has the worker. Resume when it finishes.","Tác vụ đang chạy một lượt dọn khác. Hãy tiếp tục sau khi lượt đó hoàn tất.");
     case "cleanup_worker_missing": return t("The cleanup worker is missing. Ask the operator to deploy media-orphan-cleanup.","Thiếu tác vụ dọn tệp. Nhờ người vận hành triển khai media-orphan-cleanup.");
     case "cleanup_worker_unavailable": return t("The cleanup worker did not confirm its configuration. Ask the operator to check its deployment and credentials.","Tác vụ dọn tệp chưa xác nhận cấu hình. Nhờ người vận hành kiểm tra bản triển khai và thông tin xác thực.");
@@ -234,7 +241,8 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   const [overviewLoading,setOverviewLoading]=useState(false),[overviewError,setOverviewError]=useState("");
   const overviewRead=useRef(0);
   const [reviewOpen,setReviewOpen]=useState(false);
-  const [reviewVerifying,setReviewVerifying]=useState(false);
+  const [reviewFilterRequest,setReviewFilterRequest]=useState<{verified:true}|null>(null);
+  const [reviewWorking,setReviewWorking]=useState(false);
   const [selected,setSelected]=useState<PageKind|null>(null),[page,setPage]=useState<MediaPage|null>(null),[offset,setOffset]=useState(0);
   const [pageLoading,setPageLoading]=useState(false);
   const pageView=useRef<PageView>({kind:null,offset:0,query:""}),pageRead=useRef(0);
@@ -262,6 +270,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   const [pageError,setPageError]=useState("");
   const [observation,setObservation]=useState<Observation|null>(null),[observationError,setObservationError]=useState<unknown>(null);
   const [observationTarget,setObservationTarget]=useState<number|null>(null),[observationPausing,setObservationPausing]=useState(false);
+  const [observationAttempt,setObservationAttempt]=useState<VerificationAttempt|null>(null);
   const [checkingUnused,setCheckingUnused]=useState(false);
   const observationRead=useRef(0),observationPause=useRef<AbortController|null>(null);
   const observationWrite=useRef<Promise<void>|null>(null),foregroundWork=useRef<Promise<void>|null>(null);
@@ -276,8 +285,6 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   const formatTime=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?date.format(new Date(value)):"—";
   const formatBytes=(value:number)=>bytes.format(value/1_000_000);
   const upgraded=report?.panelVersion===2;
-  const liveRetentionCounts=isMediaFilePage(selected)?page?.retentionCounts:undefined;
-  const retentionCounts=liveRetentionCounts??report?.retentionCounts;
   const requestMedia=useCallback(<T,>(payload:Record<string,unknown>,beforeSend?:()=>void)=>mediaRequest<T>(editorTask,payload,beforeSend),[editorTask]);
   const observingFiles=visible&&open&&isMediaFilePage(selected);
   const observationRequest=useCallback(async(step?:ObservationStep)=>{
@@ -318,7 +325,6 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   useEffect(()=>{
     if(!open)return;
     let current=true;
-    setWorker({status:"checking"});
     void requestMedia<{status:string;cronConfigured:boolean;manualUnused?:boolean;manualRecovery?:boolean}>({action:"worker_status"}).then(health=>{
       if(health.status!=="ok")throw new Error("cleanup_worker_unavailable");
       if(current)setWorker({status:"ready",cronConfigured:health.cronConfigured,manualUnused:health.manualUnused,manualRecovery:health.manualRecovery});
@@ -384,29 +390,35 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
       foregroundWork.current=null;done();
     }
   }
-  async function pageRequest(kind:PageKind,next:number,query=retentionQuery,filter?:FileFilter,holdView=false) {
-    const result=await requestMedia<MediaPage>({action:holdView?"recovery_hold_page":kind,offset:next,...(isMediaFilePage(kind)?{query}:{}),
+  async function pageRequest(kind:PageKind,next:number,query=retentionQuery,filter?:FileFilter) {
+    const result=await requestMedia<MediaPage>({action:kind,offset:next,...(hasFileRows(kind)?{query}:{}),
       ...(filter&&filter!=="all"?{filter}:{})});
     if(!Array.isArray(result.items)||typeof result.available!=="boolean"||typeof result.hasMore!=="boolean")
       throw new Error("inventory_unavailable");
     return result;
   }
-  async function loadPage(kind:PageKind,next=0,query=retentionQuery,filter=kind===selected?fileFilter:"all") {
+  async function loadPage(kind:PageKind,next=0,query=retentionQuery,filter=kind===selected?fileFilter:kind==="recovery_hold_page"?"recovery":"all") {
     if(flight.current)return;
     setFileFilter(filter);
-    if(kind!==selected||offset!==next||(isMediaFilePage(kind)&&(query!==retentionQuery||filter!==fileFilter)))
+    if(kind!==selected||offset!==next||(hasFileRows(kind)&&(query!==retentionQuery||filter!==fileFilter)))
       setPage(kind==="removed_page"&&next===0?historyPreview:null);
-    if(isMediaFilePage(kind))setRetentionQuery(query);
+    if(hasFileRows(kind))setRetentionQuery(query);
     setReviewOpen(false);setSelected(kind);setOffset(next);setPageError("");
-    const holdView=kind==="retention_page"&&isHoldFilter(filter)&&!!(page?.holdCounts||report?.holdCounts||pageView.current.holdView);
-    const view={kind,offset:next,query,holdView,filter:holdView||page?.counts||pageView.current.filter!==undefined?filter:undefined};
+    const serverFilter=kind==="recovery_hold_page"||page?.counts||pageView.current.filter!==undefined;
+    const view={kind,offset:next,query,filter:serverFilter?filter:undefined};
     pageView.current=view;
     await refreshPage(view);
+  }
+  function openReview(verified=false) {
+    if(reviewOpen&&!verified)return;
+    pageView.current={kind:null,offset:0,query:retentionQuery};pageRead.current++;
+    setPageLoading(false);setSelected(null);setReviewOpen(true);
+    setReviewFilterRequest(verified?{verified:true}:null);
   }
   function applyPage(kind:PageKind,fresh:MediaPage) {
     setPage(fresh);setPageError("");setNow(Date.now());
     if(!fresh.available)return;
-    if(isMediaFilePage(kind)&&(fresh.manualCount!==undefined||fresh.holdCounts)){
+    if(hasFileRows(kind)&&(fresh.manualCount!==undefined||fresh.holdCounts)){
       const visibleFiles=new Map((fresh.items as MediaFile[]).map(row=>[row.bucket+"/"+row.name,row]));
       if(fresh.manualCount!==undefined)unusedSelection.reconcile(saved=>{
         const row=visibleFiles.get(saved.bucket+"/"+saved.name);
@@ -440,14 +452,14 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   }
   async function refreshPage(view:PageView,resetEmpty=false) {
     if(!view.kind||!active.current)return;
-    const {kind,offset,query,filter,holdView}=view, read=++pageRead.current;
+    const {kind,offset,query,filter}=view, read=++pageRead.current;
     const current=()=>active.current&&pageView.current===view&&pageRead.current===read;
     setPageLoading(true);
     try{
-      let fresh=await pageRequest(kind,offset,query,filter,holdView);
+      let fresh=await pageRequest(kind,offset,query,filter);
       if(!current())return;
       if(resetEmpty&&offset>0&&fresh.available&&!fresh.items.length){
-        fresh=await pageRequest(kind,0,query,filter,holdView);
+        fresh=await pageRequest(kind,0,query,filter);
         if(!current())return;
         pageView.current={...view,offset:0};setOffset(0);
       }
@@ -469,6 +481,10 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   }
   async function verifyUnused() {
     if(flight.current||observationPause.current)return;
+    const elapsedBefore=resumeObservation&&observationAttempt?.finishedAt!==undefined?
+      observationAttempt.elapsedBefore+observationAttempt.finishedAt-observationAttempt.startedAt:0;
+    const attempt={startedAt:performance.now(),elapsedBefore,previous:observation};
+    setObservationAttempt(attempt);
     observationRead.current++;
     setObservationError(null);
     const pause=new AbortController();
@@ -516,8 +532,37 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
     }catch(issue){if(active.current)setObservationError(issue);}
     finally{
       observationPause.current=null;
-      if(active.current){setCheckingUnused(false);setObservationPausing(false);}
+      if(active.current){
+        setObservationAttempt({...attempt,finishedAt:performance.now()});
+        setCheckingUnused(false);setObservationPausing(false);void refreshOverview();
+      }
     }
+  }
+  async function setCleanupPolicy(policy:CleanupPolicy,enabled:boolean) {
+    if(flight.current||overviewLoading||checkingUnused||reviewWorking)return;
+    if(enabled&&!window.confirm(policy==="detached"?
+      t("Enable scheduled permanent deletion for detached media and File Trash after their 48-hour recovery period?",
+        "Bật lịch xóa vĩnh viễn tệp đã gỡ và tệp trong Thùng rác sau thời hạn khôi phục 48 giờ?"):
+      t("Enable scheduled permanent deletion for Referenced Unused files after their 96-hour retention period?",
+        "Bật lịch xóa vĩnh viễn tệp chưa sử dụng sau thời hạn lưu giữ 96 giờ?")))return;
+    await work("cleanup_policy",async()=>{
+      try{
+        const policies=await requestMedia<CleanupPolicies>({action:"set_cleanup_policy",policy,enabled,confirm:enabled});
+        setReport(previous=>previous?{...previous,cleanupPolicies:policies}:null);
+      }catch(issue){void refreshOverview();throw issue;}
+    });
+  }
+  async function releaseReviewHold(row:MediaFile) {
+    if(flight.current||row.reason!=="owner_hold"||!row.object_id||!row.etag||row.bytes===null)return;
+    if(!window.confirm(t("Release this protection? Verify the file again before moving it to Trash.",
+      "Bỏ bảo vệ tệp này? Hãy xác minh lại trước khi chuyển vào Thùng rác.")))return;
+    await work("recovery",async()=>{
+      const result=await requestMedia<{held:boolean}>({action:"orphan_release",bucket:row.bucket,key:row.name,
+        objectId:row.object_id,version:row.object_version??null,etag:row.etag,bytes:row.bytes,confirm:true});
+      if(result.held!==false)throw new Error("inventory_unavailable");
+      setResultText(t("File protection released.","Đã bỏ bảo vệ tệp."));
+      refreshAfterChange();
+    });
   }
   async function manage(action:MediaAction,item?:MediaItem) {
     if(flight.current)return;
@@ -533,7 +578,6 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
       let confirmed:string;
       if(action==="inventory_scan"||action==="trash"){
         const fresh=await mediaRequest<MediaReport>(editorTask,{action});
-        reportResult(fresh);
         confirmed=action==="inventory_scan"?t("Storage scan complete.","Đã quét xong kho lưu trữ."):
           fresh.newlyTrashed?t("Moved the verified file to Trash.","Đã chuyển tệp đã xác minh vào Thùng rác."):
           t("The file changed or is protected. Scan again to check what can be moved.","Tệp đã thay đổi hoặc được bảo vệ. Quét lại để kiểm tra tệp có thể chuyển.");
@@ -763,7 +807,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   async function selectAllRecovery() {
     if(flight.current||!recoverySelection.ready)return;
     await work(selected??"retention_page",async()=>{
-      const recoveryItems=pageView.current.holdView
+      const recoveryItems=pageView.current.kind==="recovery_hold_page"
         ?(await requestMedia<{items:RecoveryTarget[]}>({action:"recovery_hold_manifest",query:retentionQuery,filter:"recovery"})).items
         :(await requestMedia<{recoveryItems:RecoveryTarget[]}>({action:"retention_manifest",query:retentionQuery})).recoveryItems;
       if(!Array.isArray(recoveryItems)||!recoveryItems.every(isRecoveryTarget))throw new Error("recovery_setup");
@@ -783,7 +827,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   function refreshHoldChanges(changes:HoldChange[]) {
     void refreshOverview();
     const view=pageView.current;
-    if(view.holdView){void refreshPage(view,true);return;}
+    if(view.kind==="recovery_hold_page"){void refreshPage(view,true);return;}
     if(!isMediaFilePage(view.kind)||!changes.length)return;
     pageRead.current++;setPageLoading(false);
     const changed=new Map(changes.map(row=>[row.bucket+"/"+row.name,row]));
@@ -902,7 +946,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   const paused=t("Permanent cleanup is disabled by the Home retention policy.","Chính sách lưu giữ Home đang tắt chức năng xóa vĩnh viễn.");
   const upgrade=t("Apply the Home media panel pagination migration first.","Áp dụng bản cập nhật phân trang kho Home trước.");
   const bulkActive=busy==="purge"||busy==="cancel_purge";
-  const verifying=checkingUnused||reviewVerifying;
+  const verifying=checkingUnused||reviewWorking;
   const panelWorking=!!busy||verifying;
   const unfinished=trashRunUnfinished(trashRun);
   const displayedRun=selectionRun??trashRun;
@@ -917,14 +961,16 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
     new Error(observation.status==="busy"?"observation_busy":observation.error||"observation_failed"):null);
   const progress=busy==="inventory_scan"?t("Scanning storage and checking queued files…","Đang quét kho và kiểm tra tệp trong hàng đợi…"):
     busy==="run"?t("Checking expired files for cleanup…","Đang kiểm tra tệp hết hạn để dọn…"):
+    busy==="cleanup_policy"?t("Saving cleanup policy…","Đang lưu chính sách dọn tệp…"):
     busy==="recovery"&&recoveryProgress?t(`Checked ${recoveryProgress.done} of ${recoveryProgress.total} recovery holds…`,
       `Đã kiểm tra ${recoveryProgress.done}/${recoveryProgress.total} tệp đang giữ…`):
     busy?t("Checking storage…","Đang kiểm tra kho lưu trữ…"):"";
   const inventoryReason=busy?progress:report&&!upgraded?upgrade:"";
-  const verificationReason=verifying?t("Verifying files…","Đang xác minh tệp…"):"";
+  const verificationReason=reviewWorking?t("Orphan Review is working…","Đang xử lý tệp cần rà soát…"):
+    checkingUnused?t("Verifying files…","Đang xác minh tệp…"):"";
   const scanReason=inventoryReason||verificationReason;
-  const trashReason=scanReason||(!report?.lastScanAt?t("Run a storage scan first.","Hãy quét kho trước."):
-    !report.readyToTrash?t("The tracked queue has no verified file to move. Use Orphan review for historical candidates.","Hàng đợi chưa có tệp đã xác minh để chuyển. Dùng Rà soát tệp thừa để kiểm tra tệp tồn từ trước."):"");
+  const trashReason=scanReason||(!report?.lastScanAt?t("Run a storage scan first.","Hãy quét kho trước."):"");
+  const refreshReason=progress||verificationReason;
   const workerReason=worker?.status==="unavailable"?mediaMessage(worker.issue,t):worker?.status==="ready"?"":
     t("Checking cleanup worker availability…","Đang kiểm tra tác vụ dọn tệp…");
   const removalReason=inventoryReason||(report&&!report.enabled?paused:report&&!report.crossAppProtection?
@@ -948,15 +994,17 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   const recoveryDeleteReason=recoveryReason||removalReason||checkpointReason||pendingRequestReason||
     (worker?.status==="ready"&&!worker.manualRecovery?mediaMessage(new Error("recovery_worker_setup"),t):"");
   const bulkEntryReason=scanReason||removalReason||bulkSetup||(!report?.earlyEligible?noEarly:"");
-  const controlReasons=[...new Set([trashReason,runReason,bulkEntryReason].filter(reason=>reason&&reason!==pendingRequestReason))];
+  const controlReasons=[...new Set([refreshReason,scanReason,trashReason,selected==="trash_page"?runReason:""]
+    .filter(reason=>reason&&reason!==pendingRequestReason))];
   const controlHint=(reason:string)=>!reason?undefined:reason===pendingRequestReason?removalDetailsId:`${id}-operation-${controlReasons.indexOf(reason)}`;
   const eligibleCount=(count:number|undefined)=>count===undefined?"—":number.format(count);
-  const referencedUnusedLabel=t("Referenced Unused","Tệp chưa sử dụng đã xác minh");
-  const tabs:[PageKind,string,LucideIcon,string?][]=[
-    ["retention_page",t("Total Files","Tất cả tệp"),Files,t("Browse files under the 96-hour listing media policy.","Xem các tệp thuộc chính sách lưu giữ 96 giờ của tin đăng.")],
-    ["inventory_page",referencedUnusedLabel,FileCheck2,t("Review saved references and unused file status.","Xem tham chiếu đã lưu và trạng thái sử dụng của tệp.")],
+  const tabs:[PageKind|"orphan_review",string,LucideIcon,string?][]=[
+    ["inventory_page",t("Total Files","Tất cả tệp"),Files,t("Browse the complete media inventory.","Xem toàn bộ kho tệp.")],
+    ["retention_page",t("Referenced Unused","Tệp chưa sử dụng"),FileCheck2,t("Review unused media under the 96-hour policy.","Rà soát tệp chưa sử dụng theo chính sách 96 giờ.")],
+    ["orphan_review",t("Orphan Review","Rà soát tệp thừa"),FolderSearch],
+    ["recovery_hold_page",t("Recovery Hold","Giữ để khôi phục"),LockKeyhole],
     ["trash_page",t("File Trash","Thùng rác tệp"),Trash2],
-    ["removed_page",t("Cleanup History","Lịch sử dọn tệp"),History],["run_page",t("Cleanup runs","Các lượt dọn tệp"),ListTree]];
+    ["removed_page",t("Cleanup History","Lịch sử dọn tệp"),History],["run_page",t("Cleanup Runs","Các lượt dọn tệp"),ListTree]];
   const mediaListId=`${id}-media-list`, mediaListHeadingId=`${mediaListId}-heading`;
   function reasonLabel(reason:string){
     switch(reason){
@@ -1011,23 +1059,25 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   const trashSelectionHint=pageEligible.length?t("Select eligible files to remove them permanently.","Chọn tệp đủ điều kiện để xóa vĩnh viễn."):
     t("No files on this page can be selected. Eligible files may be on other pages.","Không thể chọn tệp nào trên trang này. Tệp đủ điều kiện có thể ở trang khác.");
   const bulkReason=manualRemovalReason||selectionReason||(!trashSelection.rows.length?trashSelectionHint:"");
-  const fileRows=isMediaFilePage(selected)?((page?.items as MediaFile[]|undefined)??[]).map(row=>({row,status:fileStatus(row)})):[];
+  const fileRows=hasFileRows(selected)?((page?.items as MediaFile[]|undefined)??[]).map(row=>({row,status:fileStatus(row)})):[];
   const pageCounts={all:fileRows.length,verified:0,protected:0,awaiting:0,recovery:0,released:0,removing:0};
   for(const {status} of fileRows){
     pageCounts[status]++;
     if(status==="recovery")pageCounts.protected++;
   }
   const fileCounts=page?.counts??pageCounts;
-  const holdCounts=page?.holdCounts??report?.holdCounts;
-  const hasHoldFilters=selected==="retention_page"&&!!holdCounts;
-  const holdView=hasHoldFilters&&isHoldFilter(fileFilter)&&!!pageView.current.holdView;
-  const countForFilter=(filter:FileFilter)=>hasHoldFilters&&isHoldFilter(filter)?
-    holdCounts?.[filter as keyof HoldCounts]??0:fileCounts[filter]??0;
-  const filteredFiles=page?.counts?fileRows:fileRows.filter(({status})=>fileFilter==="all"||fileFilter===status||fileFilter==="protected"&&status==="recovery");
+  const holdView=selected==="recovery_hold_page";
+  const holdCounts=page?.holdCounts??(!retentionQuery?report?.holdCounts:undefined);
+  const countForFilter=(filter:FileFilter)=>holdView&&isHoldFilter(filter)?
+    holdCounts?.[filter as keyof HoldCounts]:fileCounts[filter]??0;
+  const filteredFiles=page?.counts||holdView?fileRows:fileRows.filter(({status})=>fileFilter==="all"||fileFilter===status||fileFilter==="protected"&&status==="recovery");
   const fileStatusLabels:Record<FileFilter,string>={all:t("All files","Tất cả tệp"),verified:t("Verified unused","Đã xác minh chưa sử dụng"),
     protected:t("Protected","Được bảo vệ"),awaiting:t("Awaiting verification","Chờ xác minh"),
-    recovery:hasHoldFilters?t("Active holds","Đang giữ"):t("Recovery holds","Tệp giữ để khôi phục"),released:t("Released holds","Đã bỏ giữ"),
+    recovery:holdView?t("Active Holds","Đang giữ"):t("Recovery holds","Tệp giữ để khôi phục"),released:t("Released Holds","Đã bỏ giữ"),
     removing:t("Cleanup in progress","Đang dọn tệp")};
+  const fileFilters:FileFilter[]=holdView?["recovery","released"]:(Object.keys(fileStatusLabels) as FileFilter[]).filter(filter=>
+    filter!=="released"&&(selected!=="retention_page"||filter!=="protected"&&filter!=="recovery")&&
+    (filter!=="removing"||!!fileCounts.removing||fileFilter==="removing"));
   const statusIcons:Record<FileStatus,LucideIcon>={verified:FileCheck2,protected:Shield,awaiting:FileClock,
     recovery:LockKeyhole,released:LockKeyholeOpen,removing:FileClock};
   const viewAllowsSelection=fileFilter==="all"||fileFilter==="verified";
@@ -1071,85 +1121,58 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   return <StorageMediaPanel count={unsavedCount} blocked={panelWorking} hidden={!visible} onToggle={event=>{
     if(event.target!==event.currentTarget)return;
     const isOpen=event.currentTarget.open;setOpen(isOpen);
+    if(isOpen)setWorker({status:"checking"});
     if(visible&&isOpen&&!flight.current)void manage("overview");
   }}>
+    <StorageOverview report={report} loading={overviewLoading} formatTime={formatTime} formatBytes={formatBytes}/>
+    <StorageAutomaticCleanup policies={report?.cleanupPolicies} loading={overviewLoading} disabled={panelWorking||overviewLoading}
+      workerReady={worker?.status==="ready"&&worker.cronConfigured===true}
+      workerIssue={worker?.status==="ready"&&!worker.cronConfigured?
+        t("The worker’s Cron credential is missing.","Tác vụ dọn tệp thiếu thông tin xác thực Cron."):workerReason}
+      onRetry={worker?.status==="unavailable"?()=>{setWorker({status:"checking"});setWorkerAttempt(attempt=>attempt+1);}:undefined}
+      onChange={(policy,enabled)=>void setCleanupPolicy(policy,enabled)}/>
+    <section className="storage-control-section storage-manual" aria-labelledby={`${id}-manual`}>
+      <div className="storage-control-heading">
+        <h3 id={`${id}-manual`}>{t("Manual operations","Thao tác thủ công")}</h3>
+        <p>{t("Refresh, scan, verify and move eligible orphans to File Trash.","Làm mới, quét, xác minh và chuyển tệp thừa đủ điều kiện vào Thùng rác.")}</p>
+      </div>
+      <div className="storage-manual-actions">
+        <StorageManualButton action="refresh" label={t("Refresh inventory","Làm mới kho")}
+          busy={overviewLoading} disabled={panelWorking||overviewLoading} reasonId={controlHint(refreshReason)} onClick={()=>void manage("overview")}/>
+        <StorageManualButton action="scan" label={t("Scan for unreferenced files","Quét tệp chưa có tham chiếu")}
+          shortLabel={t("Scan","Quét tệp")} busy={busy==="inventory_scan"}
+          disabled={!!scanReason} reasonId={controlHint(scanReason)} onClick={()=>void manage("inventory_scan")}/>
+        <StorageManualButton action="verify" label={t("Verify unused files","Xác minh tệp chưa sử dụng")}
+          shortLabel={t("Verify unused files","Xác minh tệp")} busy={checkingUnused}
+          disabled={!!scanReason} reasonId={controlHint(scanReason)} onClick={()=>void verifyUnused()}/>
+        <StorageManualButton action="cleanup" label={t("Clean up verified orphaned files","Dọn tệp thừa đã xác minh")}
+          shortLabel={t("Clean up","Dọn tệp thừa")} busy={busy==="trash"}
+          disabled={!!trashReason} reasonId={controlHint(trashReason)}
+          onClick={()=>{if(report?.readyToTrash)void manage("trash");else openReview(true);}}/>
+      </div>
+    </section>
+    <MediaVerificationProgress observation={observation} checking={checkingUnused} visible={visible&&open}
+      issue={observationIssue?mediaMessage(observationIssue,t):""} resumable={resumeObservation} pausing={observationPausing}
+      attempt={observationAttempt} formatTime={formatTime}
+      onPause={()=>{setObservationPausing(true);observationPause.current?.abort();}}/>
     {recovery}
     <MediaRemovalProgress run={removalError&&!unfinished?null:displayedRun} state={removalState} clock={processing?runClock:null}
         preparing={preparing&&!unfinished} visible={visible&&open}
         reconciling={busy==="check_receipt"||busy==="cancel_purge"&&removalState!=="cancelled"}
-        refreshing={busy==="purge"&&!processing||busy==="cancel_purge"&&removalState==="cancelled"} actionsBusy={!!busy||reviewVerifying}
-        detailsId={removalDetailsId} resumeReason={bulkActive?"":reviewVerifying?verificationReason:resumeReason} message={removalError} formatBytes={formatBytes}
+        refreshing={busy==="purge"&&!processing||busy==="cancel_purge"&&removalState==="cancelled"} actionsBusy={!!busy||reviewWorking}
+        detailsId={removalDetailsId} resumeReason={bulkActive?"":reviewWorking?verificationReason:resumeReason} message={removalError} formatBytes={formatBytes}
         describeReason={code=>mediaMessage(new Error(code),t)} onStop={()=>{stopRequested.current=true;purgePause.current?.abort();setStopping(true);}}
         onResume={()=>void resumePurge()} onCancel={()=>void cancelPurge()} onCheckReceipt={()=>void checkPendingReceipt()}/>
-      {report&&<>
-        <dl className="storage-media-stats">
-          <div><dt>{t("Storage objects","Số tệp lưu trữ")}</dt><dd>{number.format(report.objects)}</dd></div>
-          <div><dt>{t("Listing media storage","Dung lượng tệp tin đăng")}</dt><dd>{formatBytes(report.bytes)}</dd></div>
-          {retentionCounts?.awaiting!==undefined&&<div><dt>{fileStatusLabels.awaiting}</dt><dd>{number.format(retentionCounts.awaiting)}</dd></div>}
-          {retentionCounts?.verified!==undefined&&<div>
-            <dt title={t("Files verified as unused.","Các tệp đã được xác minh là chưa sử dụng.")}>{referencedUnusedLabel}</dt>
-            <dd>{number.format(retentionCounts.verified)}</dd>
-          </div>}
-          {report.holdCounts&&<>
-            <div><dt>{t("Active recovery holds","Tệp đang giữ để khôi phục")}</dt><dd>{number.format(report.holdCounts.recovery)}</dd></div>
-            <div><dt>{t("Released recovery holds","Tệp đã bỏ giữ")}</dt><dd>{number.format(report.holdCounts.released)}</dd></div>
-          </>}
-          {!report.holdCounts&&retentionCounts?.recovery!==undefined&&<div>
-            <dt title={t("Files held for recovery without a saved reference.","Tệp được giữ để khôi phục và chưa có tham chiếu đã lưu.")}>{t("Recovery Hold","Giữ để khôi phục")}</dt>
-            <dd>{number.format(retentionCounts.recovery)}</dd>
-          </div>}
-          {report.candidates!==undefined&&report.candidateBytes!==undefined&&
-            <div>
-              <dt title={report.lastScanAt?t("Potential orphan files identified in the last completed scan.","Tệp có thể bị bỏ lại được ghi nhận trong lần quét hoàn tất gần nhất."):undefined}>
-                {report.lastScanAt?t("Orphans from Last Scan","Tệp thừa từ lần quét gần nhất"):t("Potential orphans","Tệp có thể bị bỏ lại")}
-              </dt>
-              <dd>{number.format(report.candidates)} · {formatBytes(report.candidateBytes)}</dd>
-            </div>}
-          {upgraded&&<>
-            {report.protected!==undefined&&<div><dt>{t("Protected files","Tệp được bảo vệ")}</dt><dd>{number.format(report.protected)}</dd></div>}
-            <div><dt>{t("Verified for Trash","Đã xác minh để vào Thùng rác")}</dt><dd>{number.format(report.readyToTrash??0)} · {formatBytes(report.readyBytes??0)}</dd></div>
-            <div><dt>{t("In Trash awaiting removal","Trong Thùng rác chờ xóa")}</dt><dd>{number.format(report.trashed)} · {formatBytes(report.scheduledBytes??0)}</dd></div>
-          </>}
-        </dl>
-        {!liveRetentionCounts&&report.retentionVerifiedAt!==undefined&&<p className="storage-media-note">
-          {t("Last completed retention verification","Lần xác minh lưu giữ hoàn tất gần nhất")} <strong>{report.retentionVerifiedAt?
-            formatTime(report.retentionVerifiedAt):t("No completed pass","Chưa hoàn tất lượt xác minh")}</strong>
-        </p>}
-        <p className="storage-media-note">{t("Last completed scan","Lần quét hoàn tất gần nhất")} <strong>{report.lastScanAt?formatTime(report.lastScanAt):t("No scan recorded","Chưa ghi nhận lượt quét")}</strong> · {t("Inventory as of","Dữ liệu kho lúc")} <strong>{formatTime(report.inventoryCheckedAt??report.checkedAt)}</strong></p>
-        <details className="storage-media-summary">
-          <summary>{t("Inventory and policy details","Chi tiết kho và chính sách")}</summary>
-          {upgraded&&report.protectedCandidates!==undefined&&<p>{t("Potential orphan counts include files held for review.","Số tệp có thể bị bỏ lại bao gồm tệp đang giữ để kiểm tra.")} {number.format(report.protectedCandidates)} {t("are protected by the scan.","tệp được bảo vệ qua lượt quét.")}</p>}
-          {upgraded&&report.lastScanAt&&<p>{t("Queued files checked in this scan","Tệp hàng đợi đã kiểm tra trong lượt này")} <strong>{report.checkedQueue??0}</strong></p>}
-          <p>{t("Coverage includes listing photos and videos, saved listing states, editorial links and the media ledgers.",
-            "Phạm vi gồm ảnh và video tin đăng, các trạng thái tin đã lưu, liên kết biên tập và sổ theo dõi tệp.")}</p>
-          <p>{t("Active upload leases","Lượt tải lên đang được bảo vệ")} <strong>{report.activeUploads}</strong>
-            {report.broken!==undefined&&<> · {t("Broken indexed links","Liên kết tệp bị hỏng")} <strong>{report.broken}</strong></>}</p>
-          <p>{report.enabled?t("Manual permanent cleanup policy enabled.","Chính sách xóa vĩnh viễn thủ công đã bật."):paused}</p>
-          <p>{report.automaticScheduled===undefined?upgrade:report.automaticScheduled?
-            (report.enabled?t("Automatic cleanup is scheduled.","Đã lập lịch dọn tệp tự động."):t("Automatic cleanup is scheduled and paused by policy.","Đã lập lịch dọn tệp tự động và đang tạm dừng theo chính sách.")):
-            t("Automatic cleanup is unscheduled.","Chưa lập lịch dọn tệp tự động.")} {worker?.status==="ready"&&!worker.cronConfigured&&t("The worker’s Cron credential is missing.","Tác vụ dọn tệp thiếu thông tin xác thực Cron.")}</p>
-          <p>{workerReason||t("Cleanup worker verified.","Đã xác minh tác vụ dọn tệp.")}</p>
-        </details>
-      </>}
-      {report&&!upgraded&&<p role="status">{upgrade}</p>}
-      {latest&&latest!==seen&&<p>{t("Refresh to see files from the most recent listing deletion.","Làm mới để xem tệp của tin vừa xóa.")}</p>}
-      <div className="storage-media-actions">
-        <MediaActionButton icon={ScanSearch} tone="scan" pending={busy==="inventory_scan"} title={scanReason||undefined} disabled={!!scanReason} onClick={()=>void manage("inventory_scan")}>{t("Run storage scan","Quét kho lưu trữ")}</MediaActionButton>
-        <MediaActionButton icon={FolderSearch} tone={reviewOpen?"primary":"secondary"} aria-pressed={reviewOpen} disabled={panelWorking}
-          onClick={()=>{pageView.current={kind:null,offset:0,query:retentionQuery};pageRead.current++;
-            setPageLoading(false);setSelected(null);setReviewOpen(true);}}>{t("Orphan review","Rà soát tệp thừa")}</MediaActionButton>
-        <MediaActionButton icon={Trash2} tone="warning" pending={busy==="trash"} aria-describedby={controlHint(trashReason)} disabled={!!trashReason} onClick={()=>void manage("trash")}>{t(`Move verified orphans to Trash (${eligibleCount(report?.readyToTrash)})`,`Chuyển tệp thừa đã xác minh vào Thùng rác (${eligibleCount(report?.readyToTrash)})`)}</MediaActionButton>
-        <MediaActionButton icon={Trash2} tone="destructive" pending={busy==="run"} aria-describedby={controlHint(runReason)} disabled={!!runReason} onClick={()=>void manage("run")}>{t(`Run expired-file cleanup (${eligibleCount(report?.overdue)})`,`Dọn tệp hết hạn (${eligibleCount(report?.overdue)})`)}</MediaActionButton>
-        <MediaActionButton icon={ListChecks} tone="warning" aria-describedby={controlHint(bulkEntryReason)} aria-controls={selected?mediaListId:undefined} disabled={!!bulkEntryReason}
-          onClick={()=>void loadPage("trash_page")}>{t(`Bulk deletion from File Trash (${eligibleCount(report?.earlyEligible)})`,`Xóa hàng loạt từ Thùng rác (${eligibleCount(report?.earlyEligible)})`)}</MediaActionButton>
-        {worker?.status==="unavailable"&&<MediaActionButton icon={RefreshCw} disabled={panelWorking} onClick={()=>setWorkerAttempt(attempt=>attempt+1)}>{t("Retry worker check","Kiểm tra lại tác vụ dọn tệp")}</MediaActionButton>}
-      </div>
+    {report&&!upgraded&&<p role="status">{upgrade}</p>}
+    {latest&&latest!==seen&&<p>{t("Refresh to see files from the most recent listing deletion.","Làm mới để xem tệp của tin vừa xóa.")}</p>}
       <nav className="storage-media-actions storage-media-navigation" aria-label={t("Media lists","Danh sách tệp")}>
-        <MediaActionButton icon={RefreshCw} pending={overviewLoading} title={progress||verificationReason||undefined} disabled={panelWorking||overviewLoading} onClick={()=>void manage("overview")}>{t("Refresh inventory","Làm mới kho")}</MediaActionButton>
-        {tabs.map(([kind,label,Icon,help])=><MediaActionButton key={kind} icon={Icon} tone={selected===kind?"primary":"secondary"}
-          data-media-page={kind} title={help} aria-pressed={selected===kind} aria-controls={selected===kind?mediaListId:undefined}
-          disabled={!!busy||reviewVerifying||(checkingUnused&&!isMediaFilePage(kind))}
-          onClick={()=>void loadPage(kind)}><span>{label}</span></MediaActionButton>)}
+        {tabs.map(([kind,label,Icon,help])=>{
+          const isOrphan=kind==="orphan_review",pressed=isOrphan?reviewOpen:selected===kind;
+          return <MediaActionButton key={kind} icon={Icon} tone={pressed?"primary":"secondary"}
+            data-media-page={kind} title={help} aria-pressed={pressed} aria-controls={pressed?mediaListId:undefined}
+            disabled={!!busy||reviewWorking||(checkingUnused&&(isOrphan||!isMediaFilePage(kind)))}
+            onClick={()=>{if(isOrphan)openReview();else void loadPage(kind);}}><span>{label}</span></MediaActionButton>;
+        })}
       </nav>
       {(controlReasons.length>0||progress)&&<div className="storage-media-notices">
         {controlReasons.map(reason=><p key={reason} id={controlHint(reason)} className="storage-media-note"
@@ -1160,38 +1183,35 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
       {resultText&&<p className="storage-media-feedback" data-tone="success" role="status">{resultText} {restoredHref&&<a className="text-link" href={restoredHref} target="_blank" rel="noopener noreferrer">{t("Open restored file","Mở tệp đã khôi phục")}</a>}</p>}
       {error&&<p className="storage-media-feedback" data-tone="error" role="alert">{error}</p>}
       {overviewError&&<p className="storage-media-feedback" data-tone="error" role="alert">{t("Inventory overview","Tổng quan kho")} · {overviewError}</p>}
-      {reviewOpen&&<StorageOrphanReview request={requestMedia} disabled={!!busy} onStaged={refreshAfterChange}
-        onVerificationChange={setReviewVerifying}/>}
-      {selected&&<section className="storage-media-list" id={mediaListId} aria-labelledby={mediaListHeadingId} aria-busy={pageLoading||busy===selected||undefined}>
-        <h3 id={mediaListHeadingId}>{tabs.find(([kind])=>kind===selected)?.[1]}</h3>
+      {reviewOpen&&<StorageOrphanReview id={mediaListId} request={requestMedia} disabled={!!busy||checkingUnused} onStaged={refreshAfterChange}
+        onWorkChange={setReviewWorking} scanAt={report?.lastScanAt} filterRequest={reviewFilterRequest}/>}
+      {selected&&<section className={holdView?"storage-media-list storage-review-panel":"storage-media-list"} id={mediaListId}
+        aria-labelledby={mediaListHeadingId} aria-busy={pageLoading||busy===selected||holdView&&busy==="recovery"||undefined}>
+        {holdView?<header className="storage-review-heading">
+          <h3 id={mediaListHeadingId}>{t("Recovery Hold","Giữ để khôi phục")}</h3>
+          <p>{t("Review protected files, release active holds, or reinstate released holds.",
+            "Rà soát tệp được bảo vệ, bỏ giữ hoặc khôi phục chế độ giữ.")}</p>
+        </header>:<h3 id={mediaListHeadingId}>{tabs.find(([kind])=>kind===selected)?.[1]}</h3>}
         {pageLoading&&!page&&<p role="status">{t("Loading files…","Đang tải tệp…")}</p>}
         {pageError&&<p className="storage-media-feedback" data-tone="error" role="alert">{pageError} {page?.items.length?t("Showing the last loaded files.","Đang hiển thị các tệp đã tải trước đó."):null}</p>}
-        {isMediaFilePage(selected)&&<>
+        {hasFileRows(selected)&&<>
           {!inventoryControls&&<form className="storage-media-search-form" onSubmit={event=>{event.preventDefault();void loadPage(selected,0,retentionInput.trim());}}>
             <MediaSearchField label={t("Listing code, title or filename","Mã, tiêu đề tin đăng hoặc tên tệp")} placeholder={t("Listing code, title or filename","Mã, tiêu đề tin đăng hoặc tên tệp")}
               value={retentionInput} maxLength={120} disabled={!!busy}
               onChange={setRetentionInput} onClear={()=>{setRetentionInput("");void loadPage(selected,0,"");}}/>
             <MediaActionButton type="submit" icon={Search} disabled={!!busy}>{t("Search","Tìm")}</MediaActionButton>
           </form>}
-          {page?.automatic!==undefined&&<p className="storage-media-note">{page.automatic?t("Eligible unused files can be picked up by the next hourly cleanup.","Tệp chưa sử dụng đã đủ điều kiện có thể được dọn trong lượt hằng giờ kế tiếp."):
-            t("The 96-hour policy is in preview. Scheduled removal under this policy is paused.","Chính sách 96 giờ đang ở chế độ xem trước. Lịch xóa theo chính sách này đang tạm dừng.")}</p>}
-          <MediaVerificationProgress observation={observation} checking={checkingUnused} visible={visible&&open} disabled={checkingUnused||!!busy}
-            issue={observationIssue?mediaMessage(observationIssue,t):""} resumable={resumeObservation} pausing={observationPausing}
-            pauseDisabled={observationPausing||!observationPause.current} formatTime={formatTime} onVerify={verifyUnused}
-            onPause={()=>{setObservationPausing(true);observationPause.current?.abort();}}/>
-          {(page?.available||hasHoldFilters)&&<div className="storage-media-filters" role="group" aria-label={t("File status","Trạng thái tệp")}>
-            <span>{page?.counts||holdView||!page?.available?t("All pages","Tất cả trang"):t("This page","Trang này")}</span>
-            {(Object.keys(fileStatusLabels) as FileFilter[]).filter(filter=>
-              (filter!=="released"||hasHoldFilters)&&(!(holdView||!page?.available)||filter==="all"||isHoldFilter(filter))&&
-              (filter!=="protected"||selected!=="retention_page"||!page?.counts)&&(filter!=="removing"||!!fileCounts.removing||fileFilter==="removing")
-            ).map(filter=><button type="button" key={filter} className="storage-media-filter"
+          {(page?.available||holdView)&&<div className="storage-media-filters" role="group"
+            aria-label={holdView?t("Filter Recovery Hold","Lọc tệp giữ để khôi phục"):t("File status","Trạng thái tệp")}>
+            {!holdView&&<span>{page?.counts?t("All pages","Tất cả trang"):t("This page","Trang này")}</span>}
+            {fileFilters.map(filter=><button type="button" key={filter} className="storage-media-filter"
               data-file-filter={filter} disabled={!!busy} aria-pressed={fileFilter===filter} onClick={()=>{
-                if(page?.counts||holdView||!page?.available||hasHoldFilters&&isHoldFilter(filter))void loadPage(selected,0,retentionQuery,filter);else setFileFilter(filter);
+                if(page?.counts||holdView)void loadPage(selected,0,retentionQuery,filter);else setFileFilter(filter);
               }}>
-              {fileStatusLabels[filter]} {(!(holdView||!page?.available)||filter!=="all")&&<b>{number.format(countForFilter(filter))}</b>}
+              {fileStatusLabels[filter]} <b>{eligibleCount(countForFilter(filter))}</b>
             </button>)}
           </div>}
-          {viewAllowsSelection&&!pageError&&eligibleTotal!==undefined&&eligibleTotal>unusedPageEligible.length&&<p className="storage-media-note">{t(
+          {!holdView&&viewAllowsSelection&&!pageError&&eligibleTotal!==undefined&&eligibleTotal>unusedPageEligible.length&&<p className="storage-media-note">{t(
             `${number.format(eligibleTotal)} files eligible across all pages for this search.`,
             `${number.format(eligibleTotal)} tệp đủ điều kiện trên tất cả các trang của tìm kiếm này.`)}</p>}
           {page?.available&&!holdView&&(!page.counts||viewAllowsSelection||unusedSelection.rows.length>0)&&<MediaSelectionControls count={unusedSelection.rows.length} bytes={unusedSelection.rows.reduce((sum,item)=>sum+(item.bytes??0),0)}
@@ -1235,16 +1255,22 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
               <MediaActionButton icon={LockKeyhole} tone="warning" disabled={!!releasedSelectionReason||!releasedSelection.rows.length}
                 onClick={()=>void reinstateHolds(releasedSelection.rows)}>{t("Reinstate selected holds","Giữ lại mục đã chọn")}</MediaActionButton>
             </MediaSelectionControls>}
-          {noVerifiedFiles&&viewAllowsSelection&&<p className="storage-media-empty" role="status"><FileCheck2 size={18} aria-hidden="true"/>
+          {!holdView&&noVerifiedFiles&&viewAllowsSelection&&<p className="storage-media-empty" role="status"><FileCheck2 size={18} aria-hidden="true"/>
             <span><strong>{noVerifiedHint}</strong>
               {!retentionQuery&&(fileCounts.awaiting??0)>0&&<small>{t("Run verification to check the files that are still awaiting it.","Chạy xác minh để kiểm tra các tệp vẫn đang chờ.")}</small>}
             </span>
           </p>}
           {!pageError&&page?.available&&!filteredFiles.length&&!(noVerifiedFiles&&viewAllowsSelection)&&<p className="storage-media-empty">
-            {t("No files match this view.","Không có tệp khớp chế độ xem này.")}
+            {holdView?(fileFilter==="released"?t("No released holds match this view.","Không có tệp đã bỏ giữ khớp chế độ xem này."):
+              t("No active holds match this view.","Không có tệp đang giữ khớp chế độ xem này.")):
+              t("No files match this view.","Không có tệp khớp chế độ xem này.")}
           </p>}
         </>}
         {selected==="trash_page"&&<>
+          <div className="storage-media-actions">
+            <MediaActionButton icon={Trash2} tone="destructive" pending={busy==="run"} aria-describedby={controlHint(runReason)}
+              disabled={!!runReason} onClick={()=>void manage("run")}>{t("Run expired-file cleanup","Dọn tệp hết hạn")}</MediaActionButton>
+          </div>
           <MediaSearchField label={t("Filter this page by filename","Lọc trang này theo tên tệp")}
             placeholder={t("Filter this page by filename","Lọc trang này theo tên tệp")} value={trashFilter} disabled={!!busy}
             onChange={setTrashFilter} onClear={()=>setTrashFilter("")}/>
@@ -1263,9 +1289,9 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
         {(pageError||(!page&&!pageLoading))&&<MediaActionButton icon={RefreshCw} disabled={!!busy||pageLoading}
           onClick={()=>void loadPage(selected,offset)}>{t("Refresh this list","Làm mới danh sách này")}</MediaActionButton>}
         {!pageError&&page&&!page.available&&<p>{t("Run a storage scan to load this list.","Hãy quét kho để tải danh sách này.")}</p>}
-        {!isMediaFilePage(selected)&&!pageError&&page?.available&&!page.items.length&&<p className="storage-media-empty">{selected==="trash_page"?t("No files in Trash.","Thùng rác chưa có tệp."):
+        {!hasFileRows(selected)&&!pageError&&page?.available&&!page.items.length&&<p className="storage-media-empty">{selected==="trash_page"?t("No files in Trash.","Thùng rác chưa có tệp."):
           selected==="run_page"?t("No cleanup runs recorded.","Chưa ghi nhận lượt dọn tệp."):t("No records on this page.","Trang này không có mục nào.")}</p>}
-        {page?.available&&<ul className="storage-media-rows">
+        {page?.available&&<ul className={holdView?"storage-media-rows storage-review-rows":"storage-media-rows"}>
           {filteredFiles.map(({row,status},index)=>{
             const target=unusedTarget(row.manual_target)?row.manual_target:null;
             const recovery=isRecoveryTarget(row.recovery_target)?row.recovery_target:null;
@@ -1281,13 +1307,44 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
             const pickReason=released?releasedSelectionReason:recovery?recoverySelectionReason:unusedSelectionReason||(checked?"":removalBlock);
             const hint=`${id}-${row.object_id??index}-file`;
             const removalHint=removalBlock&&removalBlock!==protection?`${hint}-block`:hint;
+            if(holdView){
+              const item=released??recovery;
+              const action=released?<MediaActionButton icon={LockKeyhole} tone="warning" disabled={!!releasedSelectionReason}
+                aria-label={t("Reinstate hold for "+name,"Giữ lại "+name)} onClick={()=>void reinstateHolds([released])}>
+                {t("Reinstate hold","Giữ lại")}
+              </MediaActionButton>:recovery?<MediaActionButton icon={LockKeyholeOpen} tone="warning" disabled={!!recoveryReason}
+                aria-label={t("Release hold for "+name,"Bỏ giữ "+name)} onClick={()=>void updateRecovery([recovery],false)}>
+                {t("Release hold","Bỏ giữ")}
+              </MediaActionButton>:null;
+              return <MediaReviewFile key={row.bucket+"/"+row.name} file={{bucket:row.bucket,path:row.name,bytes:row.bytes,listingCode:row.listing_code}}
+                status={released?{tone:"released",label:t("Released hold","Đã bỏ giữ")}:{tone:"active",label:t("Active hold","Đang giữ")}}
+                id={row.object_id} version={row.object_version??item?.version} checked={checked}
+                disabledReason={item?pickReason:t("The current hold identity is unavailable.","Không xác định được tệp đang giữ.")}
+                onSelect={value=>{
+                  if(released){if(value)releasedSelection.add([released]);else releasedSelection.remove([releaseId(released)]);}
+                  else if(recovery){if(value)recoverySelection.add([recovery]);else recoverySelection.remove([recoveryId(recovery)]);}
+                }}
+                note={released?formatTime(released.releasedAt):recovery?formatTime(recovery.heldAt):undefined} actions={action}
+                details={<>
+                  <p>{protection}</p>
+                  {row.eligible_at&&<p>{t("Eligible from","Đủ điều kiện từ")} {formatTime(row.eligible_at)}</p>}
+                  {row.legacy_expiry&&<p>{t("File Trash deadline","Hạn Thùng rác")} {formatTime(row.legacy_expiry)}</p>}
+                  {recovery&&<>
+                    {removalBlock&&<p id={hint}>{removalBlock}</p>}
+                    <MediaActionButton icon={Trash2} tone="destructive" disabled={!!removalBlock}
+                      aria-describedby={removalBlock?hint:undefined}
+                      aria-label={t("Release hold and delete "+name,"Bỏ giữ và xóa "+name)}
+                      onClick={()=>void updateRecovery([recovery],true)}>{t("Release hold & delete","Bỏ giữ và xóa")}</MediaActionButton>
+                  </>}
+                </>}/>
+            }
             const StatusIcon=statusIcons[status];
             return <li key={row.bucket+"/"+row.name} className="storage-file-row" data-file-status={status} data-selected={checked} data-selectable={!pickReason}>
               <div className="storage-file-info"><strong className="storage-file-name">{name}</strong>
                 {listing?<small>{listing}</small>:row.saved_reference!==undefined&&<small>{t("No associated saved listing","Chưa có tin đăng đã lưu liên quan")}</small>}
                 <small className="storage-file-meta">{row.bucket} · {row.bytes===null?"—":formatBytes(row.bytes)}</small>
                 <span className="storage-file-status" data-file-status={status}><StatusIcon size={14} aria-hidden="true"/>{status==="recovery"?
-                  (hasHoldFilters?t("Active hold","Đang giữ"):t("Recovery hold","Giữ để khôi phục")):
+                  t("Recovery hold","Giữ để khôi phục"):
                   status==="released"?t("Released hold","Đã bỏ giữ"):fileStatusLabels[status]}</span>
                 <small id={hint}>{protection}</small>
                 {released&&<small>{t("Released","Đã bỏ giữ")} {formatTime(released.releasedAt)}</small>}
@@ -1297,7 +1354,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
                 {row.scheduled_eligible&&<small>{t("Eligible for scheduled cleanup","Đủ điều kiện dọn theo lịch")}</small>}
                 <div className="storage-file-tools">
                   <MediaFilePreview key={row.object_id+":"+row.object_version} bucket={row.bucket} path={row.name} filename={name}/>
-                  <details className="storage-file-detail"><summary><Database size={15} aria-hidden="true"/>{t("Storage identity","Định danh kho")}</summary>
+                  <details className="storage-file-detail"><summary><Database size={15} aria-hidden="true"/>{t("File details","Chi tiết tệp")}</summary>
                     <small>{[row.name,row.object_id,row.object_version].filter(Boolean).join(" · ")}</small>
                     <small>{row.saved_reference===true?t("Exact saved reference found","Có tham chiếu chính xác đã lưu"):
                       row.saved_reference===false?t("Exact saved references · none","Tham chiếu chính xác đã lưu · không có"):
@@ -1324,7 +1381,10 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
                   <MediaActionButton icon={Trash2} tone="destructive" disabled={!!removalBlock} aria-describedby={removalHint}
                     aria-label={t(`Release hold and delete ${name}`,`Bỏ giữ và xóa ${name}`)}
                     onClick={()=>void updateRecovery([recovery],true)}>{t("Release hold & delete","Bỏ giữ và xóa")}</MediaActionButton>
-                </>:<MediaActionButton icon={Trash2} tone="destructive"
+                </>:row.reason==="owner_hold"&&row.object_id&&row.etag&&row.bytes!==null?
+                  <MediaActionButton icon={LockKeyholeOpen} tone="warning" disabled={panelWorking}
+                    onClick={()=>void releaseReviewHold(row)}>{t("Release protection","Bỏ bảo vệ")}</MediaActionButton>:
+                  <MediaActionButton icon={Trash2} tone="destructive"
                   aria-label={t(`Permanently delete ${name}`,`Xóa vĩnh viễn ${name}`)} disabled={!!removalBlock} aria-describedby={removalHint}
                   onClick={()=>{if(target)void purgeFiles([target]);}}>{t("Permanently delete now","Xóa vĩnh viễn ngay")}</MediaActionButton>}
               </div>
@@ -1335,8 +1395,15 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
             <span>{formatTime(row.removed_at)}</span>
           </li>)}
           {selected==="run_page"&&(page.items as MediaRun[]).map(row=><li key={row.id}>
-            <time dateTime={row.started_at}>{formatTime(row.started_at)}</time><span>{row.finished_at?
-              t(`${row.removed} removed · ${row.failed} failed · ${row.attempted} attempted`,`${row.removed} đã xóa · ${row.failed} lỗi · ${row.attempted} đã xử lý`):
+            <div>
+              <time dateTime={row.started_at}>{formatTime(row.started_at)}</time>
+              <details className="storage-file-detail">
+                <summary>{t("Run details","Chi tiết lượt chạy")}</summary>
+                <small>{row.id}</small>
+                {row.finished_at&&<small>{t("Finished","Đã kết thúc")} <time dateTime={row.finished_at}>{formatTime(row.finished_at)}</time></small>}
+              </details>
+            </div>
+            <span>{row.finished_at?t(`${row.removed} removed · ${row.failed} failed · ${row.attempted} attempted`,`${row.removed} đã xóa · ${row.failed} lỗi · ${row.attempted} đã xử lý`):
               t("Awaiting confirmation","Đang chờ xác nhận")}</span>
           </li>)}
           {selected==="trash_page"&&visibleTrash.map(item=>{
@@ -1381,5 +1448,6 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
           <MediaActionButton icon={ChevronRight} disabled={!!busy||!page.hasMore} onClick={()=>void loadPage(selected,offset+pageSize)}>{t("Next","Tiếp")}</MediaActionButton>
         </nav>}
       </section>}
+    <StorageCleanupFlow/>
   </StorageMediaPanel>;
 }

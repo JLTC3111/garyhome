@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Clock3, FileCheck2, Files, Pause, Play, RotateCw, X } from "lucide-react";
+import { Clock3, Files, Pause, Play, RotateCw, X } from "lucide-react";
 import { pendingTrashRequest, trashRunEta, trashRunIssueCode, trashRunTiming, trashRunTotals, type TrashOperationState, type TrashRun, type TrashRunClock } from "@/lib/home-media-trash";
 import { useSite } from "./site-context";
 import { MediaActionButton } from "./media-selection";
@@ -40,42 +40,38 @@ type VerificationObservation = {
   checked:number;total:number;recorded:number;reset:number;lastSuccessfulAt:string|null;
 };
 
-export function MediaVerificationProgress({observation,checking,visible,disabled,issue,resumable,pausing,pauseDisabled,formatTime,onVerify,onPause}: {
-  observation:VerificationObservation|null;checking:boolean;visible:boolean;disabled:boolean;issue:string;
-  resumable:boolean;pausing:boolean;pauseDisabled:boolean;formatTime:(time:string|null)=>string;
-  onVerify:()=>Promise<void>;onPause:()=>void;
+export type VerificationAttempt = {
+  startedAt:number; elapsedBefore:number; finishedAt?:number; previous:VerificationObservation|null;
+};
+
+export function MediaVerificationProgress({observation,checking,visible,issue,resumable,pausing,formatTime,onPause,attempt}: {
+  observation:VerificationObservation|null;checking:boolean;visible:boolean;issue:string;
+  resumable:boolean;pausing:boolean;formatTime:(time:string|null)=>string;
+  onPause:()=>void;attempt:VerificationAttempt|null;
 }) {
   const {t,language}=useSite();
-  const [attempt,setAttempt]=useState<{startedAt:number;elapsedBefore:number;previous:VerificationObservation|null}|null>(null);
-  const [elapsed,setElapsed]=useState<number>();
+  const [tick,setTick]=useState<number>();
   const id=useId();
   const count=new Intl.NumberFormat(language==="vi"?"vi-VN":"en");
   useEffect(()=>{
     if(!checking||!attempt||!visible)return;
-    const timer=setInterval(()=>setElapsed(attempt.elapsedBefore+performance.now()-attempt.startedAt),1000);
+    const timer=setInterval(()=>setTick(performance.now()),1000);
     return ()=>clearInterval(timer);
   },[attempt,checking,visible]);
-  async function verify() {
-    const startedAt=performance.now();
-    const elapsedBefore=resumable?(elapsed??0):0;
-    setAttempt({startedAt,elapsedBefore,previous:observation});
-    setElapsed(elapsedBefore);
-    try {await onVerify();}
-    finally {setElapsed(elapsedBefore+performance.now()-startedAt);}
-  }
+  const elapsed=attempt?attempt.elapsedBefore+Math.max(0,(attempt.finishedAt??tick??attempt.startedAt)-attempt.startedAt):undefined;
 
   const result=observation&&observation.status!=="idle"&&
     (!checking&&!resumable||observation.status!=="complete"||checking&&observation!==attempt?.previous)?observation:null;
   const state:MeterState|"idle"=checking?(pausing?"paused":!result?"loading":result.status==="complete"?"completed":"running"):
-    result?.status==="busy"?"paused":issue?"failed":result?.status==="complete"?"completed":
-      resumable?"paused":disabled?"disabled":"idle";
+    result?.status==="busy"?"paused":issue?"failed":result?.status==="complete"?"completed":resumable?"paused":"idle";
   const stateText={
-    idle:"",disabled:t("Verification unavailable during this operation","Không thể xác minh khi đang chạy thao tác này"),
+    idle:"",
     loading:t("Preparing verification","Đang chuẩn bị xác minh"),running:t("Verifying files","Đang xác minh tệp"),
     paused:pausing?t("Pausing verification","Đang tạm dừng xác minh"):t("Verification paused","Đã tạm dừng xác minh"),
     completed:t("Verification complete","Đã xác minh xong"),
     failed:t("Verification needs attention","Cần kiểm tra lượt xác minh"),
   }[state];
+  if(state==="idle")return null;
   return <section className="storage-media-observation" data-progress-state={state} aria-labelledby={`${id}-title`}>
     <div className="storage-removal-progress__header">
       <div>
@@ -83,20 +79,16 @@ export function MediaVerificationProgress({observation,checking,visible,disabled
         {observation&&<p className="storage-media-note">{t("Last successful observation","Lần xác minh thành công gần nhất")} <strong>{observation.lastSuccessfulAt?
           formatTime(observation.lastSuccessfulAt):t("None yet","Chưa có")}</strong></p>}
       </div>
-      <div className="storage-media-actions">
-        <MediaActionButton icon={FileCheck2} tone="primary" pending={checking} disabled={disabled} onClick={()=>void verify()}>
-          {checking?t("Verifying…","Đang xác minh…"):issue?t("Retry verification","Thử xác minh lại"):
-            resumable?t("Resume verification","Tiếp tục xác minh"):t("Verify unused files","Xác minh tệp chưa sử dụng")}
-        </MediaActionButton>
-        {checking&&<MediaActionButton icon={Pause} tone="warning" disabled={pauseDisabled} onClick={onPause}>
+      {checking&&<div className="storage-media-actions">
+        <MediaActionButton icon={Pause} tone="warning" disabled={pausing} onClick={onPause}>
           {pausing?t("Pausing…","Đang tạm dừng…"):t("Pause verification","Tạm dừng xác minh")}
-        </MediaActionButton>}
-      </div>
+        </MediaActionButton>
+      </div>}
     </div>
-    {state!=="idle"&&<p className="storage-media-operation-label" role="status">{stateText}{result&&t(
+    <p className="storage-media-operation-label" role="status">{stateText}{result&&t(
       ` · ${count.format(result.checked)} of ${count.format(result.total)} checked · ${count.format(result.recorded)} newly verified · ${count.format(result.reset)} timers cleared`,
-      ` · Đã kiểm tra ${count.format(result.checked)}/${count.format(result.total)} · ${count.format(result.recorded)} tệp mới xác minh · Đã xóa ${count.format(result.reset)} bộ đếm thời gian`)}</p>}
-    {state!=="idle"&&(checking||result||issue)&&<MediaProgressMeter state={state}
+      ` · Đã kiểm tra ${count.format(result.checked)}/${count.format(result.total)} · ${count.format(result.recorded)} tệp mới xác minh · Đã xóa ${count.format(result.reset)} bộ đếm thời gian`)}</p>
+    {(checking||result||issue)&&<MediaProgressMeter state={state}
       label={t("Unused-file verification progress","Tiến độ xác minh tệp chưa sử dụng")}
       processed={result?.checked} total={result?.total} remaining={result?Math.max(0,result.total-result.checked):undefined} elapsedMs={elapsed}/>}
     {resumable&&!checking&&!issue&&<p className="storage-media-note">{t("Resume from the last saved check.","Tiếp tục từ lần kiểm tra đã lưu.")}</p>}

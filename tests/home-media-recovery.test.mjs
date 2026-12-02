@@ -227,4 +227,162 @@ test('saved photo recovery and reversible holds use the authenticated database p
     await assert.rejects(()=>reinstate(final.releaseId),problem('55P03'));
     assert.equal((await holds('released',key,0,true)).items[0].releaseId,final.releaseId);
   });
+
+  await t.test('historical review counts and selections use exact persisted checks, and Trash rechecks dependencies',async()=>{
+    const image=number=>'archive/review-fixture-'+String(number).padStart(2,'0')+'.webp';
+    const ambiguous='archive/review-ambiguous.webp',held='archive/review-hold.webp';
+    const recovery='archive/review-recovery.webp',video='archive/review-video.mp4';
+    const rows=[...Array.from({length:33},(_,index)=>image(index)),ambiguous,held,recovery,video];
+    await as();
+    await db.query("insert into storage.objects(bucket_id,name,version,metadata,user_metadata) "+
+      "select case when right(k,4)='.mp4' then 'listing-videos' else 'property-media' end,k,'original-version',"+
+      "jsonb_build_object('size',225000,'eTag','review-etag','mimetype','image/webp'),"+
+      "case when k=$2 then '{\"original_filename\":\"Living room #1.webp\"}'::jsonb else '{}'::jsonb end "+
+      "from unnest($1::text[]) k",[rows,image(0)]);
+    await db.query("insert into private.home_media_review_holds(bucket,name,reason,actor) values"+
+      "('property-media',$1,'owner_hold',$3),('property-media',$2,'recovery_hold',$3)",[held,recovery,owner]);
+    await db.query("insert into public.jobs_cms_entries(body) values (jsonb_build_object('example','review-ambiguous.webp'))");
+    await db.query("update private.home_media_control set last_scan_at=now(),inventory_sample=jsonb_build_object('entries',"+
+      "(select jsonb_agg(jsonb_build_object('bucket',bucket_id,'name',name,'reason','potential')) from storage.objects where name=any($1))) where singleton",[rows]);
+
+    await as('authenticated',owner);
+    const review=(action,input={})=>rpc('home_media_orphan_review',[action,input]);
+    const first=await review('page');
+    assert.deepEqual(first.counts,{all:35,unchecked:34,verified:0,attention:1});
+    assert.equal(first.items.length,30);
+    assert.equal(first.hasMore,true);
+    assert.ok(first.scannedAt);
+    assert.equal((await review('page',{offset:30})).items.length,5);
+    assert.equal((await review('manifest',{filter:'attention'})).items.length,0);
+    const exact=row=>({key:row.key,bucket:row.bucket,objectId:row.objectId,version:row.version,etag:row.etag,bytes:row.bytes});
+    const indexed=await review('page',{query:'Living room #1'});
+    assert.deepEqual(indexed.counts,{all:1,unchecked:1,verified:0,attention:0});
+    const chosen=exact(indexed.items[0]);
+    assert.equal(indexed.items[0].filename,'Living room #1.webp');
+    const checked=await review('verify',chosen);
+    assert.equal(checked.result,'evidence_required');
+    assert.ok(checked.checkedAt);
+    const alias=exact((await review('page',{query:ambiguous})).items[0]);
+    assert.equal((await review('verify',alias)).result,'reference');
+    const verified=await review('page',{filter:'verified'});
+    assert.deepEqual(verified.counts,{all:35,unchecked:32,verified:1,attention:2});
+    assert.equal(verified.items[0].checkedAt,checked.checkedAt);
+    assert.deepEqual((await review('manifest',{filter:'attention'})).items,[]);
+    assert.ok((await review('page',{filter:'attention'})).items.some(row=>row.key===ambiguous));
+
+    await as('authenticated',other);
+    await assert.rejects(()=>review('page'),problem('42501'));
+    await assert.rejects(()=>review('verify',chosen),problem('42501'));
+    await assert.rejects(()=>review('manifest'),problem('42501'));
+    await as('authenticated',owner);
+    await assert.rejects(()=>review('enroll',{...chosen,confirm:true}),problem('22023'));
+    await as();
+    await db.query("insert into public.jobs_cms_entries(body) values (jsonb_build_object('photo',$1::text))",[url(chosen.key)]);
+    await as('authenticated',owner);
+    await assert.rejects(()=>review('enroll',{...chosen,confirm:true,backupSha256:'a'.repeat(64),evidenceRef:'independent receipt'}),problem('PT409'));
+
+    await as();
+    await db.query("delete from public.jobs_cms_entries where body->>'photo'=$1",[url(chosen.key)]);
+    await db.query("update storage.objects set version='new-version' where id=$1",[chosen.objectId]);
+    await as('authenticated',owner);
+    const replaced=await review('page',{query:'Living room #1'});
+    assert.equal(replaced.items[0].status,'unchecked');
+    await assert.rejects(()=>review('verify',chosen),problem('PT409'));
+    const next=exact(replaced.items[0]);
+    assert.equal((await review('hold',{...next,confirm:true})).held,true);
+    assert.equal((await review('page',{query:chosen.key})).counts.all,0);
+    const protectedInventory=await rpc('home_media_filtered_files',[0,chosen.key,false,'protected']);
+    assert.equal(protectedInventory.items[0].reason,'owner_hold');
+    assert.equal(protectedInventory.items[0].etag,next.etag);
+    assert.equal((await review('release',{...next,confirm:true})).held,false);
+    await review('verify',next);
+    const enrolled=await review('enroll',{...next,confirm:true,backupSha256:'a'.repeat(64),evidenceRef:'independent receipt'});
+    assert.ok(enrolled.id);
+    assert.ok(Math.abs(Date.parse(enrolled.expiresAt)-Date.now()-48*60*60*1000)<60_000);
+    assert.equal((await review('page',{query:chosen.key})).counts.all,0);
+  });
+
+  await t.test('Owner-only switches gate scheduled targets independently and preserve manual and recovery paths',async()=>{
+    await as();
+    await db.exec(`
+      create schema cron;
+      create table cron.job(jobname text primary key,schedule text,active boolean);
+      insert into cron.job values ('gary-home-media-expiry','7 * * * *',true);
+      select set_config('cron.timezone','GMT',false);
+      update private.home_media_control set permanent_enabled=true,detached_cleanup_enabled=true,
+        listing_inactivity_enabled=false,lease=null,lease_until=null where singleton;
+    `);
+    const keys=['archive/policy-fixture-trash.webp','archive/policy-fixture-unused.webp','archive/policy-fixture-held.webp'];
+    const [detached,unused,held]=(await db.query(`
+      with files as (
+        insert into storage.objects(bucket_id,name,version,metadata)
+        select 'property-media',k,'fixture-version','{"size":100}'::jsonb from unnest($1::text[]) k
+        returning bucket_id,name,id,version
+      )
+      insert into private.home_media_items(bucket,name,object_id,object_version,source,state,bytes,expires_at)
+        select bucket_id,name,id,version,case when name=$2 then 'unused_listing' else 'detached' end,
+          case when name=$2 then 'retained' else 'trashed' end,100,now()-interval '1 hour' from files
+        returning id,name,expires_at`,[keys,keys[1]])).rows.sort((a,b)=>keys.indexOf(a.name)-keys.indexOf(b.name));
+    await db.query("insert into private.home_media_review_holds(bucket,name,reason,actor) values ('property-media',$1,'recovery_hold',$2)",[held.name,owner]);
+
+    const update=(key,enabled,confirm=false)=>rpc('home_media_set_cleanup_policy',[key,enabled,confirm]);
+    const overview=()=>rpc('home_media_dashboard',['overview',0]);
+    const target=(job,item)=>rpc('home_media_target',[job.id,item.id,true]);
+    const finish=job=>rpc('home_media_finish',[job.id]);
+    const includes=(job,item)=>job.items.some(row=>row.id===item.id);
+    await as('authenticated',editor);
+    await assert.rejects(()=>update('detached',false),problem('42501'));
+    await as('authenticated',owner);
+    const policy=(await overview()).cleanupPolicies;
+    assert.deepEqual(policy.detached,{enabled:true,retentionHours:48});
+    assert.deepEqual(policy.referenced,{enabled:false,retentionHours:96});
+    assert.equal(new Date(policy.nextRunAt).getUTCMinutes(),7);
+    assert.ok(Date.parse(policy.nextRunAt)>Date.parse(policy.checkedAt));
+    await assert.rejects(()=>update('referenced',true),problem('22023'));
+
+    await as('service_role');
+    const originalJob=await rpc('home_media_claim');
+    assert.equal(includes(originalJob,detached),true);
+    assert.equal(includes(originalJob,unused),false);
+    assert.equal(includes(originalJob,held),false);
+    await as('authenticated',owner);
+    assert.equal((await update('detached',false)).detached.enabled,false);
+    await as('service_role');
+    assert.equal(await target(originalJob,detached),null,'a pause also applies to an existing scheduled claim');
+    assert.equal(await target(originalJob,held),null);
+    assert.equal(await finish(originalJob),0,'paused policies do not produce overdue alerts');
+
+    await as('authenticated',owner);
+    const referencedOnly=await update('referenced',true,true);
+    assert.equal(referencedOnly.detached.enabled,false);
+    assert.equal(referencedOnly.referenced.enabled,true);
+    await as('service_role');
+    const scheduled=await rpc('home_media_claim');
+    assert.equal(includes(scheduled,detached),false);
+    assert.equal(includes(scheduled,unused),true);
+    assert.equal(includes(scheduled,held),false);
+    await as('authenticated',owner);
+    await update('referenced',false);
+    await as('service_role');
+    assert.equal(await target(scheduled,unused),null);
+    await finish(scheduled);
+    const chosen=await rpc('home_media_claim_unused',[owner,unused.id,unused.expires_at]);
+    assert.equal(includes(chosen,unused),true,'Owner-selected unused-file removal remains available in preview');
+    await finish(chosen);
+    await as('authenticated',owner);
+    assert.equal((await overview()).enabled,true,'the manual removal gate stays enabled');
+    assert.ok((await rpc('home_media_recovery_holds',['recovery',held.name,0,false])).items.some(row=>row.name===held.name));
+    assert.ok((await rpc('home_media_observation',[false])).status);
+    await as('service_role');
+    const manual=await rpc('home_media_claim',[owner]);
+    assert.equal(includes(manual,detached),true);
+    assert.equal(includes(manual,held),false);
+    assert.equal((await target(manual,detached)).present,true);
+    await finish(manual);
+    await as();
+    await db.exec("update cron.job set active=false where jobname='gary-home-media-expiry'");
+    await as('authenticated',owner);
+    assert.equal((await overview()).cleanupPolicies.nextRunAt,null);
+    await assert.rejects(()=>update('detached',true,true),problem('PT409'));
+  });
 });

@@ -62,7 +62,7 @@ test('saved photo recovery and reversible holds use the authenticated database p
     for(const [i,key] of firstKeys.entries())await add(key,i===2?other:editor);
     await add(secondKey,editor);
     await as('authenticated',editor);
-    await db.query('update public.properties set images=$2,image_filenames=$3,image_metadata=$4 where id=$1',[listing,files,filenames,metadata]);
+    await db.query("update public.properties set images=$2,image_filenames=$3,image_metadata=$4,status='published' where id=$1",[listing,files,filenames,metadata]);
     await db.query("update public.properties set images=$2,image_filenames='{}',image_metadata='{}' where id=$1",[listing,[files[0],files[4]]]);
     await as('authenticated',other);
     await db.query('update public.properties set images=$2 where id=$1',[second,[url(secondKey)]]);
@@ -81,9 +81,12 @@ test('saved photo recovery and reversible holds use the authenticated database p
     const visible=await read(),before=await version(listing);
     assert.deepEqual(visible.map(photo=>photo.src),[files[1],files[3]]);
     assert.deepEqual(await read(second),[]);
+    const published=await value('select to_jsonb(p) value from public.properties p where id=$1',[listing]);
+    assert.equal(published.status,'published');
     const checkpoint={key:'10000000-0000-4000-8000-000000000003',listingId:listing,title:'Fixture',savedAt:1,
       baseGallery:{images:[files[0],files[4]]},gallery:{images:[]},pending:[],
-      draft:{id:listing,title_en:'Unsaved title',title_vi:'',amenities:[],address:'Unsaved address'},
+      draft:{...published,title_en:'Unsaved title',title_vi:'Tiêu đề chưa lưu',amenities:['Pool'],address:'Unsaved address',
+        price:1750,description_en:'Working description',status:'draft',images:[]},
       removed:[{src:files[1]},{src:files[2]},{src:url(secondKey)}]};
     assert.equal(await rpc('home_media_gallery_checkpoints',[editor,checkpoint,false]),'saved');
     await as();
@@ -95,6 +98,12 @@ test('saved photo recovery and reversible holds use the authenticated database p
     await as('authenticated',editor);
     assert.deepEqual((await rpc('home_media_gallery_checkpoints',[editor]))[0].draft,checkpoint.draft);
     assert.equal(await rpc('home_media_gallery_checkpoints',[editor,checkpoint,true]),'discarded');
+    assert.deepEqual(await rpc('home_media_gallery_checkpoints',[editor]),[]);
+    assert.deepEqual(await value('select to_jsonb(p) value from public.properties p where id=$1',[listing]),published);
+    await as();
+    assert.equal(await value('select count(*)::integer value from storage.objects where bucket_id=$1 and name=any($2)',[bucket,firstKeys]),5);
+    assert.equal(await value('select private.home_media_referenced($1,$2) value',[bucket,firstKeys[0]]),true);
+    await as('authenticated',editor);
     await assert.rejects(()=>restore(listing,all,before),problem('PT409'));
     await assert.rejects(()=>restore(listing,[visible[0],visible[0]],before),problem('PT409'));
     await assert.rejects(()=>restore(listing,visible,before,1),error=>error.message==='listing_cleanup.restore_capacity');

@@ -157,9 +157,11 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     setRemoved(recovered?.removed??[]);
     if (!actor) return;
     const initial = listingGallery(current);
+    const gallery = recovered ? {...initial,...recovered.gallery} : initial;
+    const draft = recovered ? {...(recovered.draft??current),...gallery} : current;
     const checkpoint = {key:crypto.randomUUID(), listingId:current.id, baseVersion:isNew?null:current.updated_at,baseGallery:initial,
-      gallery:recovered?{...initial,...recovered.gallery}:initial, draft:recovered?.draft, pending:recovered?.pending??[], removed:recovered?.removed,
-      title:current.title_en||current.title_vi, savedAt:Date.now()};
+      gallery,draft,pending:recovered?.pending??[],removed:recovered?.removed,
+      title:draft.title_en||draft.title_vi, savedAt:Date.now()};
     const entry = {actor,initial,base:current,checkpoint,stored:false};
     active.current=entry;
     if (recovered) {

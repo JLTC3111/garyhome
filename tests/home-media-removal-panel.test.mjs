@@ -43,6 +43,8 @@ function load(name, mocks, context) {
   components.get(name).runInContext(context)(module.exports, id =>
     id==='@/lib/home-media-observation'?observationWorkflow:
       ['./gallery-recovery-panel','./media-review-file','./storage-media-controls'].includes(id)?load(id.slice(2),mocks,context):
+      id==='./content-image'?{ContentImage:props=>React.createElement('img',props)}:
+      id==='./delete-confirmation'?{DeleteConfirmation:props=>React.createElement('dialog',props)}:
       id==='@/lib/property-photo-files'?mocks[id]??{PROPERTY_IMAGE_ORIGIN:'https://fixture.example'}:mocks[id] ?? require(id), module);
   return module.exports;
 }
@@ -988,12 +990,16 @@ test('Total Files loads exact previews on demand and shares verification and rem
 });
 
 
-test('recovery-only media panel renders localized counts and dispatches the three distinct actions', async () => {
+test('recovery-only media panel renders localized draft actions and confirms discard separately', async () => {
   const context=vm.createContext({});
-  const entry={key:'test-checkpoint',title:'Gardenia A1',gallery:{images:['/photo.webp']},pending:[{}]};
+  const entry={key:'test-checkpoint',title:'Gardenia A1',baseVersion:null,savedAt:Date.UTC(2026,11,2,15,30),
+    gallery:{images:['/photo.webp']},pending:[{}],draft:{id:'new-listing'}};
+  const legacy={...entry,key:'legacy',baseVersion:'2026-12-01T12:00:00Z',draft:undefined,title:'Saved listing'};
   for(const [language,labels] of Object.entries({
-    en:['1 unsaved gallery','Unsaved photo galleries','Resume gallery','Copy recovery data','Discard local copy'],
-    vi:['1 bộ ảnh chưa lưu','Bộ ảnh chưa lưu','Tiếp tục bộ ảnh','Sao chép dữ liệu khôi phục','Bỏ bản trên thiết bị'],
+    en:{count:'2 unsaved listings',heading:'Unsaved listings',full:['Continue editing','Copy recovery data','Discard unsaved listing'],
+      short:['Continue','Copy data','Discard'],keep:'saved listing and its published media stay in place'},
+    vi:{count:'2 tin đăng chưa lưu',heading:'Tin đăng chưa lưu',full:['Tiếp tục chỉnh sửa','Sao chép dữ liệu khôi phục','Bỏ tin đăng chưa lưu'],
+      short:['Tiếp tục','Sao chép','Bỏ'],keep:'Tin đăng đã lưu và tệp đã xuất bản vẫn được giữ nguyên'},
   })){
     const site={language,t:(en,vi)=>language==='en'?en:vi};
     const mocks={'./site-context':{useSite:()=>site},'./ui/dropdown-menu':dropdown};
@@ -1002,22 +1008,30 @@ test('recovery-only media panel renders localized counts and dispatches the thre
     const calls=[];
     const recovery=entries=>React.createElement(StorageMediaPanel,{count:entries.length},React.createElement(GalleryRecovery,{
       entries,resumeDisabled:false,discardDisabled:false,onResume:value=>calls.push(['resume',value]),
-      onCopy:value=>calls.push(['copy',value]),onDiscard:value=>calls.push(['discard',value]),
+      onCopy:value=>calls.push(['copy',value]),onDiscard:async value=>{calls.push(['discard',value]);return true;},
     }));
     globalThis.IS_REACT_ACT_ENVIRONMENT=true;
     let view;
     try{
-      await act(async()=>{view=TestRenderer.create(recovery([entry]));});
+      await act(async()=>{view=TestRenderer.create(recovery([entry,legacy]));});
       const summary=view.root.findByType('summary');
-      assert.ok(textOf(summary).includes(labels[0]));
+      assert.ok(textOf(summary).includes(labels.count));
       assert.equal(summary.parent.props.open,undefined);
-      assert.equal(textOf(view.root.findByType('h3')),labels[1]);
-      assert.equal(textOf(view.root.findByType('h4')),entry.title);
+      assert.equal(textOf(view.root.findByType('h3')),labels.heading);
+      assert.equal(textOf(view.root.findAllByType('h4')[0]),entry.title);
+      assert.equal(view.root.findAllByType('time')[0].props.dateTime,'2026-12-02T15:30:00.000Z');
+      assert.equal(view.root.findAllByType('img')[0].props.loading,'lazy');
       const buttons=view.root.findAllByType('button');
-      assert.deepEqual(buttons.map(textOf),labels.slice(2));
-      assert.deepEqual(buttons.map(button=>button.props['data-button-variant']),['confirm','view','danger-primary']);
-      for(const button of buttons)await act(async()=>button.props.onClick());
-      assert.deepEqual(calls.map(([action,value])=>[action,value===entry]),[['resume',true],['copy',true],['discard',true]]);
+      assert.deepEqual(buttons.slice(0,3).map(button=>textOf(button.findByProps({className:'storage-label-full'}))),labels.full);
+      assert.deepEqual(buttons.slice(0,3).map(button=>textOf(button.findByProps({className:'storage-label-short'}))),labels.short);
+      assert.deepEqual(buttons.slice(0,3).map(button=>button.props['data-button-variant']),['confirm','view','danger']);
+      for(const button of buttons.slice(0,3))await act(async()=>button.props.onClick());
+      assert.deepEqual(calls,[['resume',entry],['copy',entry]]);
+      await act(async()=>view.root.findByType('dialog').props.onCancel());
+      await act(async()=>buttons.at(-1).props.onClick());
+      assert.ok(view.root.findByType('dialog').props.description.includes(labels.keep));
+      await act(async()=>view.root.findByType('dialog').props.onConfirm());
+      assert.deepEqual(calls,[['resume',entry],['copy',entry],['discard',legacy]]);
       await act(async()=>view.update(recovery([])));
       assert.equal(view.root.findAllByType('section').length,0);
       assert.equal(view.root.findAllByProps({className:'storage-media-count'}).length,0);

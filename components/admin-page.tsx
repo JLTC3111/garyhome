@@ -147,20 +147,17 @@ function AdminWorkspace() {
     setEditing(null);
   }
   const galleryRecovery = !demo && editor && accountId && gallery.entries.length > 0 ? <GalleryRecovery
-    entries={gallery.entries} resumeDisabled={openingProperty!==null||busy||!!editing} discardDisabled={openingProperty!==null||busy}
+    entries={gallery.entries} resumeDisabled={openingProperty!==null||busy||!!editing} discardDisabled={openingProperty!==null||busy||!!editing||photoTransfer}
     onResume={checkpoint=>void resumeGallery(checkpoint)}
     onCopy={async checkpoint=>{
       try{
         await navigator.clipboard.writeText(JSON.stringify(checkpoint,null,2));
         notice(site.t("Recovery data copied.","Đã sao chép dữ liệu khôi phục."));
       }catch{
-        setError(site.t("Couldn’t copy the recovery data. The local gallery is still available.","Không thể sao chép dữ liệu khôi phục. Bộ ảnh trên thiết bị vẫn còn."));
+        setError(site.t("Couldn’t copy the recovery data. The checkpoint is still available.","Không thể sao chép dữ liệu khôi phục. Bản khôi phục vẫn còn."));
       }
     }}
-    onDiscard={checkpoint=>{
-      if(window.confirm(site.t("Discard this recovery copy and release its media protection?","Bỏ bản khôi phục này và ngừng bảo vệ tệp trong phiên?")))
-        void gallery.discard(checkpoint)?.then(confirmed=>{if(!confirmed)setError(site.t("Couldn’t discard the recovery copy. Reconnect and try again.","Chưa bỏ được bản khôi phục. Hãy kết nối lại rồi thử lại."));});
-    }}/> : null;
+    onDiscard={checkpoint=>gallery.discard(checkpoint)??Promise.resolve(false)}/> : null;
 
   async function resumeGallery(checkpoint:GalleryCheckpoint) {
     if(busy||editing||detailFlight.current||!accountId)return;
@@ -192,7 +189,7 @@ function AdminWorkspace() {
       });
       if(actor!==currentAccount.current||controller.signal.aborted)return;
       if(!recovered){
-        setError(site.t("The saved listing changed. Your earlier media edits are still available for review.","Tin đăng đã thay đổi. Các chỉnh sửa tệp trước vẫn còn để kiểm tra."));
+        setError(site.t("The saved listing changed. Your recovery data is still available to copy.","Tin đăng đã thay đổi. Bạn vẫn có thể sao chép dữ liệu khôi phục."));
         return;
       }
       const base=recovered.saved??{...emptyProperty(),id:checkpoint.listingId,title_en:checkpoint.title,

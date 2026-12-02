@@ -1274,10 +1274,9 @@ test('Vinhomes detail prices follow currency choices, retain original quotes and
  const h=await harness(t,{guest:true,page:'vinhomes',path:'/vinhomes'});
  const prices=()=>h.renderer.root.findAllByProps({className:'vinhomes-project-enquiry'}).map(node=>node.findByType('strong').children.join(''));
  assert.deepEqual(prices(),['≈ $840','≈ $1,160','≈ $420']);
- const choose=currency=>h.renderer.root.findAllByType('button').find(node=>node.children.includes(currency)).props.onClick();
- await act(async()=>choose('VND'));assert.deepEqual(prices(),['21,000,000 ₫','29,000,000 ₫','10,500,000 ₫']);assert.equal(h.stored.get('gary-currency'),'VND');
+ await act(async()=>h.site.setCurrency('VND'));assert.deepEqual(prices(),['21,000,000 ₫','29,000,000 ₫','10,500,000 ₫']);assert.equal(h.stored.get('gary-currency'),'VND');
  await act(async()=>h.site.setLanguage('vi'));assert.deepEqual(prices(),['21.000.000 ₫','29.000.000 ₫','10.500.000 ₫']);assert.equal(h.site.currency,'VND');
- await act(async()=>choose('USD'));assert.deepEqual(prices(),['≈ $840','≈ $1.160','≈ $420']);
+ await act(async()=>h.site.setCurrency('USD'));assert.deepEqual(prices(),['≈ $840','≈ $1.160','≈ $420']);
 });
 
 test('Vinhomes retains its entered VND prices and labels the fallback during an exchange-rate outage',async t=>{

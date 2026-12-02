@@ -32,11 +32,6 @@ export function VinhomesPage() {
   const { t, language } = useSite();
   return <div className="container section vinhomes-page">
     <nav className="about-breadcrumb" aria-label={t("Breadcrumb", "Đường dẫn")}><Link href="/">{t("Home", "Trang chủ")}</Link><span aria-hidden="true">/</span><span>Vinhomes</span></nav>
-    <div className="page-intro"><div className="eyebrow">VINHOMES · GARY HOME</div><h1>{t("Three communities.\nYour next Hanoi home.", "Ba cộng đồng.\nTổ ấm tiếp theo tại Hà Nội.")}</h1>
-      <p>{t("A closer look at the homes in our Gardenia, Skylake and Smart City collection, with photographs and details supplied for each apartment.", "Tìm hiểu các căn hộ trong bộ sưu tập Gardenia, Skylake và Smart City, với ảnh và thông tin được cung cấp cho từng căn.")}</p>
-      <CurrencySwitcher className="vinhomes-currency-choice"/>
-    </div>
-    <nav className="vinhomes-project-links popular-search" aria-label={t("Vinhomes projects", "Các dự án Vinhomes")}>{vinhomesProjects.map(p => <a href={`#${p.slug}`} key={p.slug}>{p.name}</a>)}</nav>
     {vinhomesProjects.map(project => <article key={project.slug} id={project.slug} className="vinhomes-project" aria-labelledby={`project-${project.slug}`}>
       <header><div><div className="eyebrow">{project.location[language === "vi" ? 1 : 0]}</div><h2 id={`project-${project.slug}`}>{project.name}</h2><p>{projectSummary(project, language)}{project.reference ? ` · ${project.reference}` : ""}</p></div><Building2 size={32} aria-hidden="true"/></header>
       <PropertyGallery images={project.images} previewFor={vinhomesPreview} title={`${project.name} · ${project.building}`}/>

@@ -42,6 +42,7 @@
  .mobile-nav-language>.language-toggle{font-size:13px;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:7px}
  .delete-dialog{padding:23px}
  .delete-dialog-actions>.button{flex:1;padding-inline:14px}
+ .delete-dialog-actions:has(>[data-hold-to-delete])>.button{flex-basis:auto}
  .team-directory .team-member-actions{width:100%}
 }
 

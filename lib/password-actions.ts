@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchWithDeadline } from "./requests.ts";
 
+export function staffPasswordReminderRemaining(createdAt: string | undefined, now = Date.now()) {
+  const age = now - Date.parse(createdAt ?? "");
+  return age >= 0 ? Math.max(0, 120 * 60 * 60 * 1000 - age) : 0;
+}
+
 export type PasswordLink={type:"invite"|"recovery";userId:string};
 export type EmailLinkIssue="expired"|"invalid";
 export type EmailTokenLink={type:PasswordLink["type"];tokenHash:string};

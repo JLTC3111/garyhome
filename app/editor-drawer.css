@@ -204,7 +204,7 @@
 .listing-editor-actions > .listing-save { font-weight:700; }
 .listing-action-short,.listing-title-inspector,.listing-tool-label,.editor-toolbar .listing-editor-tools-toggle{display:none}
 .listing-editor-tools,.listing-editor-tools-panel{display:contents}
-.listing-editor-code b{font-weight:650;white-space:nowrap}
+.listing-editor-code {position: static; display: inline-flex; align-items: center; flex-shrink: 0; padding: 3px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.4; letter-spacing: 0.04em; white-space: nowrap;}
 .property-slug-field{display:grid;min-width:0;gap:5px}
 .listing-url-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:13px;font-weight:500}
 .property-slug-field small,.listing-copy-feedback{font-size:11px;color:var(--muted);overflow-wrap:anywhere}

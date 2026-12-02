@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {assetPath,contentAssets} from '../lib/content-assets.ts';
+import sharp from 'sharp';
+import nextImage from 'next/image.js';
+import {activityPhoto} from '../lib/activity-photos.ts';
 import {channelUrl} from '../lib/rentals.ts';
 const root=path.resolve(import.meta.dirname,'..');
 const read=name=>JSON.parse(fs.readFileSync(path.join(root,'data',name+'.json'),'utf8'));
@@ -26,7 +29,7 @@ test('legacy image aliases keep original filename metadata attached after normal
  assert.equal(content.properties[0].image_filenames['/images/hero.jpg'],'Original hero.JPEG');assert.equal(names['/images/hero.jpg'],undefined);
 });
 test('provided photos and review screenshots remain in separate activity categories',()=>{
- const rows=read('activities');assert.equal(rows.filter(a=>a.category==='customers'&&a.media_kind==='photo').length,16);assert.equal(rows.filter(a=>a.category==='feedback'&&a.media_kind==='screenshot').length,1);assert.ok(rows.find(a=>a.image_url==='/images/feedback/1.jpg'));
+ const rows=read('activities');assert.equal(rows.filter(a=>a.category==='customers'&&a.media_kind==='photo').length,16);assert.equal(rows.filter(a=>a.category==='feedback'&&a.media_kind==='screenshot').length,1);assert.ok(rows.find(a=>a.image_url==='/images/feedback/1-960w.webp'));
  const team=rows.filter(a=>a.category==='team');assert.equal(team.length,1);assert.equal(team[0].image_url,'/images/ourteam/gary-home-team.png');assert.equal(team[0].published,true);
 });
 test('Vietnamese local and international numbers open the same messaging contact',()=>{
@@ -50,4 +53,35 @@ test('root ICO compatibility icon preserves the existing branded PNG exactly',()
  const length=ico.readUInt32LE(14),offset=ico.readUInt32LE(18);
  assert.ok(offset>=22);assert.equal(offset+length,ico.length);
  assert.deepEqual(ico.subarray(offset,offset+length),fs.readFileSync(path.join(root,'public','favicon.png')));
+});
+
+
+test('bundled activity WebPs preserve metadata and bypass the Next optimizer at each size',async()=>{
+ const variants=read('activity-photo-variants'),seeds=read('activities');
+ assert.equal(Object.keys(variants).length,17);
+ let replacements=0;
+ for(const [original,photo] of Object.entries(variants)){
+  assert.deepEqual(activityPhoto(original),photo);
+  assert.deepEqual(activityPhoto(photo.display.src),photo);
+  assert.ok(seeds.some(row=>row.image_url===photo.display.src));
+  const source=path.join(root,'public',original);
+  const input=await sharp(source).metadata();
+  const limits={thumbnail:384,display:960,original:1920};
+  for(const [context,candidate] of Object.entries(photo)){
+   const file=path.join(root,'public',candidate.src);
+   const output=await sharp(file).metadata();
+   assert.equal(output.format,'webp');
+   assert.equal(output.width,Math.min(limits[context],input.width));
+   assert.equal(output.height,Math.round(input.height*output.width/input.width));
+   if(input.icc)assert.deepEqual(output.icc,input.icc);
+   assert.ok(fs.statSync(file).size<fs.statSync(source).size);
+   const {props}=nextImage.getImageProps({...candidate,alt:''});
+   assert.equal(props.src,candidate.src);
+   assert.equal(props.srcSet,undefined);
+   replacements++;
+  }
+ }
+ assert.equal(replacements,35);
+ assert.equal(activityPhoto('/images/feeback/1.jpg').original.width,1206);
+ assert.equal(activityPhoto('https://example.invalid/customer.jpg'),undefined);
 });

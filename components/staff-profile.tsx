@@ -47,12 +47,12 @@ export function StaffAccountMenu({ onDashboard, onSignedOut, profileHost, mobile
  </>;
 }
 export function StaffPasswordReminder(){
- const {staffProfile,t}=useSite();
- if(!staffProfile?.password_change_reminder)return null;
+ const {showStaffPasswordReminder,t}=useSite();
+ if(!showStaffPasswordReminder)return null;
  return <div className="staff-password-reminder" role="status"><KeyRound size={18}/><span>{t("Please change your staff password after your first login.","Hãy đổi mật khẩu nhân viên sau lần đăng nhập đầu tiên.")}</span><button type="button" className="text-link" onClick={()=>window.dispatchEvent(new Event("gary-open-staff-profile"))}>{t("Change password","Đổi mật khẩu")}</button></div>;
 }
 function StaffProfileDialog({close}:{close:()=>void}){
- const { user,staffProfile,t,language,editorTask,accountTask,refreshStaffProfile,confirmStaffPhoto,notice }=useSite();
+ const { user,staffProfile,t,language,editorTask,accountTask,confirmStaffPasswordChange,confirmStaffPhoto,notice }=useSite();
  const active=useRef(true),controls=useRef<HTMLDivElement>(null);
  const photoEditor=useRef<ReturnType<typeof mountProfilePhoto>|null>(null);
  const text=useRef(t);
@@ -105,14 +105,15 @@ function StaffProfileDialog({close}:{close:()=>void}){
   if(password.length<12||password!==confirm){setError(t("Use matching passwords of at least 12 characters.","Nhập mật khẩu trùng khớp, ít nhất 12 ký tự."));return;}
   setBusy("password");setError("");
   try{
-   await accountTask((db,signal,id)=>setAccountPassword(db,id,password,signal));
+   const id=user.id;
+   await accountTask((db,signal,actor)=>setAccountPassword(db,actor,password,signal));
+   confirmStaffPasswordChange(id);
    if(!active.current)return;setPassword("");setConfirm("");
    notice(t("Your password has been updated.","Đã cập nhật mật khẩu."));
    let acknowledged=false;
    try{const result=await editorTask((db,signal)=>db.rpc("acknowledge_staff_password_reminder").abortSignal(signal));acknowledged=!result.error;}catch{}
    if(!active.current)return;
    if(!acknowledged)notice(t("Refresh to update the password reminder.","Hãy tải lại để cập nhật lời nhắc đổi mật khẩu."),"warning");
-   await refreshStaffProfile().catch(()=>{});if(!active.current)return;
    window.dispatchEvent(new Event("gary-team-access-changed"));
    close();
   }catch{if(active.current)setError(t("Couldn’t confirm the password change. Reconnect and check your account before retrying.","Chưa xác nhận được mật khẩu mới. Hãy kết nối lại và kiểm tra tài khoản trước khi thử lại."));}

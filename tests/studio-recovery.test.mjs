@@ -1,3 +1,4 @@
+import { staffPasswordReminderRemaining } from '../lib/password-actions.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import ts from 'typescript';
 const base=path.resolve(import.meta.dirname,'..');
 const require=createRequire(path.join(base,'package.json'));
 const fixture={...JSON.parse(fs.readFileSync(path.join(base,'data/site-content.json'),'utf8')),properties:JSON.parse(fs.readFileSync(path.join(base,'data/properties.json'),'utf8')),editorial:JSON.parse(fs.readFileSync(path.join(base,'data/editorial.json'),'utf8')),authors:[],activities:[]};
-const user=id=>({id,email:`${id}@example.invalid`,aud:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'});
+const user=id=>({id,email:`${id}@example.invalid`,aud:'authenticated',app_metadata:{},user_metadata:{},created_at:new Date().toISOString()});
 const jpegFile=(name='3-bedroom-apartment-tay-ho-1-2-3.JPG',type='')=>new File([new Uint8Array([255,216,255,224,0,16,74,70,73,70,0,1])],name,{type});
 const authSession=id=>({user:user(id),access_token:'test-token',refresh_token:'test-refresh',expires_in:3600,token_type:'bearer'});
 const currencyTestRate={usdToVnd:25000,updatedAt:new Date(Date.now()-3600000).toISOString(),nextUpdateAt:new Date(Date.now()+86400000).toISOString()};
@@ -634,6 +635,7 @@ test('password recovery returns existing staff to Studio',async t=>{
  assert.equal(h.renderer.root.findByProps({className:'button'}).props.href,'https://staff.garyhome.vn/admin');
  assert.equal(h.backend.passwordCalls.length,1);
  assert.equal(h.backend.passwordCalls[0].headers.get('authorization'),'Bearer test-token');
+ assert.ok(h.backend.rpcCalls.some(call=>call.name==='acknowledge_staff_password_reminder'));
 });
 
 test('personal email signup confirms the mailbox without staff access',async t=>{
@@ -1634,6 +1636,8 @@ test('staff can change their own password from the sidebar and clear the first-l
  const toast=h.renderer.root.findByProps({className:'action-toast','data-tone':'success'});
  assert.equal(toast.findByProps({className:'action-toast-content'}).children.join(''),'Your password has been updated.');
  assert.equal(h.renderer.root.findAllByType('dialog').length,0);
+ await h.emit(null);await h.emit(authSession('owner'));
+ assert.equal(h.renderer.root.findAllByProps({className:'staff-password-reminder'}).length,0);
 });
 test('profile upload persists a staff-owned path and the sidebar follows the saved photo',async t=>{
  const h=await harness(t);h.backend.upload=deferred();
@@ -2508,4 +2512,34 @@ test('staff notifications catch up when the browser restores the page from its h
  await act(async()=>{h.browser.dispatchEvent(restore);await delay(5);});
  assert.equal(reads(),initialReads+1);
  assert.equal(badge()?.children.join(''),'1');
+});
+
+
+test('staff reminder uses 120 hours from Auth creation through repeated logins',async t=>{
+ const h=await harness(t);
+ const day=24*60*60*1000, now=Date.now();
+ assert.equal(staffPasswordReminderRemaining(new Date(now).toISOString(),now),5*day);
+ assert.equal(staffPasswordReminderRemaining(new Date(now-5*day+1).toISOString(),now),1);
+ assert.equal(staffPasswordReminderRemaining(new Date(now-5*day).toISOString(),now),0);
+ assert.equal(staffPasswordReminderRemaining(undefined,now),0);
+ const banner=()=>h.renderer.root.findAllByProps({className:'staff-password-reminder'}).length;
+ h.backend.passwordReminder=true;
+ for(const [age,role,visible] of [[0,'owner',1],[4,'admin',1],[5,'manager',0],[6,'editor',0]]){
+  await h.emit(null);
+  h.backend.role=role;
+  const session=authSession('owner');
+  session.user.created_at=new Date(now-age*day).toISOString();
+  session.user.last_sign_in_at=new Date().toISOString();
+  await h.emit(session);
+  assert.equal(banner(),visible,role+' age '+age);
+  await h.emit(session);
+  assert.equal(banner(),visible,'repeated login at age '+age);
+ }
+ await h.emit(null);
+ const nearExpiry=authSession('owner');
+ nearExpiry.user.created_at=new Date(Date.now()-5*day+500).toISOString();
+ await h.emit(nearExpiry);
+ assert.equal(banner(),1);
+ await act(async()=>{await delay(510);});
+ assert.equal(banner(),0);
 });

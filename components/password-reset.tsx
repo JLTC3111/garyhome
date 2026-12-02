@@ -18,7 +18,7 @@ export function PasswordReset({ invitation = false }: { invitation?: boolean }) 
   return <PasswordResetBody key={expectedUser||"pending-link"} invitation={staffInvitation} expectedUser={expectedUser}/>;
 }
 function PasswordResetBody({invitation,expectedUser}:{invitation:boolean;expectedUser:string|null}){
-  const { client,ready,configured,sessionResolved,user,editor,accountTask,t,passwordLinkIssue,emailVerification,verifyEmailLink,reconnect }=useSite(),text=useStudioText();
+  const { client,ready,configured,sessionResolved,user,editor,accountTask,editorTask,confirmStaffPasswordChange,notice,t,passwordLinkIssue,emailVerification,verifyEmailLink,reconnect }=useSite(),text=useStudioText();
   const staffPortal=invitation||editor,portalPath=staffPortal?`${STAFF_PORTAL_ORIGIN}/admin`:"/account";
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [success,setSuccess]=useState(false),[showPassword,setShowPassword]=useState(false);
@@ -36,7 +36,16 @@ function PasswordResetBody({invitation,expectedUser}:{invitation:boolean;expecte
         if(userId!==identity)throw new Error("Your account changed. Open the email link again before continuing.");
         await setAccountPassword(db,identity,password,signal);
       });
+      confirmStaffPasswordChange(identity);
       setSuccess(true);
+      if(editor){
+        try{
+          const {error}=await editorTask((db,signal)=>db.rpc("acknowledge_staff_password_reminder").abortSignal(signal));
+          if(error)throw error;
+        }catch{
+          notice(t("Password updated. The staff reminder couldn’t be synced.","Đã cập nhật mật khẩu. Chưa thể đồng bộ lời nhắc dành cho nhân viên."),"warning");
+        }
+      }
     }catch(error){setError(error instanceof Error?error.message:"Couldn’t update your password.");}
     finally{setBusy(false);}
   }

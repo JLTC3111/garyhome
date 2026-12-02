@@ -184,3 +184,22 @@ test('prebuilt gallery sources serve responsive previews, thumbnails and the ori
   assert.ok(original);
   assert.equal(original.props.srcSet, undefined);
 });
+
+
+test('feedback uses distinct unoptimized display, thumbnail and lightbox images', async t => {
+  const preview = width => ({src: `/images/feedback/1-${width}w.webp`, width, height: width * 2, unoptimized: true});
+  const h = await gallery(t, false, {
+    images: ['/images/feedback/1.jpg'],
+    variant: 'feedback',
+    previewFor: (_, context) => preview(context === 'thumbnail' ? 384 : 960),
+    lightboxPreviewFor: () => preview(1206),
+  });
+  const cover = h.button('Open feedback photos');
+  assert.equal(cover.findByType('img').props.src, preview(960).src);
+  const thumb = h.button('Open photo 1').findByType('img');
+  assert.equal(thumb.props.src, preview(384).src);
+  await h.press(h.button("Open photo 1"));
+  const lightbox = h.renderer.root.findAllByType('img').find(node => node.props.src === preview(1206).src);
+  assert.ok(lightbox);
+  assert.equal(lightbox.props.unoptimized, true);
+});

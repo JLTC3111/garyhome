@@ -24,11 +24,13 @@ function revealActiveThumbnail(strip: HTMLDivElement, behavior: ScrollBehavior) 
   return true;
 }
 
-export function PropertyGallery({images,title,metadata,variant="property",verticalRail=false,renderOpeners,previewFor}:{
+type GalleryPreview = {src: string; width: number; height: number; srcSet?: string; unoptimized?: boolean};
+
+export function PropertyGallery({images,title,metadata,variant="property",verticalRail=false,renderOpeners,previewFor,lightboxPreviewFor}:{
   images:string[];title:string;metadata?:ImageMetadata;variant?:"property"|"feedback";
   verticalRail?: boolean;
-  previewFor?: (src: string, context: "display" | "thumbnail") =>
-    {src: string; srcSet: string; width: number; height: number} | undefined;
+  previewFor?: (src: string, context: "display" | "thumbnail") => GalleryPreview | undefined;
+  lightboxPreviewFor?: (src: string) => GalleryPreview | undefined;
   renderOpeners?: (showPhoto: (index: number, opener?: HTMLElement) => void) => ReactNode;
 }) {
   const feedback=variant==="feedback";
@@ -113,6 +115,8 @@ export function PropertyGallery({images,title,metadata,variant="property",vertic
     const attributes={src,alt,width:preview?.width??(feedback?900:1200),height:preview?.height??(feedback?1600:800),
       loading:priority?"eager" as const:"lazy" as const,fetchPriority:priority?"high" as const:"auto" as const,
       onError:()=>setFailed(previous=>[...new Set([...previous,key])])};
+    const lightboxPreview=variant==="original"?lightboxPreviewFor?.(src):undefined;
+    if(lightboxPreview)return <ContentImage {...attributes} {...lightboxPreview}/>;
     return variant==="original" ? <img {...attributes} src={publicPropertyImageSource(src)}/> :
       <ContentImage {...attributes} {...preview} sizes={variant==="thumbnail"?"72px":displaySizes}/>;
   }

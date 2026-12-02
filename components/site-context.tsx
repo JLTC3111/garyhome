@@ -1,10 +1,10 @@
 "use client";
 import { FormValidationMessages } from "./form-validation";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { usePathname, useRouter } from "next/navigation";
 import { SwipeToast, type ToastTone } from "./swipe-toast";
-import { emailLinkIssue, emailTokenLink, passwordLinkEvidence, type PasswordLink, type EmailLinkIssue, type EmailTokenLink } from "@/lib/password-actions";
+import { emailLinkIssue, emailTokenLink, passwordLinkEvidence, staffPasswordReminderRemaining, type PasswordLink, type EmailLinkIssue, type EmailTokenLink } from "@/lib/password-actions";
 import type { Content, Enquiry, ExchangeRate, Language, PriceCurrency } from "@/lib/types";
 import { LANGUAGE_COOKIE, languageValue, persistLanguage, readLanguagePreference } from "@/lib/language";
 import { localizedPath, localizedRoute, isPublicPagePath } from "@/lib/localized-routes";
@@ -38,6 +38,8 @@ type SiteContext = {
   configured: boolean; seedPreview: boolean; backendError: boolean; client: SupabaseClient | null; publicClient:SupabaseClient|null; ready: boolean;
   user: User | null; editor: boolean; staffRole: StaffRole | null; demo: boolean; enterDemo: () => void; exitDemo: () => void;
   staffProfile:StaffProfile|null;refreshStaffProfile:()=>Promise<void>;
+  staffPasswordReminderPending:boolean; showStaffPasswordReminder:boolean;
+  confirmStaffPasswordChange:(id:string)=>void;
   confirmStaffPhoto:(id:string,path:string|null)=>void;
   passwordLink:PasswordLink|null;
   passwordLinkIssue:EmailLinkIssue|null;
@@ -58,6 +60,8 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   useEffect(()=>{routerRef.current=router;},[router]);
   const [passwordLink,setPasswordLink]=useState<PasswordLink|null>(null);
   const [staffProfile,setStaffProfile]=useState<StaffProfile|null>(null);
+  const [profileResolvedFor,setProfileResolvedFor]=useState<string|null>(null);
+  const [passwordChangedFor,setPasswordChangedFor]=useState<string|null>(null);
   const [passwordLinkIssue,setPasswordLinkIssue]=useState<EmailLinkIssue|null>(null);
   const [emailVerification,setEmailVerification]=useState<{type:PasswordLink["type"];busy:boolean;failed:boolean}|null>(null);
   const pendingEmail=useRef<EmailTokenLink|null>(null),verificationFlight=useRef(false);
@@ -158,7 +162,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   useLayoutEffect(() => {
     if (studioRouteRef.current === studioRoute) return;
     studioRouteRef.current = studioRoute;
-    if (!studioRoute) { clearStudio(); setStaffProfile(null); }
+    if (!studioRoute) { clearStudio(); setStaffProfile(null); setProfileResolvedFor(null); }
   }, [studioRoute, clearStudio]);
   const publicClientRef = useRef<SupabaseClient | null>(null);
   const publicPathRef = useRef(initial.contentPath);
@@ -167,6 +171,20 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const publicContentFlight = useRef<{ promise: Promise<void>; controller: AbortController } | null>(null);
   const activeUserId = user?.id;
 
+  const createdAt = studioRoute && sessionPhase === "ready" && editor ? user?.created_at : undefined;
+  const withinReminderWindow = useSyncExternalStore(useCallback(notify=>{
+    const remaining = staffPasswordReminderRemaining(createdAt);
+    if (!remaining) return ()=>{};
+    const timer = setTimeout(notify, remaining);
+    return ()=>clearTimeout(timer);
+  },[createdAt]),useCallback(()=>staffPasswordReminderRemaining(createdAt)>0,[createdAt]),()=>false);
+  const staffPasswordReminderPending = withinReminderWindow && !!activeUserId &&
+    profileResolvedFor !== activeUserId && staffProfile?.user_id !== activeUserId && passwordChangedFor !== activeUserId;
+  const showStaffPasswordReminder = withinReminderWindow && !!activeUserId &&
+    staffProfile?.user_id === activeUserId && staffProfile.password_change_reminder && passwordChangedFor !== activeUserId;
+  const confirmStaffPasswordChange=useCallback((id:string)=>{
+    if(snapshotRef.current.user?.id===id)setPasswordChangedFor(id);
+  },[]);
   const staffPhotoRevision=useRef(0);
   const confirmStaffPhoto=useCallback((id:string,path:string|null)=>{
     const state=sessionRef.current?.state;
@@ -189,7 +207,11 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
       if(revision===staffPhotoRevision.current&&studioRouteRef.current&&current?.user?.id===id&&current.generation===generation&&current.editor&&data?.user_id===id)setStaffProfile(data as StaffProfile);
     })();
     profileFlight.current={generation,promise};
-    try{await promise;}finally{if(profileFlight.current?.promise===promise)profileFlight.current=null;}
+    try{await promise;}finally{
+      if(profileFlight.current?.promise===promise)profileFlight.current=null;
+      const current=sessionRef.current?.state;
+      if(studioRouteRef.current&&current?.user?.id===id&&current.generation===generation&&current.editor)setProfileResolvedFor(id);
+    }
   },[]);
 
   const verifyEmailLink=useCallback(async()=>{
@@ -425,7 +447,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
               setUser(next.user); setEditor(next.editor); setStaffRole(next.role); setSessionPhase(next.phase); setSessionResolved(next.resolved);
               setSessionExpired(next.expired); setStaffAccessRevoked(next.staffRevoked);
               if (previous.user?.id !== next.user?.id) {
-                setStaffProfile(null);savedVersion.current++; setSavedAccount(null); setSavedError(""); setGuestImportError(false); setPendingSaved([]);
+                setStaffProfile(null);setProfileResolvedFor(null);setPasswordChangedFor(null);savedVersion.current++; setSavedAccount(null); setSavedError(""); setGuestImportError(false); setPendingSaved([]);
                 if (next.user) setSaved([]);
                 else { try { setSaved(readBrowserFavourites(localStorage)); } catch { setSaved([]); } }
               }
@@ -632,6 +654,13 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     return()=>{active=false;window.removeEventListener("gary-staff-profile-changed",changed);if(channel)void client.removeChannel(channel);};
   },[client,editor,activeUserId,refreshStaffProfile,studioRoute]);
 
+  useEffect(()=>{
+    if(!showStaffPasswordReminder)return;
+    const onFocus=()=>{void refreshStaffProfile().catch(()=>{});};
+    window.addEventListener("focus",onFocus);
+    return()=>window.removeEventListener("focus",onFocus);
+  },[showStaffPasswordReminder,refreshStaffProfile]);
+
   const sessionMessage = sessionPhase === "offline" ? "You’re offline. Your edits are still here. Reconnect before saving." : "We couldn’t verify your connection. Your edits are still here.";
   function setLanguage(next: Language) {
     updateLanguage(next);
@@ -647,7 +676,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
   }
 
-  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || "https://www.garyhome.vn", publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:studioRoute?staffProfile:null,refreshStaffProfile,confirmStaffPhoto,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, notice }}>
+  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || "https://www.garyhome.vn", publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:studioRoute?staffProfile:null,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, notice }}>
     {initial.configured && sessionResolved && user && (sessionPhase === "offline" || sessionPhase === "error") &&
       <div className="session-banner" role="status">{studioText(sessionMessage, language)} <button type="button" onClick={() => void reconnect()}>{studioText("Reconnect", language)}</button></div>}
     {demo && <div className="preview-banner">{studioText("CMS preview · changes and enquiries stay in this browser", language)} <button onClick={exitDemo}>{studioText("Exit preview", language)}</button></div>}

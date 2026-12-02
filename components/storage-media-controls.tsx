@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ClipboardList, Clock, FileCheck, MousePointer, RefreshCw,
   RotateCcw, ScanSearch, ShieldCheck, Trash2, Workflow, Zap } from "lucide-react";
 import { useSite } from "./site-context";
+import { HoldToDeleteButton } from "./hold-to-delete-button";
 
 type Overview = {
   objects?:number; bytes?:number; inventoryCheckedAt?:string; checkedAt?:string; lastScanAt:string|null;
@@ -20,15 +21,16 @@ export type CleanupPolicies = {
 type ManualAction = "refresh"|"scan"|"verify"|"cleanup";
 const manualIcons = {refresh:RefreshCw,scan:ScanSearch,verify:FileCheck,cleanup:Trash2};
 
-export function StorageManualButton({action,label,shortLabel,reasonId,busy,disabled,onClick}:{
-  action:ManualAction; label:string; shortLabel?:string; reasonId?:string; busy?:boolean; disabled:boolean; onClick:()=>void;
+export function StorageManualButton({action,label,shortLabel,help,reasonId,busy,disabled,onClick}:{
+  action:ManualAction; label:string; shortLabel:string; help:string; reasonId?:string; busy?:boolean; disabled:boolean; onClick:()=>void;
 }) {
   const Icon=manualIcons[action];
-  return <button type="button" className={`media-action media-action--${action}`} disabled={disabled}
-    aria-label={label} aria-describedby={reasonId} aria-busy={busy||undefined} onClick={onClick}>
+  const props={className:`media-action media-action--${action}`,disabled,title:help,"aria-describedby":reasonId,"aria-busy":busy||undefined};
+  const labels=<><span className="storage-label-full">{label}</span><span className="storage-label-short">{shortLabel}</span></>;
+  if(action==="cleanup")return <HoldToDeleteButton {...props} variant={null} aria-description={help} onHold={onClick}>{labels}</HoldToDeleteButton>;
+  return <button type="button" {...props} onClick={onClick}>
     <Icon aria-hidden="true"/>
-    <span className={shortLabel?"storage-label-full":undefined}>{label}</span>
-    {shortLabel&&<span className="storage-label-short" aria-hidden="true">{shortLabel}</span>}
+    {labels}
   </button>;
 }
 
@@ -56,7 +58,7 @@ export function StorageOverview({report,loading,formatTime,formatBytes}:{
         <div><dt>{t("In File Trash","Trong Thùng rác tệp")}</dt><dd>{count(report?.trashed)}</dd></div>
         <div><dt>{t("Inventory updated","Cập nhật kho")}</dt><dd>{timestamp(inventoryTime)}</dd></div>
         {report?.retentionVerifiedAt!==undefined&&<div>
-          <dt>{t("Last completed unused-file verification","Xác minh tệp chưa sử dụng gần nhất")}</dt>
+          <dt>{t("Last completed reference check","Lần kiểm tra tham chiếu hoàn tất gần nhất")}</dt>
           <dd>{timestamp(report.retentionVerifiedAt,t("None yet","Chưa có"))}</dd>
         </div>}
         {report&&!inventoryTime&&report.checkedAt&&<div>
@@ -67,9 +69,9 @@ export function StorageOverview({report,loading,formatTime,formatBytes}:{
     <div className="storage-overview-section">
       <h3>{t("Last scan results","Kết quả quét gần nhất")}</h3>
       <dl className="storage-overview-statlines">
-        <div><dt>{t("Orphans from Last Scan","Tệp thừa từ lần quét gần nhất")}</dt><dd>{count(scanTime?report?.candidates:undefined)}</dd></div>
+        <div><dt>{t("Potential orphans from last scan","Tệp nghi không còn tham chiếu từ lần quét gần nhất")}</dt><dd>{count(scanTime?report?.candidates:undefined)}</dd></div>
         <div><dt>{t("Protected files","Tệp được bảo vệ")}</dt><dd>{count(scanTime?report?.protected:undefined)}</dd></div>
-        <div><dt>{t("Potentially reclaimable","Dung lượng có thể thu hồi")}</dt>
+        <div><dt>{t("Size of potential orphans","Dung lượng tệp nghi không còn tham chiếu")}</dt>
           <dd>{scanTime&&report?.candidateBytes!==undefined?formatBytes(report.candidateBytes):"—"}</dd></div>
         <div><dt>{t("Last completed storage scan","Lần quét kho hoàn tất gần nhất")}</dt>
           <dd>{timestamp(scanTime,report?t("No scan recorded","Chưa ghi nhận lượt quét"):"—")}</dd></div>

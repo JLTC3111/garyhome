@@ -1,7 +1,7 @@
 export type Observation = {
-  status:"idle"|"running"|"complete"|"failed"|"busy";
+  status:"idle"|"running"|"paused"|"complete"|"failed"|"busy";
   cycle:number; checked:number; total:number; recorded:number; reset:number;
-  lastSuccessfulAt:string|null; error:string|null;
+  lastSuccessfulAt:string|null; error:string|null; elapsedMs?:number|null;
 };
 export type ObservationStep = {cycle:number; checked:number; start:boolean};
 
@@ -29,10 +29,12 @@ function waitForRetry(delay:number,signal:AbortSignal) {
 
 export async function verifyObservationCycle(cycle:number,options:{
   request:(step?:ObservationStep)=>Promise<Observation>; publish:(progress:Observation)=>void|Promise<void>;
+  resume?:(cycle:number)=>Promise<Observation>;
   signal:AbortSignal; wait?:(delay:number,signal:AbortSignal)=>Promise<void>;
 }):Promise<"complete"|"paused"> {
-  const {request,publish,signal,wait=waitForRetry}=options;
+  const {request,publish,resume,signal,wait=waitForRetry}=options;
   let progress=await request(),stalls=0;
+  if(progress.cycle===cycle&&progress.status==="paused"&&resume&&!signal.aborted)progress=await resume(cycle);
   async function backoff(issue:unknown) {
     const delay=retryDelays[stalls++];
     if(delay===undefined||issue instanceof Error&&permanentErrors.has(issue.message))throw issue;
@@ -41,14 +43,14 @@ export async function verifyObservationCycle(cycle:number,options:{
   for(;;){
     await publish(progress);
     if(observationFinished(cycle,progress))return "complete";
-    if(signal.aborted)return "paused";
+    if(signal.aborted||progress.status==="paused")return "paused";
     const start=progress.status==="idle"||progress.status==="complete";
     if((start?progress.cycle+1:progress.cycle)!==cycle)throw new Error("observation_unavailable");
 
     let issue:unknown;
     try{
       const result=await request({cycle:progress.cycle,checked:progress.checked,start});
-      if(result.status!=="busy"&&(observationFinished(cycle,result)||advanced(progress,result))){
+      if(result.status!=="busy"&&(result.status==="paused"||observationFinished(cycle,result)||advanced(progress,result))){
         progress=result;stalls=0;continue;
       }
       issue=new Error(result.status==="busy"?"observation_busy":result.error||"observation_unavailable");
@@ -65,7 +67,7 @@ export async function verifyObservationCycle(cycle:number,options:{
       try{progress=await request();break;}
       catch(error){if(signal.aborted)return "paused";await backoff(error);}
     }
-    if(observationFinished(cycle,progress)||advanced(before,progress)){stalls=0;continue;}
+    if(progress.status==="paused"||observationFinished(cycle,progress)||advanced(before,progress)){stalls=0;continue;}
     await publish(progress);
     if(signal.aborted)return "paused";
     if(progress.status==="failed"&&progress.error!=="observation_timeout"&&

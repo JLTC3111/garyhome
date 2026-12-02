@@ -1,10 +1,10 @@
 "use client";
 
-import {useEffect,useId,useRef,useState,type FormEvent} from "react";
+import {useEffect,useId,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,FileCheck,RefreshCw,Search,Shield,Trash2} from "lucide-react";
 import {mediaBatchSize} from "@/lib/home-media-trash";
 import {MediaReviewFile,reviewFilename} from "./media-review-file";
-import {MediaActionButton,MediaSearchField,MediaSelectionControls,useMediaSelection} from "./media-selection";
+import {MediaActionButton,MediaDeleteButton,MediaSearchField,MediaSelectionControls,useMediaSelection} from "./media-selection";
 import {useSite} from "./site-context";
 
 type ReviewRequest = <T>(payload:Record<string,unknown>)=>Promise<T>;
@@ -47,25 +47,20 @@ function normalizeSelection(row:Row) {
   return row.status?row:{...row,status:"unchecked" as const,checkable:row.reason==="potential"||row.reason==="verified"};
 }
 
-export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,scanAt,filterRequest}:{
+export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,scanAt}:{
   id?:string;request:ReviewRequest;disabled:boolean;onStaged:()=>void;onWorkChange?:(working:boolean)=>void;
-  scanAt?:string|null; filterRequest?:{verified:true}|null;
+  scanAt?:string|null;
 }) {
   const {t,language,user}=useSite();
   const heading=useId(),checkHint=useId(),trashHint=useId(),evidenceHeading=useId();
-  const [query,setQuery]=useState(""),[search,setSearch]=useState(""),[filter,setFilter]=useState<Filter>(filterRequest?"verified":"all");
-  const [appliedFilterRequest,setAppliedFilterRequest]=useState(filterRequest);
+  const [query,setQuery]=useState(""),[search,setSearch]=useState(""),[filter,setFilter]=useState<Filter>("all");
   const [offset,setOffset]=useState(0),[revision,setRevision]=useState(0);
   const [loaded,setLoaded]=useState<LoadedPage|null>(null),[failedRead,setFailedRead]=useState<{requestId:string;code:string}|null>(null);
   const [issue,setIssue]=useState(""),[feedback,setFeedback]=useState("");
   const selection=useMediaSelection("gary-home:media:"+(user?.id??"")+":orphan-selection",rowId,validSelection);
   const [working,setWorking]=useState(false),[selecting,setSelecting]=useState(false),[progress,setProgress]=useState<Progress|null>(null);
   const [checkQueue,setCheckQueue]=useState<Row[]>([]),[trashRows,setTrashRows]=useState<Row[]>([]);
-  const active=useRef(true),flight=useRef(false),evidenceRegion=useRef<HTMLElement>(null),title=useRef<HTMLHeadingElement>(null);
-  if(filterRequest!==appliedFilterRequest){
-    setAppliedFilterRequest(filterRequest);
-    if(filterRequest){setFilter("verified");setOffset(0);}
-  }
+  const active=useRef(true),flight=useRef(false),evidenceRegion=useRef<HTMLElement>(null),evidenceForm=useRef<HTMLFormElement>(null);
   const requestKey=JSON.stringify([search,filter,offset]);
   const requestId=JSON.stringify([requestKey,revision,scanAt]);
   const readError=failedRead?.requestId===requestId?failedRead.code:"";
@@ -115,9 +110,6 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
     active.current=true;
     return ()=>{active.current=false;};
   },[]);
-  useEffect(()=>{
-    if(filterRequest)title.current?.focus();
-  },[filterRequest]);
   useEffect(()=>{
     let current=true;
     void request<Page>({action:"orphan_page",offset,query:search,filter}).then(result=>{
@@ -239,10 +231,10 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
     setIssue("");setFeedback("");
   }
 
-  async function moveToTrash(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if(block||flight.current||!trashRows.length)return;
-    const fields=new FormData(event.currentTarget);
+  async function moveToTrash() {
+    const form=evidenceForm.current;
+    if(block||flight.current||!trashRows.length||!form?.reportValidity())return;
+    const fields=new FormData(form);
     const entries:Evidence[]=trashRows.map((row,index)=>({row,
       backupSha256:String(fields.get("sha-"+index)??"").trim().toLowerCase(),
       evidenceRef:String(fields.get("evidence-"+index)??"").trim(),
@@ -251,8 +243,6 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
       setIssue("invalid_manifest");return;
     }
     const count=entries.length;
-    if(!window.confirm(t("Move "+count+" verified files to File Trash for 48 hours? Confirm the backup and custody evidence for each file.",
-      "Chuyển "+count+" tệp đã xác minh vào Thùng rác trong 48 giờ? Hãy xác nhận bản sao và bằng chứng nguồn của từng tệp.")))return;
     start();setProgress({kind:"trash",done:0,total:count});
     let firstIssue="",attempted=0,moved=0;
     const settled=new Set<string>();
@@ -305,7 +295,7 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
 
   return <section id={id} className="storage-media-list storage-review-panel" aria-labelledby={heading} aria-busy={loading||working||undefined}>
     <header className="storage-review-heading">
-      <h3 id={heading} ref={title} tabIndex={-1}>{t("Orphan Review","Rà soát tệp thừa")}</h3>
+      <h3 id={heading}>{t("Orphan Review","Rà soát tệp thừa")}</h3>
       <p>{t("Review historical files without confirmed references.","Rà soát các tệp cũ chưa có tham chiếu được xác nhận.")}</p>
     </header>
     <dl className="storage-review-stats">
@@ -341,8 +331,8 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
       <div className="storage-media-actions">
         <MediaActionButton icon={FileCheck} tone="primary" pending={progress?.kind==="check"} disabled={!!checkReason}
           aria-describedby={checkReason?checkHint:undefined} onClick={()=>void checkUsage(remaining.length?remaining:selected,true)}>
-          {remaining.length?t("Continue verification ("+number.format(remaining.length)+")","Xác minh tiếp ("+number.format(remaining.length)+")"):
-            t("Verify selected","Xác minh tệp đã chọn")}
+          {remaining.length?t("Continue reference checks ("+number.format(remaining.length)+")","Kiểm tra tham chiếu tiếp ("+number.format(remaining.length)+")"):
+            t("Check selected references","Kiểm tra tham chiếu tệp đã chọn")}
         </MediaActionButton>
         <MediaActionButton icon={Trash2} tone="warning" pending={progress?.kind==="trash"} disabled={!!trashReason}
           aria-describedby={trashHint} onClick={()=>prepareTrash(trashEligible)}>{t("Move verified files to Trash","Chuyển tệp đã xác minh vào Thùng rác")}</MediaActionButton>
@@ -355,7 +345,7 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
     {selecting&&<p role="status">{t("Selecting eligible files across pages…","Đang chọn tệp đủ điều kiện trên mọi trang…")}</p>}
     {progress&&<p role="status" className="storage-media-note">{progress.kind==="check"?
       t("Checked "+progress.done+" of "+progress.total+" in this batch…","Đã kiểm tra "+progress.done+"/"+progress.total+" tệp trong đợt này…"):
-      t("Processed "+progress.done+" of "+progress.total+" in this batch…","Đã xử lý "+progress.done+"/"+progress.total+" tệp trong đợt này…")}</p>}
+      t("Moving verified files to Trash · "+progress.done+" of "+progress.total+" processed…","Đang chuyển tệp đã xác minh vào Thùng rác · Đã xử lý "+progress.done+"/"+progress.total+" tệp…")}</p>}
     {feedback&&<p className="storage-media-feedback" data-tone="success" role="status">{feedback}</p>}
     {issue&&<p className="storage-media-feedback" data-tone="error" role="alert">{explanation(issue)}</p>}
     {readError&&<>
@@ -364,18 +354,18 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
     </>}
     {trashRows.length>0&&<section className="storage-review-evidence" ref={evidenceRegion} tabIndex={-1} aria-labelledby={evidenceHeading}>
       <h4 id={evidenceHeading}>{t("Backup and custody evidence","Bằng chứng sao lưu và nguồn tệp")}</h4>
-      <p>{t("Record a verified local backup checksum and an independent custody record for each file. Files stay recoverable in Trash for 48 hours.",
-        "Ghi mã kiểm tra bản sao cục bộ đã xác minh và hồ sơ nguồn độc lập cho từng tệp. Có thể khôi phục tệp trong Thùng rác trong 48 giờ.")}</p>
+      <p>{t("Provide a verified local backup checksum and an independent custody record for each file. Hold to confirm a move to Trash with a 48-hour restore window.",
+        "Cung cấp mã kiểm tra bản sao cục bộ đã xác minh và hồ sơ nguồn độc lập cho từng tệp. Nhấn giữ để xác nhận chuyển vào Thùng rác với thời hạn khôi phục 48 giờ.")}</p>
       {trashEligible.length>trashRows.length&&<p>{t("This batch contains up to "+mediaBatchSize+" files. You can continue with the remaining selection afterward.",
         "Mỗi đợt có tối đa "+mediaBatchSize+" tệp. Bạn có thể tiếp tục với các tệp đã chọn còn lại sau đó.")}</p>}
-      <form onSubmit={event=>void moveToTrash(event)}>
+      <form ref={evidenceForm} onSubmit={event=>event.preventDefault()}>
         {trashRows.map((row,index)=><fieldset key={rowId(row)} disabled={working||disabled}>
           <legend>{readName(row)}</legend>
           <label>{t("Backup SHA-256","SHA-256 bản sao")}<input name={"sha-"+index} required pattern="[0-9a-fA-F]{64}" maxLength={64}/></label>
           <label>{t("Custody evidence reference","Tham chiếu bằng chứng nguồn")}<input name={"evidence-"+index} required minLength={3} maxLength={240}/></label>
         </fieldset>)}
         <div className="storage-media-actions">
-          <MediaActionButton type="submit" icon={Trash2} tone="warning" disabled={block}>{t("Confirm move to Trash","Xác nhận chuyển vào Thùng rác")}</MediaActionButton>
+          <MediaDeleteButton variant="archive" disabled={block} onHold={()=>void moveToTrash()}>{t("Confirm move to Trash","Xác nhận chuyển vào Thùng rác")}</MediaDeleteButton>
           <button type="button" className="text-link" disabled={working} onClick={()=>setTrashRows([])}>{t("Cancel","Hủy")}</button>
         </div>
       </form>
@@ -393,8 +383,8 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
           aria-label={t("Place "+name+" on hold","Đặt chế độ giữ cho "+name)} onClick={()=>void placeHold(row)}>
           {t("Place on hold","Đặt chế độ giữ")}
         </MediaActionButton>;
-        const check=<MediaActionButton icon={FileCheck} disabled={block} aria-label={t("Verify "+name,"Xác minh "+name)}
-          onClick={()=>void checkUsage([row])}>{t("Verify","Xác minh")}</MediaActionButton>;
+        const check=<MediaActionButton icon={FileCheck} disabled={block} aria-label={t("Check references for "+name,"Kiểm tra tham chiếu của "+name)}
+          onClick={()=>void checkUsage([row])}>{t("Check references","Kiểm tra tham chiếu")}</MediaActionButton>;
         return <MediaReviewFile key={key} file={{bucket:row.bucket,path:row.key,filename:row.filename,mime:row.mime,bytes:row.bytes,listingCode:row.listingCode}}
           status={{tone:protectedFile?"active":row.status,label:status}} checked={checked} inspect={row.status==="attention"&&!protectedFile}
           onSelect={value=>{if(value)selection.add([row]);else removeSelection(row);}}

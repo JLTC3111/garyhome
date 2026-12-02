@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Clock3, Files, Pause, Play, RotateCw, X } from "lucide-react";
+import { Clock3, FileCheck, Files, Pause, Play, RotateCw, X } from "lucide-react";
+import type { Observation } from "@/lib/home-media-observation";
 import { pendingTrashRequest, trashRunEta, trashRunIssueCode, trashRunTiming, trashRunTotals, type TrashOperationState, type TrashRun, type TrashRunClock } from "@/lib/home-media-trash";
 import { useSite } from "./site-context";
-import { MediaActionButton } from "./media-selection";
+import { MediaActionButton, MediaDeleteButton } from "./media-selection";
 
 function duration(seconds:number) {
   const hours=Math.floor(seconds/3600);
@@ -35,73 +36,62 @@ function MediaProgressMeter({state,label,processed,total,remaining,elapsedMs}: {
   </div>;
 }
 
-type VerificationObservation = {
-  status:"idle"|"running"|"complete"|"failed"|"busy";
-  checked:number;total:number;recorded:number;reset:number;lastSuccessfulAt:string|null;
-};
-
-export type VerificationAttempt = {
-  startedAt:number; elapsedBefore:number; finishedAt?:number; previous:VerificationObservation|null;
-};
-
-export function MediaVerificationProgress({observation,checking,visible,issue,resumable,pausing,formatTime,onPause,attempt}: {
-  observation:VerificationObservation|null;checking:boolean;visible:boolean;issue:string;
-  resumable:boolean;pausing:boolean;formatTime:(time:string|null)=>string;
-  onPause:()=>void;attempt:VerificationAttempt|null;
+export function MediaVerificationProgress({observation,target,checking,loading,issue,statusUnavailable,reasonId,pausing,formatTime,onPause,onContinue}: {
+  observation:Observation|null;target:number|null;checking:boolean;loading:boolean;issue:string;
+  statusUnavailable:boolean;reasonId?:string;pausing:boolean;formatTime:(time:string|null)=>string;
+  onPause:()=>void;onContinue:()=>void;
 }) {
   const {t,language}=useSite();
-  const [tick,setTick]=useState<number>();
   const id=useId();
   const count=new Intl.NumberFormat(language==="vi"?"vi-VN":"en");
-  useEffect(()=>{
-    if(!checking||!attempt||!visible)return;
-    const timer=setInterval(()=>setTick(performance.now()),1000);
-    return ()=>clearInterval(timer);
-  },[attempt,checking,visible]);
-  const elapsed=attempt?attempt.elapsedBefore+Math.max(0,(attempt.finishedAt??tick??attempt.startedAt)-attempt.startedAt):undefined;
-
-  const result=observation&&observation.status!=="idle"&&
-    (!checking&&!resumable||observation.status!=="complete"||checking&&observation!==attempt?.previous)?observation:null;
+  const result=observation&&observation.status!=="idle"&&(target===null||observation.cycle>=target)?observation:null;
   const state:MeterState|"idle"=checking?(pausing?"paused":!result?"loading":result.status==="complete"?"completed":"running"):
-    result?.status==="busy"?"paused":issue?"failed":result?.status==="complete"?"completed":resumable?"paused":"idle";
+    issue?"failed":result?.status==="complete"?"completed":result||target!==null?"paused":loading?"loading":"idle";
   const stateText={
-    idle:"",
-    loading:t("Preparing verification","Đang chuẩn bị xác minh"),running:t("Verifying files","Đang xác minh tệp"),
-    paused:pausing?t("Pausing verification","Đang tạm dừng xác minh"):t("Verification paused","Đã tạm dừng xác minh"),
-    completed:t("Verification complete","Đã xác minh xong"),
-    failed:t("Verification needs attention","Cần kiểm tra lượt xác minh"),
+    idle:t("Ready to check file references","Sẵn sàng kiểm tra tham chiếu tệp"),
+    loading:checking?t("Preparing reference check","Đang chuẩn bị kiểm tra tham chiếu"):t("Loading saved progress","Đang tải tiến độ đã lưu"),
+    running:t("Checking file references","Đang kiểm tra tham chiếu tệp"),
+    paused:pausing?t("Pausing after the current batch","Sẽ tạm dừng sau đợt hiện tại"):
+      result?.status==="running"||result?.status==="busy"?t("Reference check ready to resume","Có thể tiếp tục kiểm tra tham chiếu"):
+        t("Reference check paused","Đã tạm dừng kiểm tra tham chiếu"),
+    completed:t("Reference check complete","Đã kiểm tra xong tham chiếu"),
+    failed:t("Reference check needs attention","Cần xem lại lượt kiểm tra tham chiếu"),
   }[state];
-  if(state==="idle")return null;
+  const actionLabel=checking?(pausing?t("Pausing…","Đang tạm dừng…"):t("Pause","Tạm dừng")):
+    issue?(statusUnavailable?t("Retry loading progress","Tải lại tiến độ"):t("Retry from checkpoint","Thử lại từ tiến độ đã lưu")):
+    state==="paused"?t("Resume reference check","Tiếp tục kiểm tra tham chiếu"):
+    state==="completed"?t("Start new reference check","Kiểm tra tham chiếu mới"):
+    t("Start reference check","Bắt đầu kiểm tra tham chiếu");
+  const actionIcon=checking?Pause:issue?RotateCw:state==="paused"?Play:FileCheck;
   return <section className="storage-media-observation" data-progress-state={state} aria-labelledby={`${id}-title`}>
     <div className="storage-removal-progress__header">
       <div>
-        <h3 id={`${id}-title`}>{t("Unused-file verification","Xác minh tệp chưa sử dụng")}</h3>
-        {observation&&<p className="storage-media-note">{t("Last successful observation","Lần xác minh thành công gần nhất")} <strong>{observation.lastSuccessfulAt?
+        <h3 id={`${id}-title`}>{t("File reference check","Kiểm tra tham chiếu tệp")}</h3>
+        {observation&&<p className="storage-media-note">{t("Last completed reference check","Lần kiểm tra tham chiếu hoàn tất gần nhất")} <strong>{observation.lastSuccessfulAt?
           formatTime(observation.lastSuccessfulAt):t("None yet","Chưa có")}</strong></p>}
       </div>
-      {checking&&<div className="storage-media-actions">
-        <MediaActionButton icon={Pause} tone="warning" disabled={pausing} onClick={onPause}>
-          {pausing?t("Pausing…","Đang tạm dừng…"):t("Pause verification","Tạm dừng xác minh")}
-        </MediaActionButton>
-      </div>}
+      <MediaActionButton icon={actionIcon} tone={checking?"warning":"primary"} disabled={checking?pausing:loading||!!reasonId}
+        aria-describedby={checking?undefined:reasonId} onClick={checking?onPause:onContinue}>
+        {actionLabel}
+      </MediaActionButton>
     </div>
     <p className="storage-media-operation-label" role="status">{stateText}{result&&t(
-      ` · ${count.format(result.checked)} of ${count.format(result.total)} checked · ${count.format(result.recorded)} newly verified · ${count.format(result.reset)} timers cleared`,
-      ` · Đã kiểm tra ${count.format(result.checked)}/${count.format(result.total)} · ${count.format(result.recorded)} tệp mới xác minh · Đã xóa ${count.format(result.reset)} bộ đếm thời gian`)}</p>
-    {(checking||result||issue)&&<MediaProgressMeter state={state}
-      label={t("Unused-file verification progress","Tiến độ xác minh tệp chưa sử dụng")}
-      processed={result?.checked} total={result?.total} remaining={result?Math.max(0,result.total-result.checked):undefined} elapsedMs={elapsed}/>}
-    {resumable&&!checking&&!issue&&<p className="storage-media-note">{t("Resume from the last saved check.","Tiếp tục từ lần kiểm tra đã lưu.")}</p>}
+      ` · ${count.format(result.checked)} of ${count.format(result.total)} checked · ${count.format(result.recorded)} recorded as unused · ${count.format(result.reset)} retention timers cleared`,
+      ` · Đã kiểm tra ${count.format(result.checked)}/${count.format(result.total)} · Ghi nhận ${count.format(result.recorded)} tệp chưa sử dụng · Đã xóa ${count.format(result.reset)} bộ đếm lưu giữ`)}</p>
+    {state!=="idle"&&(checking||result||issue)&&<MediaProgressMeter state={state}
+      label={t("File reference check progress","Tiến độ kiểm tra tham chiếu tệp")}
+      processed={result?.checked} total={result?.total} remaining={result?Math.max(0,result.total-result.checked):undefined} elapsedMs={result?.elapsedMs??undefined}/>}
+    {state==="paused"&&!checking&&<p className="storage-media-note">{t("Continue from the last saved batch.","Tiếp tục từ đợt đã lưu gần nhất.")}</p>}
     {issue&&<p className="storage-media-feedback" data-tone="error" role="alert">{issue}</p>}
   </section>;
 }
 
 export function MediaRemovalProgress({
-  run,state,clock,preparing,visible,reconciling,refreshing,actionsBusy,detailsId,resumeReason,message,formatBytes,describeReason,onStop,onResume,onCancel,onCheckReceipt,
+  run,state,clock,preparing,visible,reconciling,refreshing,actionsBusy,detailsId,resumeReason,message,formatBytes,describeReason,onStop,onResume,onCancel,onCheckReceipt,onChooseFiles,
 }: {
   run:TrashRun|null;state:TrashOperationState;clock:TrashRunClock|null;preparing:boolean;visible:boolean;
   reconciling:boolean;refreshing:boolean;actionsBusy:boolean;detailsId:string;resumeReason:string;message:string;
-  formatBytes:(bytes:number)=>string;describeReason:(code?:string)=>string;onStop:()=>void;onResume:()=>void;onCancel:()=>void;onCheckReceipt:()=>void;
+  formatBytes:(bytes:number)=>string;describeReason:(code?:string)=>string;onStop:()=>void;onResume:()=>void;onCancel:()=>void;onCheckReceipt:()=>void;onChooseFiles:()=>void;
 }) {
   const {t,language}=useSite();
   const id=useId();
@@ -136,21 +126,21 @@ export function MediaRemovalProgress({
   const filename=affected?.name.split("/").at(-1)||affected?.name;
   const count=new Intl.NumberFormat(language==="vi"?"vi-VN":"en");
   const headings={
-    running:preparing?t("Preparing removal","Đang chuẩn bị xóa"):waitingForLock?
-      t("Waiting to retry a locked file","Đang chờ thử lại tệp bị khóa"):t("Removing files","Đang xóa tệp"),
-    stopping:t("Stopping after the current file","Sẽ dừng sau tệp hiện tại"),
-    paused:systemPause?t("Removal paused by the system","Hệ thống đã tạm dừng lượt xóa"):t("Removal paused","Đã tạm dừng xóa"),
-    completed:t("Removal complete","Đã hoàn tất lượt xóa"),
-    cancelled:t("Remaining removal cancelled","Đã hủy xóa các tệp còn lại"),
-    failed:t("Removal needs attention","Cần kiểm tra lượt xóa"),
+    running:preparing?t("Preparing permanent deletion","Đang chuẩn bị xóa vĩnh viễn"):waitingForLock?
+      t("Waiting to retry a locked file","Đang chờ thử lại tệp bị khóa"):t("Permanently deleting files","Đang xóa vĩnh viễn tệp"),
+    stopping:t("Pausing after the current file","Sẽ tạm dừng sau tệp hiện tại"),
+    paused:systemPause?t("Permanent deletion paused by the system","Hệ thống đã tạm dừng xóa vĩnh viễn"):t("Permanent deletion paused","Đã tạm dừng xóa vĩnh viễn"),
+    completed:t("Permanent deletion run complete","Đã hoàn tất lượt xóa vĩnh viễn"),
+    cancelled:t("Deletion of remaining files cancelled","Đã hủy xóa các tệp còn lại"),
+    failed:t("Permanent deletion needs attention","Cần kiểm tra lượt xóa vĩnh viễn"),
   };
   const issue=waitingForLock?t("The system will retry after a short delay.","Hệ thống sẽ thử lại sau giây lát."):
     systemPause?describeReason(issueCode??undefined):"";
   const blocked=resumable?resumeReason:"";
   const details=reconciling?t("Checking the last deletion receipt…","Đang kiểm tra biên nhận xóa cuối…"):
     message||issue||(refreshing?t("Refreshing inventory and Cleanup History…","Đang làm mới kho và Lịch sử dọn tệp…"):
-      blocked||(resumable?t("Resume this run or cancel the remaining files to start another removal.",
-        "Tiếp tục lượt này hoặc hủy các tệp còn lại để bắt đầu lượt xóa khác."):""));
+      blocked||(resumable?t("Hold to continue permanent deletion from the saved checkpoint, or cancel the remaining files.",
+        "Nhấn giữ để tiếp tục xóa vĩnh viễn từ tiến độ đã lưu hoặc hủy xóa các tệp còn lại."):""));
   const cancelled=totals?.cancelled??0;
   const deferred=currentRun?.entries.filter(item=>item.reason==="media_lock_deferred").length??0;
   const meterState:MeterState=preparing||reconciling?"loading":state==="stopping"||waitingForLock?"paused":state==="cancelled"?"disabled":state;
@@ -159,20 +149,25 @@ export function MediaRemovalProgress({
     <header className="storage-removal-progress__header">
       <h3 id={`${id}-title`}>{headings[state]}</h3>
       {state==="running"&&clock&&remaining>0&&<MediaActionButton icon={Pause} tone="warning" onClick={onStop}>
-        {t("Stop after the current file","Dừng sau tệp hiện tại")}
+        {t("Pause","Tạm dừng")}
       </MediaActionButton>}
       {resumable&&<div className="storage-media-actions">
         {current&&<MediaActionButton icon={RotateCw} disabled={actionsBusy} onClick={onCheckReceipt}>
           {t("Check last request","Kiểm tra yêu cầu cuối")}
         </MediaActionButton>}
-        <MediaActionButton icon={Play} tone="primary" disabled={actionsBusy||!!blocked}
-          aria-describedby={blocked?(blocked===details?detailsId:`${id}-blocked`):undefined} onClick={onResume}>{t("Resume","Tiếp tục")}</MediaActionButton>
+        <MediaDeleteButton icon={state==="failed"?RotateCw:Play} variant="confirm" disabled={actionsBusy||!!blocked}
+          aria-describedby={blocked?(blocked===details?detailsId:`${id}-blocked`):undefined} onHold={onResume}>
+          {state==="failed"?t("Retry from checkpoint","Thử lại từ tiến độ đã lưu"):t("Resume permanent deletion","Tiếp tục xóa vĩnh viễn")}
+        </MediaDeleteButton>
         <MediaActionButton icon={X} disabled={actionsBusy} onClick={onCancel}>
           {t("Cancel remaining","Hủy các tệp còn lại")}
         </MediaActionButton>
       </div>}
+      {state==="completed"&&<MediaActionButton icon={Files} disabled={actionsBusy} onClick={onChooseFiles}>
+        {t("Choose files for a new run","Chọn tệp cho lượt xóa mới")}
+      </MediaActionButton>}
     </header>
-    {(totals||preparing)&&<MediaProgressMeter state={meterState} label={t("Deletion progress","Tiến độ xóa tệp")}
+    {(totals||preparing)&&<MediaProgressMeter state={meterState} label={t("Permanent deletion progress","Tiến độ xóa vĩnh viễn")}
       processed={totals?processed:undefined} total={totals?total:undefined} remaining={totals?remaining:undefined} elapsedMs={timing?.elapsedMs}/>}
     {filename&&!showIssue&&<p className="storage-removal-progress__current">
       <span>{clock?t("Current file","Tệp hiện tại"):t("Last request","Yêu cầu cuối")}</span><strong title={filename}>{filename}</strong>

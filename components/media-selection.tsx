@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { ChevronDown, ListChecks, LoaderCircle, Search, SquareCheck, X, type LucideIcon } from "lucide-react";
 import { useSite } from "./site-context";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { HoldToDeleteButton } from "./hold-to-delete-button";
 
 const mediaButtonVariants = {primary:"confirm",secondary:"view",scan:"scan",warning:"archive",destructive:"danger-primary"} as const;
 
@@ -13,6 +14,13 @@ export function MediaActionButton({icon:Icon,tone="secondary",pending=false,chil
   return <button type={type} className="storage-media-button" data-button-variant={mediaButtonVariants[tone]} aria-busy={pending||undefined} {...props}>
     <Glyph size={16} aria-hidden="true"/>{children}
   </button>;
+}
+
+export function MediaDeleteButton({variant="danger-primary",...props}: Omit<ComponentProps<typeof HoldToDeleteButton>,"className"|"onTap">) {
+  const {t}=useSite();
+  const help=props.disabled?undefined:t("Hold for two seconds to confirm.","Nhấn giữ trong hai giây để xác nhận.");
+  return <HoldToDeleteButton className="storage-media-button" variant={variant}
+    title={help} aria-description={help} {...props}/>;
 }
 
 export function useMediaSelection<Row>(key:string, idOf:(row:Row)=>string, valid:(row:unknown)=>row is Row) {

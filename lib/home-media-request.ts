@@ -5,6 +5,7 @@ const inventoryActions = new Set(["status", "scan", "trash", "restore", ...panel
 const reviewActions = new Map<string, string>(["page", "manifest", "verify", "hold", "release", "enroll"].map(action => [`orphan_${action}`, action]));
 export const storageMediaActions = new Set([...inventoryActions, ...reviewActions.keys(), "worker_status", "run", "purge", "purge_unused",
   "trash_manifest", "trash_receipt", "retention_page", "retention_manifest", "retention_receipt", "observation_status", "verify_unused",
+  "pause_observation", "resume_observation",
   "release_recovery", "purge_recovery", "reinstate_recovery", "recovery_hold_page", "recovery_hold_manifest", "set_cleanup_policy"]);
 const rpcMissing = (code?: string) => code === "PGRST202" || code === "42883";
 const mediaFilters = new Set(["verified", "protected", "awaiting", "recovery", "removing"]);
@@ -64,13 +65,15 @@ export async function executeStorageMedia(
       return {status:503,data:{error:"inventory_unavailable"}};
     }
   }
-  if (input.action === "observation_status" || input.action === "verify_unused") {
+  if (["observation_status", "verify_unused", "pause_observation", "resume_observation"].includes(input.action)) {
     const step=input.action==="verify_unused";
+    const control=input.action==="pause_observation"||input.action==="resume_observation";
     const {cycle,checked,start}=input;
-    if(step&&(typeof cycle!=="number"||!Number.isSafeInteger(cycle)||cycle<0||typeof checked!=="number"||
-      !Number.isSafeInteger(checked)||checked<0||checked>2147483647||typeof start!=="boolean"))
+    if((step||control)&&(typeof cycle!=="number"||!Number.isSafeInteger(cycle)||cycle<(control?1:0))||
+      step&&(typeof checked!=="number"||!Number.isSafeInteger(checked)||checked<0||checked>2147483647||typeof start!=="boolean"))
       return {status:400,data:{error:"invalid_request"}};
     const {data,error}=await (step?db.rpc("home_media_observation_step",{p_cycle:cycle,p_checked:checked,p_start:start}):
+      control?db.rpc("home_media_set_observation_paused",{p_cycle:cycle,p_paused:input.action==="pause_observation"}):
       db.rpc("home_media_observation",{p_verify:false})).abortSignal(signal);
     if (!error && data) return {status:200,data};
     if (error?.code==="42501") return {status:403,data:{error:"forbidden"}};

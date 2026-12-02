@@ -1,7 +1,7 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type PointerEvent, type RefObject } from "react";
+import { Trash2, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 
 const HOLD_MS = 2000;
 const TAP_MS = 250;
@@ -9,17 +9,19 @@ const TAP_MS = 250;
 type PointerPosition = { clientX: number; clientY: number };
 type HoldInput = { pointerId: number } | { key: " " | "Enter" };
 type Hold = { input: HoldInput; startedAt: number; timer: ReturnType<typeof setTimeout> };
-type ButtonProps = Pick<ComponentPropsWithoutRef<"button">, "aria-busy" | "aria-controls" | "aria-describedby" | "aria-expanded" | "className" | "disabled" | "title">;
+type ButtonProps = Pick<ComponentPropsWithoutRef<"button">, "aria-busy" | "aria-controls" | "aria-describedby" | "aria-description" | "aria-expanded" | "className" | "disabled" | "title">;
 
 function insideButton(button: HTMLButtonElement, { clientX, clientY }: PointerPosition) {
   const { left, right, top, bottom } = button.getBoundingClientRect();
   return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
 }
 
-export function HoldToDeleteButton({ buttonRef, children, disabled, iconLabel, onHold, onTap, ...props }: ButtonProps & {
+export function HoldToDeleteButton({ buttonRef, children, disabled, icon:Icon=Trash2, iconLabel, variant="danger", onHold, onTap, ...props }: ButtonProps & {
   buttonRef?: RefObject<HTMLButtonElement | null>;
-  children?: string;
+  children?: ReactNode;
+  icon?: LucideIcon;
   iconLabel?: string;
+  variant?: "danger" | "danger-primary" | "confirm" | "archive" | null;
   onHold: () => void;
   onTap?: () => void;
 }) {
@@ -47,6 +49,7 @@ export function HoldToDeleteButton({ buttonRef, children, disabled, iconLabel, o
 
   useLayoutEffect(() => { completeHold.current = onHold; }, [onHold]);
   useLayoutEffect(() => () => { clearHold(); }, [clearHold]);
+  useLayoutEffect(() => { if (disabled) cancelHold(); }, [disabled, cancelHold]);
 
   useEffect(() => {
     if (!holding) return;
@@ -92,9 +95,9 @@ export function HoldToDeleteButton({ buttonRef, children, disabled, iconLabel, o
     cancelHold();
   }
 
-  const icon = <Trash2 size={children ? 17 : 16} aria-hidden="true"/>;
+  const icon = <Icon size={children ? 17 : 16} aria-hidden="true"/>;
   const content = children ? <span className="hold-to-delete-content">{icon}{children}</span> : icon;
-  return <button {...props} ref={button} type="button" disabled={disabled} aria-label={iconLabel} data-button-variant="danger"
+  return <button {...props} ref={button} type="button" disabled={disabled} aria-label={iconLabel} data-button-variant={variant??undefined}
     data-button-size={children ? undefined : "icon"} data-hold-to-delete="" data-holding={(holding && !disabled) || undefined}
     style={{ "--hold-delete-duration": `${HOLD_MS}ms` } as CSSProperties}
     onPointerDown={event => {

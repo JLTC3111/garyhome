@@ -98,6 +98,25 @@ test('Owner verification reads and writes only the observation RPC and reports i
   ...Array(2).fill(['home_media_observation_step',{p_cycle:2,p_checked:32,p_start:false}])]);
 });
 
+test('pause and resume use the Owner cycle control without dispatching cleanup',async()=>{
+ const calls=[];
+ const noWorker=()=>assert.fail('Reference-check controls cannot dispatch the deletion worker');
+ const db={rpc(name,args){calls.push([name,args]);return {abortSignal:async()=>({
+  data:{cycle:7,checked:96,total:2073,status:args.p_paused?'paused':'running'},
+ })};}};
+ for(const [action,paused] of [['pause_observation',true],['resume_observation',false]]){
+  assert.equal((await executeStorageMedia(db,{action,cycle:0},signal,noWorker)).status,400);
+  assert.equal((await executeStorageMedia(db,{action,cycle:'7'},signal,noWorker)).status,400);
+  assert.deepEqual(await executeStorageMedia(db,{action,cycle:7},signal,noWorker),{
+   status:200,data:{cycle:7,checked:96,total:2073,status:paused?'paused':'running'},
+  });
+ }
+ assert.deepEqual(calls,[
+  ['home_media_set_observation_paused',{p_cycle:7,p_paused:true}],
+  ['home_media_set_observation_paused',{p_cycle:7,p_paused:false}],
+ ]);
+});
+
 test('Retry resumes the same cycle after a failed batch and reconciles an uncommitted timeout before sending again',async()=>{
  const calls=[];
  let progress={status:'running',cycle:3,checked:32,total:64,recorded:0,reset:0,lastSuccessfulAt:null,error:null};

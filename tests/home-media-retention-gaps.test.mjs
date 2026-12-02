@@ -11,6 +11,7 @@ import { supabasePlatform } from './supabase-platform.fixture.mjs';
 const migration='20261128072734_home_media_retention_gaps.sql';
 const readPerformanceMigration='20261128081144_home_media_inventory_read_performance.sql';
 const overviewMigration='20261128082541_home_media_dashboard_persisted_counts.sql';
+const referenceCheckMigration='20261202165308_home_media_reference_check_pause.sql';
 const owner='00000000-0000-4000-8000-000000000001',staff='00000000-0000-4000-8000-000000000002';
 const bucket='property-media';
 const photoUrl=key=>'https://fixture.example/storage/v1/object/public/property-media/'+key.split('/').map(encodeURIComponent).join('/');
@@ -258,6 +259,91 @@ test('expanded Home retention stays bounded and shares live evidence across Owne
   const due=await value('select public.home_media_claim() value');
   assert.deepEqual(due.items.map(item=>item.id),[video.id]);
   assert.equal((await target(due)).name,video.name);
+});
+
+test('reference check migration preserves the 96-of-2,073 cursor through pause, failure, and retry',async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  const setup=await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8');
+  const [priorSetup,upgrade]=setup.split('-- Migration: '+referenceCheckMigration+'\n');
+  const value=async(sql,args=[]) => (await db.query(sql,args)).rows[0].value;
+  const status=()=>value('select public.home_media_observation() value');
+  const authenticate=async actor=>{
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);
+    await db.exec('set role authenticated');
+  };
+  await db.exec(supabasePlatform);
+  await db.exec('create table public.jobs_cms_entries(body jsonb not null); create table public.gary_cms_entries(body jsonb not null)');
+  await db.exec(priorSetup);
+  await db.exec(`
+    insert into auth.users(id,email,email_confirmed_at) values
+      ('${owner}','owner@protonmail.com',now()),('${staff}','staff@example.invalid',now());
+    insert into public.team_members(user_id,role,email,display_name,bootstrap_owner) values
+      ('${owner}','owner','owner@protonmail.com','Fixture owner',true),
+      ('${staff}','editor','staff@example.invalid','Fixture editor',false);
+    insert into storage.objects(bucket_id,name,metadata)
+      select 'property-media','archive/fixture-'||lpad(n::text,4,'0')||'.webp','{"size":100}'
+      from generate_series(1,2073) n;
+    insert into private.home_media_items(bucket,name,source,object_id,object_version,bytes,state,expires_at)
+      select bucket_id,name,'detached',id,version,100,'candidate',now()+interval '48 hours'
+      from storage.objects where name='archive/fixture-2073.webp';
+  `);
+  await authenticate(owner);
+  const inventory=await value("select public.home_media_dashboard('overview') value");
+  assert.equal(inventory.objects,2073);
+  assert.equal(inventory.lastScanAt,null);
+  const scan=await value("select public.home_media_management('inventory_scan') value");
+  assert.equal(scan.candidates,2073);
+  assert.equal(scan.readyToTrash,1);
+  assert.equal(scan.trashed,0,'discovery does not stage anything');
+  const staged=await value("select public.home_media_management('trash') value");
+  assert.equal(staged.newlyTrashed,1);
+  assert.equal(staged.trashed,1);
+  assert.equal((await value("select public.home_media_dashboard('overview') value")).objects,2073,'staging only moves the ledger row');
+  const cycle=(await status()).cycle+1;
+  const step=checked=>value('select public.home_media_observation_step($1,$2,$3) value',[checked===0?cycle-1:cycle,checked,checked===0]);
+  const pause=paused=>value('select public.home_media_set_observation_paused($1,$2) value',[cycle,paused]);
+  for(const checked of [0,32,64]){
+    const batch=await step(checked);
+    assert.equal(batch.checked,checked+32,JSON.stringify(batch));
+  }
+  const legacy=await status();
+  assert.deepEqual([legacy.cycle,legacy.checked,legacy.total,legacy.recorded],[cycle,96,2073,96]);
+
+  await db.exec('reset role');
+  await db.exec(upgrade);
+  await authenticate(staff);
+  await assert.rejects(pause(true),{code:'42501'});
+  await authenticate(owner);
+  const paused=await pause(true);
+  assert.deepEqual(paused,{...legacy,status:'paused',elapsedMs:null});
+  assert.deepEqual(await status(),paused);
+  assert.deepEqual(await step(96),paused);
+  await db.exec('reset role; set role service_role');
+  assert.deepEqual(await value('select public.home_media_observe_hourly() value'),paused);
+  assert.deepEqual(await value('select public.home_media_observe_hourly_step($1,96) value',[cycle]),paused);
+  await db.exec(`reset role;
+    create function pg_temp.fail_fixture_batch() returns trigger language plpgsql as $$
+    begin raise exception 'Fixture batch failure'; end;
+    $$;
+    create trigger fail_fixture_batch before insert on private.home_media_items for each row
+      when (new.name='archive/fixture-0097.webp') execute function pg_temp.fail_fixture_batch();
+  `);
+  await authenticate(owner);
+  assert.equal((await pause(false)).checked,96);
+  const failed=await step(96);
+  assert.deepEqual([failed.status,failed.checked,failed.total,failed.recorded,failed.error],['failed',96,2073,96,'observation_failed']);
+  assert.deepEqual(await status(),failed);
+  await db.exec('reset role; drop trigger fail_fixture_batch on private.home_media_items');
+  await authenticate(owner);
+  const resumed=await step(96);
+  assert.deepEqual([resumed.status,resumed.cycle,resumed.checked,resumed.total,resumed.recorded,resumed.error],
+    ['running',cycle,128,2073,128,null]);
+  assert.ok(resumed.elapsedMs>=failed.elapsedMs);
+  assert.deepEqual(await step(96),resumed,'replaying a completed batch only reads progress');
+  await db.exec('reset role');
+  assert.equal(await value("select cursor_name value from private.home_media_observation"),'archive/fixture-0128.webp');
 });
 
 test('authenticated media HTTP reads meet the eight-second database deadline on 1,465 objects',async t=>{

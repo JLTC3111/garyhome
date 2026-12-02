@@ -101,6 +101,13 @@
 .storage-media-button[aria-busy="true"] > svg { animation:storage-media-spin 1s linear infinite; }
 @keyframes storage-media-spin { to { transform:rotate(360deg); } }
 .storage-media-navigation { padding-block-end:8px; border-block-end:1px solid var(--line); }
+.storage-media-navigation .storage-media-button[data-media-page="inventory_page"] {
+  --action-fill:var(--action-teal); --action-ink:var(--action-white); --action-border:var(--action-fill);
+  --action-hover:var(--action-teal-hover); --action-hover-ink:var(--action-white);
+}
+.storage-media-navigation [data-media-page="inventory_page"][aria-pressed="true"] > span {
+  text-decoration:underline; text-underline-offset:.2em;
+}
 .storage-media-filters { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
 .storage-media-filters > span { margin-inline:0 4px; color:var(--muted); font-size:.75rem; font-weight:600; }
 .storage-media-filter {

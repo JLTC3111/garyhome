@@ -43,7 +43,7 @@ export function StorageOrphanReview({request,disabled,onStaged,onVerificationCha
 
   function reason(code:string) {
     switch(code){
-      case "listing": case "scope_retention":return t("Listing-scoped file · see Retention preview","Tệp theo tin đăng · xem Dự kiến lưu giữ");
+      case "listing": case "scope_retention":return t("Listing-scoped file · see Total Files","Tệp theo tin đăng · xem mục Tất cả tệp");
       case "owner_hold":return t("Protected · Owner hold","Được bảo vệ · Chủ sở hữu đang giữ");
       case "recovery_hold":return t("Protected · recovery hold","Được bảo vệ · giữ để khôi phục");
       case "file_trash_test":return t("Protected · File Trash test","Được bảo vệ · tệp thử trong Thùng rác");

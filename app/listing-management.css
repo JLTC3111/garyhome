@@ -362,7 +362,7 @@ html[data-home-theme="dark"] .storage-media .storage-manual-actions > button.med
   color: var(--ink);
   font-size: clamp(0.75rem, 0.85rem + 0.6cqi, 1.05rem);
   font-weight: 700;
-  line-height: 1;
+  line-height: 0.25;
   letter-spacing: -0.015em;
 }
 .storage-media-toolbar {

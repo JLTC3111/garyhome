@@ -130,16 +130,16 @@ export function SearchForm({ compact = false, initial = {}, action = "/homes", s
       </label>
       {showMatches && <KeywordResults results={matches} query={deferred.q || ""} busy={draft !== deferred || searching} id={`${id}-results`}/>}
       <div className="rental-search-filters">
-        <label><span>{t("District", "Khu vực")}</span><SelectField name="district" value={draft.district || ""} onValueChange={value => setFilter("district", value)} aria-label={t("District", "Khu vực")}>
+        <label><span>{t("District", "Khu vực")}</span><SelectField name="district" popupClassName="rental-search-popup" value={draft.district || ""} onValueChange={value => setFilter("district", value)} aria-label={t("District", "Khu vực")}>
           <option value="">{t("Any district", "Tất cả")}</option>{content.neighbourhoods.map(n => <option key={n.slug} value={n.slug}>{n.name}</option>)}
         </SelectField></label>
-        <label><span>{t("Property type", "Loại hình")}</span><SelectField name="type" value={draft.type || ""} onValueChange={value => setFilter("type", value)} aria-label={t("Property type", "Loại hình")}>
+        <label><span>{t("Property type", "Loại hình")}</span><SelectField name="type" popupClassName="rental-search-popup" value={draft.type || ""} onValueChange={value => setFilter("type", value)} aria-label={t("Property type", "Loại hình")}>
           <option value="">{t("Any type", "Tất cả")}</option>{RENTAL_TYPES.map(type => <option key={type} value={type}>{typeLabel(type, language)}</option>)}
         </SelectField></label>
-        <label><span>{t("Bedrooms", "Phòng ngủ")}</span><SelectField name="beds" value={draft.beds || ""} onValueChange={value => setFilter("beds", value)} aria-label={t("Bedrooms", "Phòng ngủ")}>
+        <label><span>{t("Bedrooms", "Phòng ngủ")}</span><SelectField name="beds" popupClassName="rental-search-popup" value={draft.beds || ""} onValueChange={value => setFilter("beds", value)} aria-label={t("Bedrooms", "Phòng ngủ")}>
           <option value="">{t("Any", "Tất cả")}</option><option value="0">Studio</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}+</option>)}
         </SelectField></label>
-        <label><span>{t("Bathrooms", "Phòng tắm")}</span><SelectField name="baths" value={draft.baths || ""} onValueChange={value => setFilter("baths", value)} aria-label={t("Bathrooms", "Phòng tắm")}>
+        <label><span>{t("Bathrooms", "Phòng tắm")}</span><SelectField name="baths" popupClassName="rental-search-popup" value={draft.baths || ""} onValueChange={value => setFilter("baths", value)} aria-label={t("Bathrooms", "Phòng tắm")}>
           <option value="">{t("Any", "Tất cả")}</option>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}+</option>)}
         </SelectField></label>
         <label><span>{t("Listing ID", "Mã tin")}</span><input name="id" type="search" value={draft.id || ""} onChange={event => setFilter("id", event.target.value)} placeholder="GH-05" maxLength={80} autoComplete="off" spellCheck={false}/></label>

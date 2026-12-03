@@ -19,12 +19,13 @@ type SelectFieldProps = Pick<AriaAttributes, "aria-label" | "aria-labelledby" | 
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  popupClassName?: string;
 };
 
 // Option elements are configuration only: no native select or option is mounted.
 // Base UI supplies keyboard/typeahead, dismissal, focus and form integration.
 export function SelectField({ children, value, defaultValue, onValueChange, name, id, form, autoComplete,
-  required, disabled, className = "", ...accessible }: SelectFieldProps) {
+  required, disabled, className = "", popupClassName = "", ...accessible }: SelectFieldProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const portal = useRef<HTMLElement | null>(null);
   const choices: Choice[] = Children.toArray(children).flatMap(child => {
@@ -54,7 +55,7 @@ export function SelectField({ children, value, defaultValue, onValueChange, name
     </Select.Trigger>
     <Select.Portal container={portal}>
       <Select.Positioner className="site-select-positioner" align="start" sideOffset={7} collisionPadding={10} alignItemWithTrigger={false} positionMethod="fixed">
-        <Select.Popup className="site-select-popup">
+        <Select.Popup className={`site-select-popup ${popupClassName}`.trim()}>
           <Select.List className="site-select-list">
             {choices.map(choice => <Select.Item className="site-select-option" key={choice.value} value={choice.value} disabled={choice.disabled}>
               <Select.ItemText>{choice.label}</Select.ItemText>

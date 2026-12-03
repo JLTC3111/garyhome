@@ -1,10 +1,15 @@
+:is(.rental-search, .rental-search-sort, .rental-search-popup) {
+  --search-field-glow: 0 0 0 1px color-mix(in srgb, var(--home-input-focus-ring) 25%, transparent),
+    0 0 12px color-mix(in srgb, var(--home-input-focus-ring) 18%, transparent);
+}
+html[data-home-public="true"][data-home-theme="dark"] :is(.rental-search, .rental-search-sort, .rental-search-popup) {
+  --search-field-glow: 0 0 0 1px rgba(255, 255, 255, .25), 0 0 12px rgba(255, 255, 255, .18);
+}
 .rental-search {
   --search-line: var(--line);
   --search-surface: var(--paper);
   --search-soft: var(--warm);
   --search-shadow: 0 12px 30px #314f3e0b;
-  --search-field-glow: 0 0 0 1px color-mix(in srgb, var(--home-input-focus-ring) 25%, transparent),
-    0 0 12px color-mix(in srgb, var(--home-input-focus-ring) 18%, transparent);
   container: rental-search / inline-size;
   border: 1px solid var(--search-line);
   border-radius: 14px;
@@ -17,7 +22,6 @@ html[data-home-public="true"][data-home-theme="dark"] .rental-search {
   --search-surface: var(--home-surface);
   --search-soft: var(--home-elevated);
   --search-shadow: var(--home-shadow);
-  --search-field-glow: 0 0 0 1px rgba(255, 255, 255, .25), 0 0 12px rgba(255, 255, 255, .18);
 }
 .rental-search-compact { margin-block: 20px 27px; }
 .rental-catalogue .results-bar .site-select-trigger,
@@ -84,13 +88,21 @@ html[data-home-public="true"][data-home-theme="dark"] .rental-search {
   background-color: var(--home-input-fill-hover);
   border-color: var(--home-input-border-hover);
 }
-.rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):is(:focus, [data-popup-open]) {
+.rental-search-sort { transition: box-shadow 200ms ease; }
+.rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):is(:focus, [data-popup-open]),
+.rental-search-sort:is(:focus, [data-popup-open]) {
   background-color: var(--home-input-fill-focus);
   border-color: var(--home-input-focus-ring);
-  box-shadow: var(--search-field-glow);
   outline: none;
 }
-html[data-home-public="true"][data-home-theme="dark"] .rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):is(:focus, [data-popup-open]) {
+.rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):focus:not([data-popup-open]),
+.rental-search-sort:focus:not([data-popup-open]) {
+  box-shadow: var(--search-field-glow);
+}
+/* The portal sits outside the form. Its existing opacity transition fades the halo with the menu. */
+.rental-search-popup { box-shadow: var(--search-field-glow), 0 9px 24px #314f3e1c; }
+html[data-home-public="true"][data-home-theme="dark"] .rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):is(:focus, [data-popup-open]),
+html[data-home-public="true"][data-home-theme="dark"] .rental-catalogue .results-bar .rental-search-sort:is(:focus, [data-popup-open]) {
   border-color: var(--home-input-focus-ring);
 }
 .rental-search :is(input[type="checkbox"], .rental-search-actions button, .rental-search-pills button):focus-visible {
@@ -98,7 +110,8 @@ html[data-home-public="true"][data-home-theme="dark"] .rental-search :is(input:n
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
-  .rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):is(:focus, [data-popup-open]) {
+  .rental-search :is(input:not([type="checkbox"], [type="hidden"]), .site-select-trigger):is(:focus, [data-popup-open]),
+  .rental-search-sort:is(:focus, [data-popup-open]) {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
@@ -219,7 +232,8 @@ html[data-home-public="true"][data-home-theme="dark"] .rental-search :is(input:n
   .rental-search-filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rental-search :is(input, .site-select-trigger, .rental-search-actions button, .rental-search-pills button, .rental-search-submit) { transition: none; }
+  .rental-search :is(input, .site-select-trigger, .rental-search-actions button, .rental-search-pills button, .rental-search-submit),
+  .rental-search-sort { transition: none; }
   .rental-search :is(button:hover, button:active) { transform: none; }
 }
 

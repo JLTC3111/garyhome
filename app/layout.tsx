@@ -22,6 +22,7 @@ import "./team-experience.css";
 import "./studio-navigation.css";
 import "./about-pages.css";
 import "./collection-motion.css";
+import "./mini-sticker-peel.css";
 import "./area-gallery.css";
 import "./shiny-button.css";
 import "./swipe-row.css";

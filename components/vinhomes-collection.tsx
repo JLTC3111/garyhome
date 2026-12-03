@@ -6,6 +6,7 @@ import { useSite } from "./site-context";
 import { PropertyGallery } from "./property-gallery";
 import { Price } from "./property-card";
 import { CurrencySwitcher } from "./currency-switcher";
+import { MiniStickerPeel } from "./mini-sticker-peel";
 import { projectSummary, vinhomesPreview, vinhomesProjects } from "@/lib/vinhomes";
 
 export function VinhomesCollection() {
@@ -17,7 +18,10 @@ export function VinhomesCollection() {
       <CurrencySwitcher className="vinhomes-currency-choice"/>
     </div><Link className="text-link" href="/vinhomes">{t("Explore the collection", "Khám phá bộ sưu tập")}<ArrowUpRight size={18}/></Link></div>
     <div className="vinhomes-collection-grid">{vinhomesProjects.map(project => <article key={project.slug} className="vinhomes-card">
-      <Link href={`/vinhomes#${project.slug}`} className="vinhomes-card-cover" aria-label={t(`Explore ${project.name}`, `Khám phá ${project.name}`)}><ContentImage src={project.images[0]} width={720} height={540} {...vinhomesPreview(project.images[0], "card")} alt={t(`Apartment interior at ${project.name}`, `Không gian căn hộ tại ${project.name}`)} sizes="(max-width: 680px) calc(100vw - 30px), (max-width: 1352px) 33vw, 400px" loading="lazy"/></Link>
+      <Link href={`/vinhomes#${project.slug}`} className="vinhomes-card-cover" aria-label={t(`Explore ${project.name}`, `Khám phá ${project.name}`)}>
+        <ContentImage src={project.images[0]} width={720} height={540} {...vinhomesPreview(project.images[0], "card")} alt={t(`Apartment interior at ${project.name}`, `Không gian căn hộ tại ${project.name}`)} sizes="(max-width: 680px) calc(100vw - 30px), (max-width: 1352px) 33vw, 400px" loading="lazy"/>
+        <MiniStickerPeel label={project.name}/>
+      </Link>
       <div className="vinhomes-card-body"><div className="eyebrow">{project.location[language === "vi" ? 1 : 0]}</div>
         <h3><Link href={`/vinhomes#${project.slug}`}>{project.name}</Link></h3><p>{projectSummary(project, language)}</p>
         <p className="vinhomes-rent"><Price property={{price:null,price_vnd:project.rentVnd,currency:"VND"}}/></p>

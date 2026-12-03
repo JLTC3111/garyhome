@@ -67,7 +67,6 @@ button.language-toggle-light[data-squish-switch]{color:#fffef8}
     height: 100%;
     object-fit: cover;
     object-position: center;
-    transition: transform 350ms ease;
   }
 .vinhomes-card-body{padding:26px;display:flex;flex-direction:column;align-items:flex-start;flex:1}
 .vinhomes-card-body>.eyebrow{font-size:10px;letter-spacing:.06em;line-height:1.7}
@@ -107,10 +106,9 @@ button.language-toggle-light[data-squish-switch]{color:#fffef8}
 .commercial-consultancy li::before{content:"";position:absolute;left:0;top:.75em;width:5px;height:5px;border-radius:50%;background:#b86b48}
 .commercial-consultancy .text-link{font-size:12px;line-height:1.8}
 .contact-enquiry-context{padding:15px 18px;background:#eff2e6;border-left:3px solid #8ba773;border-radius:6px;color:#3c5734;font-size:12px;line-height:1.9}
-@media(hover:hover){.vinhomes-card-cover:hover img{transform:scale(1.035)}}
 @media(max-width:1200px){.mobile-nav-portals{grid-template-columns:1fr 1fr}.rental-site-header .mobile-nav-portals>.staff-login-link{color:#63725a;background:#f3f5ed}}
 @media(max-width:900px){.vinhomes-collection-grid{gap:16px}.vinhomes-card-body{padding:21px}.vinhomes-card h3{font-size:27px}.vinhomes-project-details{grid-template-columns:1fr}.commercial-consultancy{padding:30px}.commercial-consultancy-grid{gap:18px}.commercial-consultancy-grid>article{padding:23px}}
 @media(max-width:680px){.vinhomes-collection{padding-block:48px}.vinhomes-collection-grid{grid-template-columns:1fr}.vinhomes-card-cover img{max-height:330px}.vinhomes-card h3{font-size:32px}.vinhomes-project{margin-top:42px;padding-top:30px}.vinhomes-project>header{align-items:flex-start;flex-direction:column;gap:10px}.vinhomes-project h2{font-size:34px}.vinhomes-project .rental-gallery-grid{height:290px}.vinhomes-project-facts{grid-template-columns:1fr 1fr;padding:22px;gap:22px 16px}.vinhomes-project-enquiry{padding:23px}.commercial-consultancy{padding:25px 20px;margin-top:50px}.commercial-consultancy h2{font-size:31px}.commercial-consultancy-grid{grid-template-columns:1fr}.commercial-consultancy h3{font-size:29px}}
 @media(max-width:380px){.mobile-nav-portals{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){[data-squish-switch] *, .about-navigation>button>svg,.bounce-card-link,.vinhomes-card-cover img{transition:none!important;animation:none!important}.squish-switch-blob{scale:1!important}.bounce-cards{display:grid;height:auto;padding:18px 4px 10px}.bounce-card{position:relative;top:auto;left:auto;width:auto;margin:0;transform:none!important}}
+@media(prefers-reduced-motion:reduce){[data-squish-switch] *, .about-navigation>button>svg,.bounce-card-link{transition:none!important;animation:none!important}.squish-switch-blob{scale:1!important}.bounce-cards{display:grid;height:auto;padding:18px 4px 10px}.bounce-card{position:relative;top:auto;left:auto;width:auto;margin:0;transform:none!important}}
 [data-squish-switch][data-reduced-motion=true] *{transition:none!important;animation:none!important}

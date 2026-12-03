@@ -1,0 +1,59 @@
+.mini-sticker-peel {
+  --sticker-depth: 10px;
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: 5px 8px 5px calc(var(--sticker-depth) + 4px);
+  color: #263b2f;
+  font: 600 .6875rem/1.25 var(--sans);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.mini-sticker-peel::before,
+.mini-sticker-peel::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  transition: none;
+}
+
+.mini-sticker-peel::before {
+  inset: 0;
+  border-radius: 3px;
+  background: linear-gradient(115deg, #fffdf6, #eeeade);
+  clip-path: polygon(var(--sticker-cut, 0px) 0, 100% 0, 100% 100%, 0 100%, 0 var(--sticker-cut, 0px));
+}
+
+.mini-sticker-peel::after {
+  top: 0;
+  left: 0;
+  width: var(--sticker-depth);
+  height: var(--sticker-depth);
+  background: linear-gradient(135deg, #b5aa97 50%, #dcd3c2 67%, #fffaf0 95%);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  transform: scale(var(--sticker-fold, 0));
+  transform-origin: top left;
+}
+
+.vinhomes-card-cover > .mini-sticker-peel {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  max-inline-size: calc(100% - 26px);
+}
+
+.rental-property-card--sticker { transition: none; }
+.rental-property-card--sticker:hover { transform: none; }
+.rental-property-card--sticker .property-badges { align-items: center; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mini-sticker-peel::before { transition: clip-path 250ms ease; }
+  .mini-sticker-peel::after { transition: transform 250ms ease; }
+  .property-image > a:hover ~ .property-badges .mini-sticker-peel,
+  .vinhomes-card-cover:hover > .mini-sticker-peel {
+    --sticker-cut: var(--sticker-depth);
+    --sticker-fold: 1;
+  }
+}

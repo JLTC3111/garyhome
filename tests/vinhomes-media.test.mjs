@@ -62,6 +62,7 @@ test('all Vinhomes originals and WebP references preserve dimensions, aspect rat
 });
 
 test('homepage cards render native responsive WebP source sets in both languages', () => {
+  const sticker = load('components/mini-sticker-peel.tsx');
   const {ContentImage} = load('components/content-image.tsx', {
     'next/image': () => assert.fail('Prebuilt source sets must bypass the Next image optimizer'),
     '@/lib/optimized-property-images': {publicPropertyImageSource: src => src},
@@ -74,6 +75,7 @@ test('homepage cards render native responsive WebP source sets in both languages
       './property-gallery': {},
       './property-card': {Price: () => null},
       './currency-switcher': {CurrencySwitcher: () => null},
+      './mini-sticker-peel': sticker,
       '@/lib/vinhomes': vinhomes,
     });
     const html = renderToStaticMarkup(React.createElement(VinhomesCollection));
@@ -82,6 +84,7 @@ test('homepage cards render native responsive WebP source sets in both languages
       assert.ok(html.includes(`src="${preview.src}"`));
       assert.ok(html.includes(`srcSet="${preview.srcSet}"`));
       assert.ok(html.includes(`alt="${language === 'vi' ? 'Không gian căn hộ tại' : 'Apartment interior at'} ${project.name}"`));
+      assert.ok(html.includes(`<div class="mini-sticker-peel">${project.name}</div>`));
     }
     assert.ok(html.includes('sizes="(max-width: 680px) calc(100vw - 30px), (max-width: 1352px) 33vw, 400px"'));
     assert.doesNotMatch(html, /\.jpg|\/_next\/image/);

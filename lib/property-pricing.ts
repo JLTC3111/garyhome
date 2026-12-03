@@ -10,16 +10,32 @@ export function recordedPropertyPrice(property: PropertyPrice, currency: PriceCu
   return min == null ? null : { min, max: max ?? null, currency, approximate: false, fallback: false };
 }
 
-export function propertyPrice(property: PropertyPrice, currency: PriceCurrency = "USD", rate?: ExchangeRate | null, fallback = true): PriceQuote | null {
+function roundPriceQuote(price: PriceQuote, round: (value: number) => number): PriceQuote {
+  return { ...price, min: round(price.min), max: price.max === null ? null : round(price.max) };
+}
+
+function resolvePropertyPrice(property: PropertyPrice, currency: PriceCurrency, rate: ExchangeRate | null | undefined, fallback: boolean): PriceQuote | null {
   const exact = recordedPropertyPrice(property, currency);
   if (exact) return exact;
   const other = recordedPropertyPrice(property, currency === "USD" ? "VND" : "USD");
   if (!other) return null;
   const min = convertCurrency(other.min, other.currency, currency, rate);
   if (min === null) return fallback ? { ...other, fallback: true } : null;
-  const precision = currency === "USD" ? 100 : 1;
-  const round = (value: number) => Math.round(value * precision) / precision;
-  return { min: round(min), max: other.max === null ? null : round(convertCurrency(other.max, other.currency, currency, rate)!), currency, approximate: true, fallback: false };
+  const max = other.max === null ? null : convertCurrency(other.max, other.currency, currency, rate);
+  const quote = { min, max, currency, approximate: true, fallback: false };
+  return currency === "VND" ? roundPriceQuote(quote, Math.round) : quote;
+}
+
+export function propertyPrice(property: PropertyPrice, currency: PriceCurrency = "USD", rate?: ExchangeRate | null, fallback = true): PriceQuote | null {
+  const price = resolvePropertyPrice(property, currency, rate, fallback);
+  return price?.currency === "USD" && price.approximate
+    ? roundPriceQuote(price, value => Math.round(value * 100) / 100)
+    : price;
+}
+
+export function propertyPriceForDisplay(property: PropertyPrice, currency: PriceCurrency = "USD", rate?: ExchangeRate | null): PriceQuote | null {
+  const price = resolvePropertyPrice(property, currency, rate, true);
+  return price?.currency === "USD" ? roundPriceQuote(price, Math.ceil) : price;
 }
 
 export function formatPriceQuote(price: PriceQuote, language: Language): string {
@@ -30,7 +46,7 @@ export function formatPriceQuote(price: PriceQuote, language: Language): string 
 }
 
 export function formatPropertyPrice(property: PropertyPrice, language: Language, currency: PriceCurrency = "USD", rate?: ExchangeRate | null): string | null {
-  const price = propertyPrice(property, currency, rate);
+  const price = propertyPriceForDisplay(property, currency, rate);
   return price ? formatPriceQuote(price, language) : null;
 }
 

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPagePath, localizedPath, localizedRoute, unlocalizedPath } from "./lib/localized-routes";
-import { CANONICAL_SITE_ORIGIN, STAFF_PORTAL_ORIGIN } from "./lib/site-origin";
+import { CANONICAL_SITE_ORIGIN, LOCAL_STAFF_HOST, STAFF_PORTAL_ORIGIN, localHomePortalOrigins } from "./lib/site-origin";
 
 const STAFF_HOST = "staff.garyhome.vn";
 const CUSTOMERS_HOST = "customers.garyhome.vn";
@@ -20,7 +20,13 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   // Never trust client-supplied routing evidence.
   headers.delete("x-gary-language"); headers.delete("x-gary-public-path");
-  const incoming = new URL(request.url), host = incoming.hostname, pathname = request.nextUrl.pathname, search = incoming.search, path = barePath(pathname);
+  const incoming = new URL(request.url);
+  const authority = request.headers.get("host") || incoming.host;
+  const local = incoming.protocol === "http:" ? localHomePortalOrigins(authority) : null;
+  // Next can normalize a loopback IP to localhost before proxy runs.
+  if (local) incoming.host = authority;
+  const host = incoming.hostname, pathname = request.nextUrl.pathname, search = incoming.search, path = barePath(pathname);
+  const localStaff = host === LOCAL_STAFF_HOST ? local : null;
   headers.set("x-gary-content-path", path);
   // customers.garyhome.vn is an entry to the existing account page. Recovery
   // and every other path keep their path on the public site.
@@ -29,13 +35,13 @@ export function proxy(request: NextRequest) {
     return redirect(CANONICAL_SITE_ORIGIN, pathname, search);
   }
   // The staff host serves the portal. Its public and customer URLs belong on www.
-  if (host === STAFF_HOST) {
+  if (host === STAFF_HOST || localStaff) {
     const normalized = pathname.replace(/\/+$/, "") || "/";
     if (normalized === "/" || path === "/admin") {
-      if (pathname !== "/admin") return redirect(STAFF_PORTAL_ORIGIN, "/admin", search);
+      if (pathname !== "/admin") return redirect(localStaff?.staff ?? STAFF_PORTAL_ORIGIN, "/admin", search);
       return NextResponse.next({ request: { headers } });
     }
-    if (CUSTOMER_PATHS.includes(path)) return redirect(CANONICAL_SITE_ORIGIN, path, search);
+    if (CUSTOMER_PATHS.includes(path)) return redirect(localStaff?.public ?? CANONICAL_SITE_ORIGIN, path, search);
     if (!isPublicPagePath(pathname)) return NextResponse.next({ request: { headers } });
   } else if (PUBLIC_HOSTS.includes(host) && path === "/admin") {
     return redirect(STAFF_PORTAL_ORIGIN, "/admin", search);
@@ -50,8 +56,8 @@ export function proxy(request: NextRequest) {
   // would otherwise re-add a slash to /vi and redirect the page to itself.
   const destination = new URL(incoming);
   destination.pathname = localizedPath(base === "/about" ? "/services" : base, language);
-  if ([...PUBLIC_HOSTS, STAFF_HOST].includes(destination.hostname)) {
-    const canonical = new URL(CANONICAL_SITE_ORIGIN);
+  if (localStaff || [...PUBLIC_HOSTS, STAFF_HOST].includes(destination.hostname)) {
+    const canonical = new URL(localStaff?.public ?? CANONICAL_SITE_ORIGIN);
     destination.protocol = canonical.protocol;
     destination.host = canonical.host;
   }

@@ -23,11 +23,14 @@ import { firstPageCount, readAllRows } from "@/lib/pagination";
 import { STUDIO_PROPERTY_FIELDS, STUDIO_REFRESH_AGE_MS } from "@/lib/studio-catalogue";
 import { readBrowserFavourites,claimBrowserFavourites,acknowledgeBrowserFavourites,releaseBrowserFavouriteClaim } from "@/lib/favourites";
 import { isPublicRental } from "@/lib/rentals";
+import { HOME_PORTAL_ORIGINS } from "@/lib/site-origin";
+import { useStaffAvatarUrl } from "@/lib/staff-avatar-url";
 import type { StaffRole,StaffProfile } from "@/lib/staff";
 
 type Update<T> = T | ((previous: T) => T);
 type SiteContext = {
   publicOrigin: string; publicPath?: string;
+  portalOrigins: typeof HOME_PORTAL_ORIGINS;
   content: Content; setContent: (content: Update<Content>) => void;
   language: Language; setLanguage: (l: Language) => void; t: (en: string, vi: string) => string;
   currency: PriceCurrency; setCurrency: (currency: PriceCurrency) => void; exchangeRate: ExchangeRate | null;
@@ -37,7 +40,7 @@ type SiteContext = {
   compare: string[]; toggleCompare: (id: string) => void;
   configured: boolean; seedPreview: boolean; backendError: boolean; client: SupabaseClient | null; publicClient:SupabaseClient|null; ready: boolean;
   user: User | null; editor: boolean; staffRole: StaffRole | null; demo: boolean; enterDemo: () => void; exitDemo: () => void;
-  staffProfile:StaffProfile|null;refreshStaffProfile:()=>Promise<void>;
+  staffProfile:StaffProfile|null;staffPhoto:string;refreshStaffProfile:()=>Promise<void>;
   staffPasswordReminderPending:boolean; showStaffPasswordReminder:boolean;
   confirmStaffPasswordChange:(id:string)=>void;
   confirmStaffPhoto:(id:string,path:string|null)=>void;
@@ -54,7 +57,7 @@ type SiteContext = {
   notice: (message: string, tone?: ToastTone, action?: {label:string;run:()=>void}) => void;
 };
 const Context = createContext<SiteContext | null>(null);
-export function SiteProvider({ children, initial, initialLanguage = "en", initialCurrency = "USD" }: { children: ReactNode; initialLanguage?: Language; initialCurrency?: PriceCurrency; initial: { content: Content; configured: boolean; error: boolean; exchangeRate?: ExchangeRate | null; publicOrigin?: string; publicPath?: string; contentPath?: string; seedPreview?: boolean } }) {
+export function SiteProvider({ children, initial, initialLanguage = "en", initialCurrency = "USD" }: { children: ReactNode; initialLanguage?: Language; initialCurrency?: PriceCurrency; initial: { content: Content; configured: boolean; error: boolean; exchangeRate?: ExchangeRate | null; publicOrigin?: string; publicPath?: string; portalOrigins?: typeof HOME_PORTAL_ORIGINS | null; contentPath?: string; seedPreview?: boolean } }) {
   const pathname=usePathname(),router=useRouter(),routerRef=useRef(router);
   const studioRoute = pathname?.replace(/\/+$/, "") === "/admin";
   useEffect(()=>{routerRef.current=router;},[router]);
@@ -150,7 +153,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const studioRouteRef = useRef(studioRoute);
   const refreshedAt = useRef<number | null>(null);
   const refreshFlight = useRef<{ generation: number; promise: Promise<void>; controller: AbortController } | null>(null);
-  const profileFlight = useRef<{ generation: number; promise: Promise<void> } | null>(null);
+  const profileFlight = useRef<{ recovery: SessionRecovery; generation: number; promise: Promise<void> } | null>(null);
   const clearStudio = useCallback(() => {
     refreshFlight.current?.controller.abort();
     refreshFlight.current = null;
@@ -162,7 +165,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   useLayoutEffect(() => {
     if (studioRouteRef.current === studioRoute) return;
     studioRouteRef.current = studioRoute;
-    if (!studioRoute) { clearStudio(); setStaffProfile(null); setProfileResolvedFor(null); }
+    if (!studioRoute) clearStudio();
   }, [studioRoute, clearStudio]);
   const publicClientRef = useRef<SupabaseClient | null>(null);
   const publicPathRef = useRef(initial.contentPath);
@@ -170,6 +173,8 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const publicContentEpoch = useRef(0);
   const publicContentFlight = useRef<{ promise: Promise<void>; controller: AbortController } | null>(null);
   const activeUserId = user?.id;
+  const ownStaffProfile = editor && staffProfile?.user_id === activeUserId ? staffProfile : null;
+  const staffPhoto = useStaffAvatarUrl(client, activeUserId, ownStaffProfile?.avatar_path, ownStaffProfile?.avatar_bucket);
 
   const createdAt = studioRoute && sessionPhase === "ready" && editor ? user?.created_at : undefined;
   const withinReminderWindow = useSyncExternalStore(useCallback(notify=>{
@@ -196,21 +201,21 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
       : previous);
   },[]);
   const refreshStaffProfile=useCallback(async()=>{
-    const db=clientRef.current,state=sessionRef.current?.state;
-    if(!db||!state?.editor||!state.user||!studioRouteRef.current){setStaffProfile(null);return;}
+    const db=clientRef.current,recovery=sessionRef.current,state=recovery?.state;
+    if(!db||!recovery||!state?.editor||!state.user)return;
     const id=state.user.id,generation=state.generation,revision=staffPhotoRevision.current;
-    if(profileFlight.current?.generation===generation)return profileFlight.current.promise;
+    if(profileFlight.current?.recovery===recovery&&profileFlight.current.generation===generation)return profileFlight.current.promise;
+    const isCurrent=()=>sessionRef.current===recovery&&recovery.state.editor&&recovery.state.user?.id===id&&recovery.state.generation===generation&&staffPhotoRevision.current===revision;
     const promise=(async()=>{
       const {data,error}=await request(signal=>db.rpc("get_staff_profile").abortSignal(signal));
+      if(!isCurrent())return;
+      if(!error||error.code==="42501")setStaffProfile(data?.user_id===id?data as StaffProfile:null);
       if(error)throw error;
-      const current=sessionRef.current?.state;
-      if(revision===staffPhotoRevision.current&&studioRouteRef.current&&current?.user?.id===id&&current.generation===generation&&current.editor&&data?.user_id===id)setStaffProfile(data as StaffProfile);
     })();
-    profileFlight.current={generation,promise};
+    profileFlight.current={recovery,generation,promise};
     try{await promise;}finally{
       if(profileFlight.current?.promise===promise)profileFlight.current=null;
-      const current=sessionRef.current?.state;
-      if(studioRouteRef.current&&current?.user?.id===id&&current.generation===generation&&current.editor)setProfileResolvedFor(id);
+      if(isCurrent())setProfileResolvedFor(id);
     }
   },[]);
 
@@ -324,13 +329,17 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const reconnect = useCallback(async (background = false) => {
     if (!sessionRef.current) { await connectRef.current(); await recoverPublicContent(); return; }
     const publicRecovery = recoverPublicContent();
-    if (await sessionRef.current.recover() && studioRouteRef.current) {
-      try { await refresh(background); } catch (error) {
-        if(studioRouteRef.current)notice(error instanceof Error ? error.message : "Couldn’t load CMS data. Check your connection and editor permissions.", "error");
+    if (await sessionRef.current.recover()) {
+      const profileRecovery = refreshStaffProfile().catch(()=>{});
+      if (studioRouteRef.current) {
+        try { await refresh(background); } catch (error) {
+          if(studioRouteRef.current)notice(error instanceof Error ? error.message : "Couldn’t load CMS data. Check your connection and editor permissions.", "error");
+        }
       }
+      await profileRecovery;
     }
     await publicRecovery;
-  }, [refresh, recoverPublicContent]);
+  }, [refresh, recoverPublicContent, refreshStaffProfile, notice]);
 
   const revalidateSession = useCallback(async () => {
     if (sessionRef.current) await sessionRef.current.recover();
@@ -631,12 +640,16 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   function enterDemo() { if (initial.seedPreview === false) return; setDemo(true); try { localStorage.setItem("gary-preview-enabled", "true"); } catch { /* optional */ } }
   function exitDemo() { setDemo(false); updateContent(initialRef.current); try { localStorage.removeItem("gary-preview-enabled"); } catch { /* optional */ } }
   useEffect(()=>{
-    if(!client||!studioRoute||!editor||!activeUserId)return;
+    if(!client||!editor||!activeUserId)return;
     let active=true;
     void refreshStaffProfile().catch(()=>{});
     const changed=()=>{
-      void refreshStaffProfile().catch(()=>{});
       const state=snapshotRef.current,actor=state.user?.id,generation=state.generation;
+      if(!active||!state.editor||actor!==activeUserId)return;
+      staffPhotoRevision.current++;
+      profileFlight.current=null;
+      void refreshStaffProfile().catch(()=>{});
+      if(!studioRouteRef.current)return;
       void request(async signal=>{
         return await readAllRows((from,to)=>client.from("listing_authors").select("*",firstPageCount(from))
           .order("sort_order").order("id").range(from,to).abortSignal(signal));
@@ -652,14 +665,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
       .on("postgres_changes",{event:"INSERT",...profile},changed)
       .on("postgres_changes",{event:"UPDATE",...profile},changed).subscribe():null;
     return()=>{active=false;window.removeEventListener("gary-staff-profile-changed",changed);if(channel)void client.removeChannel(channel);};
-  },[client,editor,activeUserId,refreshStaffProfile,studioRoute]);
-
-  useEffect(()=>{
-    if(!showStaffPasswordReminder)return;
-    const onFocus=()=>{void refreshStaffProfile().catch(()=>{});};
-    window.addEventListener("focus",onFocus);
-    return()=>window.removeEventListener("focus",onFocus);
-  },[showStaffPasswordReminder,refreshStaffProfile]);
+  },[client,editor,activeUserId,refreshStaffProfile]);
 
   const sessionMessage = sessionPhase === "offline" ? "You’re offline. Your edits are still here. Reconnect before saving." : "We couldn’t verify your connection. Your edits are still here.";
   function setLanguage(next: Language) {
@@ -676,7 +682,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
   }
 
-  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || "https://www.garyhome.vn", publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:studioRoute?staffProfile:null,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, notice }}>
+  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, notice }}>
     {initial.configured && sessionResolved && user && (sessionPhase === "offline" || sessionPhase === "error") &&
       <div className="session-banner" role="status">{studioText(sessionMessage, language)} <button type="button" onClick={() => void reconnect()}>{studioText("Reconnect", language)}</button></div>}
     {demo && <div className="preview-banner">{studioText("CMS preview · changes and enquiries stay in this browser", language)} <button onClick={exitDemo}>{studioText("Exit preview", language)}</button></div>}

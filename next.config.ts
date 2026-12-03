@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 import movedAssets from "./data/asset-paths.json";
+import { LOCAL_STAFF_HOST } from "./lib/site-origin";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: [LOCAL_STAFF_HOST],
   // Return the final localized Metadata API result in the initial HTML head
   // for browsers and crawlers alike, rather than streaming it after the body.
   htmlLimitedBots: /.*/,

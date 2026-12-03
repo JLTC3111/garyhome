@@ -113,8 +113,14 @@ async function harness(t, options={}){
    verifyOtp:async input=>{backend.authCalls.push({method:'verify',input});if(backend.verifyError)return {data:{session:null,user:null},error:backend.verifyError};session=authSession(options.verifyUser??'invited-staff');callback?.(input.type==='recovery'?'PASSWORD_RECOVERY':'SIGNED_IN',session);const verified=session;if(backend.verifySwitch){session=authSession('other-account');callback?.('SIGNED_IN',session);}return {data:{session:verified,user:verified.user},error:null};},
    resetPasswordForEmail:async(...input)=>{backend.authCalls.push({method:'reset',input});return {error:null};},
   },
-  rpc(name,args){const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='delete_property')backend.rows.properties=(backend.rows.properties??fixture.properties).filter(p=>p.id!==args.target_property);if(name==='delete_enquiry')backend.rows.enquiries=backend.rows.enquiries.filter(e=>e.id!==args.target_enquiry);return Promise.resolve({data:name==='mark_enquiry_read'?{read_at:'2026-10-25T01:02:03Z',read_by:session?.user.id}:true,error:null}).then(resolve,reject);}};return q;},
-  storage:{from:bucket=>({upload:()=>backend.upload.promise,getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),remove:async paths=>{backend.helpRemoved??=[];backend.helpRemoved.push(...paths);return {data:[],error:null};},createSignedUrl:async(path,expires,options)=>{backend.helpSigned??=[];backend.helpSigned.push({bucket,path,expires,options});if(backend.helpSignedPending)await backend.helpSignedPending.promise;return {data:{signedUrl:'https://private.example.invalid/'+path+'?view='+String(!options?.download)},error:null};}})},
+  rpc(name,args){const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='delete_property')backend.rows.properties=(backend.rows.properties??fixture.properties).filter(p=>p.id!==args.target_property);if(name==='delete_enquiry')backend.rows.enquiries=backend.rows.enquiries.filter(e=>e.id!==args.target_enquiry);return Promise.resolve({data:name==='mark_enquiry_read'?{read_at:'2026-10-25T01:02:03Z',read_by:session?.user.id}:true,error:null}).then(resolve,reject);}};return q;},
+  storage:{from:bucket=>({
+   async download(path){
+    backend.photoReads??=[];backend.photoReads.push({bucket,path});
+    if(backend.photoPending?.has(path))return backend.photoPending.get(path).promise;
+    return {data:new Blob(['photo fixture'],{type:'image/webp'}),error:null};
+   },
+   upload:()=>backend.upload.promise,getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),remove:async paths=>{backend.helpRemoved??=[];backend.helpRemoved.push(...paths);return {data:[],error:null};},createSignedUrl:async(path,expires,options)=>{backend.helpSigned??=[];backend.helpSigned.push({bucket,path,expires,options});if(backend.helpSignedPending)await backend.helpSignedPending.promise;return {data:{signedUrl:'https://private.example.invalid/'+path+'?view='+String(!options?.download)},error:null};}})},
   from(table){
    let writing=false,payload,single=false,writeMethod,range,columns="*",count=false;const filters={};const query={};
    query.range=(from,to)=>{range=[from,to];return query;};
@@ -461,17 +467,39 @@ test('staff account dropdown shows verified portrait, dashboard and profile acti
  assert.equal(h.site.editor,false);
 });
 
-test('customer portal header keeps a staff portrait out of the customer identity',async t=>{
+test('public account trigger and dropdown share the signed-in staff portrait and keep the customer name',async t=>{
  const h=await harness(t,{page:'header',path:'/account',url:'https://www.garyhome.vn/account'});
  const account=headerAccount(h);
- h.backend.profilePaths=new Map([['owner','owner/staff-portrait.png']]);
+ const original='owner/avatar-original.webp',replacement='owner/avatar-replacement.webp';
+ h.backend.profilePaths=new Map([['owner',original]]);
+ h.backend.profileBuckets=new Map([['owner','gary-home-profile-photos']]);
  h.backend.rows.customer_profiles=[{user_id:'owner',full_name:'Customer Profile'}];
  await act(async()=>h.site.refreshStaffProfile());
  await account.toggle();
- assert.equal(account.root().findAllByType('img').length,0);
+ const photos=()=>account.root().findAllByType('img').map(img=>img.props.src);
+ const initial=photos();
+ assert.equal(initial.length,2);
+ assert.ok(initial[0].startsWith('blob:'));
+ assert.equal(initial[0],initial[1]);
  assert.equal(account.root().findByType('strong').children.join(''),'Customer Profile');
- assert.equal(account.root().findAllByProps({className:'header-account-avatar'})[0].children.join(''),'CP');
  assert.ok(account.links().includes('https://staff.garyhome.vn/admin'));
+ await h.navigate('/en/homes');
+ assert.deepEqual(photos(),[initial[0]]);
+ assert.deepEqual(h.backend.photoReads,[{bucket:'gary-home-profile-photos',path:original}]);
+ const pending=deferred();
+ h.backend.photoPending=new Map([[replacement,pending]]);
+ h.backend.profilePaths.set('owner',replacement);
+ await act(async()=>{h.browser.dispatchEvent(new Event('gary-staff-profile-changed'));await delay(5);});
+ await h.emit(authSession('other-account'));
+ await act(async()=>{pending.resolve({data:new Blob(['replacement'],{type:'image/webp'}),error:null});});
+ assert.deepEqual(photos(),[]);
+ await h.emit(authSession('owner'));
+ await account.toggle();
+ assert.equal(photos().length,2);
+ assert.notEqual(photos()[0],initial[0]);
+ h.backend.profilePaths.delete('owner');
+ await act(async()=>{h.browser.dispatchEvent(new Event('focus'));await delay(10);});
+ assert.deepEqual(photos(),[]);
 });
 
 test('staff pages link back to the chosen public locale and honor shared language on page return',async t=>{
@@ -803,15 +831,16 @@ test('healthy public reloads and session recovery do not make redundant content 
  assert.equal(h.backend.publicCalls.length,0);assert.equal(h.site.backendError,false);
 });
 
-test('a signed-in staff member on public routes reads no Studio data or staff portraits',async t=>{
+test('public routes read the signed-in staff profile without loading Studio data',async t=>{
  const h=await harness(t,{path:'/homes',publicOnly:true,trackProfiles:true});
  await act(async()=>{await h.site.reconnect();});
  assert.equal(h.site.editor,true);
  assert.equal(h.site.studioDataReady,false);
  assert.deepEqual(h.site.enquiries,[]);
  assert.deepEqual(h.backend.privateReads.filter(table=>['properties','enquiries','editorial_articles'].includes(table)),[]);
- assert.equal(h.backend.rpcCalls.filter(call=>call.name==='get_staff_profile').length,0);
- assert.equal(h.backend.subscriptions?.length??0,0);
+ assert.deepEqual(h.backend.rpcCalls.map(call=>call.name),['get_staff_profile','get_staff_profile']);
+ assert.equal(h.backend.subscriptions.length,1);
+ assert.deepEqual(h.backend.subscriptions[0].events.map(event=>event.filter),['user_id=eq.owner','user_id=eq.owner']);
 });
 
 test('Studio reads each dataset once and keeps one filtered profile subscription through foreground recovery',async t=>{
@@ -831,7 +860,7 @@ test('Studio reads each dataset once and keeps one filtered profile subscription
  const subscriptions=h.backend.subscriptions.filter(entry=>entry.topic==='gary-staff-portraits:owner');
  assert.equal(subscriptions.length,1);
  assert.deepEqual(subscriptions[0].events.map(event=>[event.event,event.filter]),[['INSERT','user_id=eq.owner'],['UPDATE','user_id=eq.owner']]);
- assert.equal(h.backend.rpcCalls.filter(call=>call.name==='get_staff_profile').length,1);
+ assert.equal(h.backend.rpcCalls.filter(call=>call.name==='get_staff_profile').length,2);
  for(const elapsed of [379,181,81]){
   now+=elapsed*1000;
   await act(async()=>{h.browser.dispatchEvent(new Event('focus'));await delay(10);});

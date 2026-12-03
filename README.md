@@ -13,7 +13,7 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 3000
 ```
 
-Website: http://127.0.0.1:3000 · Customer account: http://127.0.0.1:3000/account · Staff Studio: http://127.0.0.1:3000/admin
+For the public site, open http://localhost:3000 or http://127.0.0.1:3000. For Staff Studio, open http://staff.localhost:3000. Use the same port for each hostname if you change `--port`. Sign in on each local origin with the appropriate account.
 
 Use **Customer login / Customer account** in the header or mobile menu for `/account`. **Staff login / Staff Studio** opens `/admin`; the footer also identifies both portals. `/login` offers an explicit choice between customer and staff access. The customer portal uses personal email registration; the staff portal explains invitation-only company access. Both login pages include a portal switcher. Customers never receive Studio permissions by signing up.
 

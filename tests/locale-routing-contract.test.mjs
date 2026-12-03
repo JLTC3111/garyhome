@@ -128,6 +128,32 @@ test('staff/auth/API/assets do not receive public locale or hostname redirects; 
  assert.equal(preview.headers.get('x-middleware-request-x-gary-language'),'vi');
 });
 
+test('the local staff hostname keeps its port and routes publicly only in development', t => {
+ const previous = process.env.NODE_ENV;
+ t.after(() => { if (previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous; });
+ const load = loader(), {proxy} = load('proxy.ts'), {localHomePortalOrigins} = load('lib/site-origin.ts');
+ const location = url => proxy(new NextRequest(url,{headers:{host:new URL(url).host}})).headers.get('location');
+ const staff = 'http://staff.localhost:4319';
+ process.env.NODE_ENV = 'development';
+ assert.equal(location(staff + '/?tab=team'), staff + '/admin?tab=team');
+ assert.equal(location('http://staff.localhost:5093/vi/admin'), 'http://staff.localhost:5093/admin');
+ assert.equal(location(staff + '/admin'), null);
+ assert.equal(location(staff + '/account?tab=profile'), 'http://localhost:4319/account?tab=profile');
+ assert.equal(location(staff + '/vi/homes?view=map'), 'http://localhost:4319/vi/homes?view=map');
+ for (const pathname of ['/api/config','/auth/reset?code=fixture','/_next/webpack-hmr']) assert.equal(location(staff + pathname), null);
+ for (const host of ['localhost','127.0.0.1']) {
+  const publicSite = 'http://' + host + ':4319';
+  assert.equal(location(publicSite + '/'), publicSite + '/en');
+  assert.deepEqual(localHomePortalOrigins(host + ':4319'), {public: publicSite, staff});
+ }
+ assert.equal(localHomePortalOrigins('staff.localhost.example.org:4319'), null);
+ process.env.NODE_ENV = 'production';
+ assert.equal(localHomePortalOrigins('staff.localhost:4319'), null);
+ assert.equal(location(staff + '/?tab=team'), staff + '/en?tab=team');
+ assert.equal(location('https://www.garyhome.vn/vi/admin?tab=team'), 'https://staff.garyhome.vn/admin?tab=team');
+ assert.equal(location('https://staff.garyhome.vn/'), 'https://staff.garyhome.vn/admin');
+});
+
 test('property and news metadata have distinct translations, self canonicals and reciprocal alternates',async()=>{
  const properties=JSON.parse(fs.readFileSync(path.join(root,'data/properties.json'),'utf8'));
  const editorial=JSON.parse(fs.readFileSync(path.join(root,'data/editorial.json'),'utf8'));

@@ -5,13 +5,10 @@ import { ChevronDown, ChevronRight, Heart, House, LayoutDashboard, LogOut, Shiel
 import { usePathname } from "next/navigation";
 import { unlocalizedPath } from "@/lib/localized-routes";
 import { request } from "@/lib/requests";
-import { CUSTOMER_ACCOUNT_URL, STAFF_PORTAL_ORIGIN } from "@/lib/site-origin";
 import type { StaffRole } from "@/lib/staff";
 import Link from "./localized-link";
 import { useSite } from "./site-context";
-import { useStaffAvatar } from "./staff-avatar-image";
-
-const staffDashboard = `${STAFF_PORTAL_ORIGIN}/admin`;
+import { AvatarImage } from "./staff-avatar-image";
 
 function subscribeAccountLocation(onStoreChange: () => void) {
   window.addEventListener("popstate", onStoreChange);
@@ -56,20 +53,20 @@ type StaffMenuActions = {
 };
 
 function AccountAvatar({ photo, name = "" }: { photo?: string; name?: string }) {
-  const [failedPhoto, setFailedPhoto] = useState("");
   const words = name.trim().split(/\s+/);
   const initials = (words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "");
   return <span className="header-account-avatar" aria-hidden="true">
-    {photo && failedPhoto !== photo ? <img src={photo} alt="" onError={() => setFailedPhoto(photo)}/>
-      : initials ? initials.toLocaleUpperCase() : <UserRound size={18}/>}
+    <AvatarImage url={photo || ""} fallback={initials ? initials.toLocaleUpperCase() : <UserRound size={18}/>}/>
   </span>;
 }
 
-export function HeaderAccountMenu({ onOpen, customerAvatar = false, staffActions }: {
-  onOpen?: () => void; customerAvatar?: boolean; staffActions?: StaffMenuActions;
+export function HeaderAccountMenu({ onOpen, customerIdentity = false, staffActions }: {
+  onOpen?: () => void; customerIdentity?: boolean; staffActions?: StaffMenuActions;
 }) {
-  const { t, user, client, editor, staffRole, staffProfile, sessionResolved, sessionExpired,
+  const { t, user, client, editor, staffRole, staffProfile, staffPhoto, portalOrigins, sessionResolved, sessionExpired,
     staffAccessRevoked, sessionPhase, revalidateSession, signOutSession } = useSite();
+  const staffDashboard = `${portalOrigins.staff}/admin`;
+  const customerDashboard = staffActions ? `${portalOrigins.public}/account` : "/account";
   const identity = sessionResolved ? user?.id ?? "guest" : "restoring";
   const [disclosure, setDisclosure] = useState({ identity, open: false });
   const [customer, setCustomer] = useState<CustomerAccess | null>(null);
@@ -151,8 +148,7 @@ export function HeaderAccountMenu({ onOpen, customerAvatar = false, staffActions
   }
 
   const role = sessionPhase === "ready" && editor ? staffRole : null;
-  const staff = !customerAvatar && role && staffProfile?.user_id === user?.id ? staffProfile : null;
-  const photo = useStaffAvatar(staff?.avatar_path, staff?.avatar_bucket);
+  const staffName = !customerIdentity && role ? staffProfile?.display_name : undefined;
   if (!sessionResolved) {
     const pending = sessionPhase === "checking" || sessionPhase === "recovering";
     return <div className="header-account-menu">
@@ -165,7 +161,7 @@ export function HeaderAccountMenu({ onOpen, customerAvatar = false, staffActions
 
   const email = user?.email ?? "";
   const signupName = user?.user_metadata?.full_name;
-  const savedName = [staff?.display_name, !staffActions && customer?.name, signupName]
+  const savedName = [staffName, !staffActions && customer?.name, signupName]
     .find(value => typeof value === "string" && value.trim() && !value.includes("@"));
   const avatarName = typeof savedName === "string" ? savedName.trim() : "";
   const name = avatarName || email;
@@ -193,7 +189,7 @@ export function HeaderAccountMenu({ onOpen, customerAvatar = false, staffActions
         setDisclosure({ identity, open: true });
         if (user) void checkAccess();
       }}>
-      <AccountAvatar photo={photo} name={avatarName}/>
+      <AccountAvatar photo={staffPhoto} name={avatarName}/>
       {showStaffIdentity ? <span id={`${id}-identity`} className="staff-account-summary">
         <span className="staff-account-email" dir={email ? "ltr" : undefined}>{email || name || label}</span>
         {role && <span className="staff-account-role">{t(...roleNames[role])}</span>}
@@ -203,7 +199,7 @@ export function HeaderAccountMenu({ onOpen, customerAvatar = false, staffActions
     <div className="header-account-panel" id={id} hidden={!open} inert={!open}>
       {open && (user ? <>
         <div className="header-account-identity">
-          <AccountAvatar photo={photo} name={avatarName}/>
+          <AccountAvatar photo={staffPhoto} name={avatarName}/>
           <div><strong>{name || label}</strong>{email && email !== name && <small>{email}</small>}
             {(showStaff || showProfile || showSaved) && <div className="header-account-badges">
               {showStaff && role && <span>{t("Staff", "Nhân viên")} · {t(...roleNames[role])}</span>}
@@ -215,7 +211,7 @@ export function HeaderAccountMenu({ onOpen, customerAvatar = false, staffActions
           {showStaff && (staffActions
             ? <button type="button" onClick={() => { close(); staffActions.dashboard(); trigger.current?.focus({preventScroll:true}); }}><LayoutDashboard size={19} aria-hidden="true"/><span className="header-account-item-label">{t("Staff Dashboard", "Bảng điều khiển nhân viên")}</span></button>
             : <a href={staffDashboard} aria-current={currentDestination(staffDashboard)} onClick={close}><LayoutDashboard size={19} aria-hidden="true"/><span className="header-account-item-label">{t("Staff Dashboard", "Bảng điều khiển nhân viên")}</span></a>)}
-          {showProfile && <Link href={staffActions ? CUSTOMER_ACCOUNT_URL : "/account"} aria-current={currentDestination(staffActions ? CUSTOMER_ACCOUNT_URL : "/account")} onClick={close}><House size={19} aria-hidden="true"/><span className="header-account-item-label">{t("Customer Dashboard", "Bảng điều khiển khách hàng")}</span></Link>}
+          {showProfile && <Link href={customerDashboard} aria-current={currentDestination(customerDashboard)} onClick={close}><House size={19} aria-hidden="true"/><span className="header-account-item-label">{t("Customer Dashboard", "Bảng điều khiển khách hàng")}</span></Link>}
           {staffActions ? showStaff && <button type="button" onClick={() => { close(); staffActions.profile(); }}><UserRound size={19} aria-hidden="true"/><span className="header-account-item-label">{t("My Staff Profile", "Hồ sơ nhân viên của tôi")}</span></button>
             : showProfile && <Link href="/account?tab=profile" aria-current={currentDestination("/account?tab=profile")} onClick={close}><UserRound size={19} aria-hidden="true"/><span className="header-account-item-label">{t("My Profile", "Hồ sơ của tôi")}</span></Link>}
           {showSaved && <Link href="/saved" aria-current={currentDestination("/saved")} onClick={close}><Heart size={19} aria-hidden="true"/><span className="header-account-item-label">{t("Saved Homes", "Nhà đã lưu")}</span></Link>}

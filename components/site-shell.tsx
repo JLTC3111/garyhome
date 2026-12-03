@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type P
 import Link from "./localized-link";
 import { usePathname } from "next/navigation";
 import { unlocalizedPath } from "@/lib/localized-routes";
-import { STAFF_PORTAL_ORIGIN } from "@/lib/site-origin";
 import { ArrowUpRight, ChevronDown, Menu, X, Phone, MapPin } from "lucide-react";
 import { useSite } from "./site-context";
 import { CurrencyNotice } from "./currency-switcher";
@@ -44,7 +43,7 @@ export function Header(){
  });
  const aboutLinks=[["/services",t("Other Services","Dịch vụ khác")],["/vinhomes",t("Vinhomes collection","Bộ sưu tập Vinhomes")],["/tips-and-news",t("Tips & News","Cẩm nang & tin tức")],["/contact",t("Contact","Liên hệ")],["/landlords",t("Landlords","Dành cho chủ nhà")]];
  return <header className="site-header rental-site-header" ref={header}>
-  <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a></div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)}/><FavouritesDropdown onOpen={close}/><HeaderAccountMenu key={pathname} onOpen={close} customerAvatar={path === "/account" || path === "/saved"}/></div></div></div>
+  <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a></div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)}/><FavouritesDropdown onOpen={close}/><HeaderAccountMenu key={pathname} onOpen={close} customerIdentity={path === "/account" || path === "/saved"}/></div></div></div>
   <div className="header-nav"><div className="container header-inner"><Brand/><nav className={open?"main-nav nav-open":"main-nav"} id="site-navigation" aria-label={t("Main navigation","Điều hướng chính")}>
    <div className="district-navigation" {...menuHover("districts")}><button ref={districtTrigger} type="button" aria-expanded={dropdown==="districts"} aria-controls="apartment-districts" onClick={()=>setDropdown(dropdown==="districts"?null:"districts")}>{t("Apartments","Căn hộ")}<ChevronDown size={13}/></button><div hidden={dropdown!=="districts"} inert={dropdown!=="districts"} className="district-dropdown" id="apartment-districts"><Link href="/homes?type=Apartment" onClick={close}>{t("All apartments","Tất cả căn hộ")}<ArrowUpRight size={14}/></Link>{content.neighbourhoods.map(n=><Link key={n.slug} href={`/homes?type=Apartment&district=${n.slug}`} onClick={close}>{n.name}<ArrowUpRight size={13}/></Link>)}</div></div>
    <div className="about-navigation" {...menuHover("about")}><button ref={aboutTrigger} type="button" aria-expanded={dropdown==="about"} aria-controls="about-navigation-links" onClick={()=>setDropdown(dropdown==="about"?null:"about")} onKeyDown={event=>{if(event.key==="ArrowDown"){event.preventDefault();setDropdown("about");queueMicrotask(()=>aboutMenu.current?.querySelector<HTMLAnchorElement>("a")?.focus());}}}>{t("About Us","Về chúng tôi")}<ChevronDown size={13}/></button>
@@ -63,7 +62,7 @@ function FooterAccordion({title,children}:{title:string;children:ReactNode}){
  return <details className="footer-accordion" name="gary-footer-menus"><summary><h3>{title}</h3><ChevronDown size={18} aria-hidden="true"/></summary><div className="footer-accordion-links">{children}</div></details>;
 }
 export function Footer(){
- const {t,content}=useSite(),path=unlocalizedPath(usePathname());
+ const {t,content,portalOrigins}=useSite(),path=unlocalizedPath(usePathname());
  if(path.startsWith("/admin"))return null;
  const s=content.settings;
  const rentals:FooterItem[]=[
@@ -82,7 +81,7 @@ export function Footer(){
  const account:FooterItem[]=[
   {href:"/saved",label:t("My Favourites","Nhà yêu thích")},
   {href:"/account",label:t("Customer portal","Cổng khách hàng")},
-  {href:`${STAFF_PORTAL_ORIGIN}/admin`,label:t("Staff portal","Cổng nhân viên")},
+  {href:`${portalOrigins.staff}/admin`,label:t("Staff portal","Cổng nhân viên")},
  ];
  const contact:FooterItem[]=[
   {href:`tel:${s.contact_phone.replace(/[^+\d]/g,"")}`,label:s.contact_phone,icon:Phone},

@@ -46,6 +46,7 @@ import { PublicThemeProvider } from "@/components/public-theme-provider";
 import { PUBLIC_THEME_SCOPE_BOOTSTRAP } from "@/lib/public-theme";
 import { publicContentPath } from "@/lib/public-content";
 import { mayShowSeedContent } from "@/lib/server";
+import { localHomePortalOrigins } from "@/lib/site-origin";
 import "./public-theme.css";
 import "./gary-network-cards.css";
 import "./studio-theme.css";
@@ -70,7 +71,7 @@ export default async function RootLayout({
   const requestHeaders = await headers();
   const contentPath = publicContentPath(requestHeaders.get("x-gary-content-path") || "/shell");
   const [content, exchangeRate] = await Promise.all([loadPageContent(contentPath), getExchangeRate()]);
-  const initial = { ...content, contentPath, exchangeRate, seedPreview: mayShowSeedContent(), publicOrigin: siteUrl(), publicPath: requestHeaders.get("x-gary-public-path") || undefined };
+  const initial = { ...content, contentPath, exchangeRate, seedPreview: mayShowSeedContent(), publicOrigin: siteUrl(), publicPath: requestHeaders.get("x-gary-public-path") || undefined, portalOrigins: localHomePortalOrigins(requestHeaders.get("host")) };
   const preferences = await cookies();
   const initialLanguage=await requestLanguage();
   const initialCurrency=currencyValue(preferences.get(CURRENCY_COOKIE)?.value);

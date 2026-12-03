@@ -2,6 +2,7 @@
 import Link from "./localized-link";
 import { useEffect, useRef, useState } from "react";
 import { useSite } from "./site-context";
+import { LOCAL_STAFF_HOST } from "@/lib/site-origin";
 import { GaryAppsDirectory, GaryAppsMenu } from "@/shared/gary-apps/gary-apps";
 import { connectGaryApps, type GaryRuntimeProps } from "@/shared/gary-apps/client.js";
 
@@ -14,6 +15,8 @@ function SharedGaryApps(props: GaryRuntimeProps) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!target.current) return;
+    // The built-in menu works on the development staff origin over HTTP.
+    if (process.env.NODE_ENV === "development" && window.location.protocol === "http:" && window.location.hostname === LOCAL_STAFF_HOST) return;
     connection.current = connectGaryApps(target.current, initial.current, {
       // Preview and production Home serve their own release. Other sites use garyhome.vn.
       manifestUrl: new URL("/shared/gary-apps/v1/manifest.json", window.location.origin).href,

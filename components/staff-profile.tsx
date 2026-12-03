@@ -9,7 +9,7 @@ import { Camera,KeyRound,LoaderCircle,Save } from "lucide-react";
 import { useSite } from "./site-context";
 import { setAccountPassword } from "@/lib/password-actions";
 import { managedAvatarBucket, mountProfilePhoto, readAvatarReferences, saveProfilePhoto } from "@/lib/profile-photo-editor.mjs";
-import { StaffAvatarImage } from "./staff-avatar-image";
+import { AvatarImage } from "./staff-avatar-image";
 
 const photoCopy: Record<string, [string,string]> = {
  avatarSquarePreview: ["Square crop preview", "Xem trước ảnh cắt vuông"],
@@ -52,7 +52,7 @@ export function StaffPasswordReminder(){
  return <div className="staff-password-reminder" role="status"><KeyRound size={18}/><span>{t("Please change your staff password after your first login.","Hãy đổi mật khẩu nhân viên sau lần đăng nhập đầu tiên.")}</span><button type="button" className="text-link" onClick={()=>window.dispatchEvent(new Event("gary-open-staff-profile"))}>{t("Change password","Đổi mật khẩu")}</button></div>;
 }
 function StaffProfileDialog({close}:{close:()=>void}){
- const { user,staffProfile,t,language,editorTask,accountTask,confirmStaffPasswordChange,confirmStaffPhoto,notice }=useSite();
+ const { user,staffProfile,staffPhoto,t,language,editorTask,accountTask,confirmStaffPasswordChange,confirmStaffPhoto,notice }=useSite();
  const active=useRef(true),controls=useRef<HTMLDivElement>(null);
  const photoEditor=useRef<ReturnType<typeof mountProfilePhoto>|null>(null);
  const text=useRef(t);
@@ -123,7 +123,7 @@ function StaffProfileDialog({close}:{close:()=>void}){
   <section className="staff-photo-editor">
    <span className="staff-profile-photo">
     {preview.url ? <img src={preview.url} alt="" onError={()=>setPreview(previous=>previous.url===preview.url?{...previous,url:""}:previous)}/> : preview.ref ? <Camera size={29}/>
-     : <StaffAvatarImage path={staffProfile?.avatar_path} bucket={staffProfile?.avatar_bucket} fallback={<Camera size={29}/>}/>}
+     : <AvatarImage url={staffPhoto} fallback={<Camera size={29}/>}/>}
    </span>
    <div className="staff-photo-controls" ref={controls}>
     <strong>{staffProfile?.display_name||user?.email}</strong>

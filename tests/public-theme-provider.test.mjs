@@ -55,30 +55,35 @@ function browser({stored=null,cookie='',systemDark=false,hour=12,hostname='www.g
 test('Home sets the resolved appearance in the head before content, even without storage',()=>{
   const layout=fs.readFileSync(new URL('../app/layout.tsx',import.meta.url),'utf8');
   assert.ok(layout.indexOf('id="gary-home-theme-bootstrap"') < layout.indexOf('<body>'));
-  for (const [stored,systemDark,expected,cookie='',storageBlocked=false] of [
-    [null,false,'light'],[null,true,'dark'],['system',true,'dark'],['system',false,'light'],
-    ['light',true,'light'],['dark',false,'dark'],['invalid',true,'dark'],
-    ['light',false,'dark',`${key}=dark`],[null,true,'light',`another=1; ${key}=light`],
-    ['dark',false,'light',`${key}=system; another=1`],['dark',false,'dark',`${key}=invalid`],
-    [null,false,'dark',`${key}=dark`,true],['automatic',true,'light'],
+  for (const [stored,hour,expected,cookie='',storageBlocked=false] of [
+    [null,12,'light'],[null,22,'dark'],['system',22,'dark'],['system',12,'light'],
+    ['light',22,'light'],['dark',12,'dark'],['invalid',22,'dark'],
+    ['light',12,'dark',`${key}=dark`],[null,22,'light',`another=1; ${key}=light`],
+    ['dark',12,'light',`${key}=system; another=1`],['dark',12,'dark',`${key}=invalid`],
+    [null,12,'dark',`${key}=dark`,true],['automatic',12,'light'],
   ]) {
-    const h=browser({stored,systemDark,cookie,storageBlocked});
+    const h=browser({stored,hour,cookie,storageBlocked});
     assert.equal(h.attributes['data-home-theme'],expected,`${stored} / ${cookie}`);
     assert.equal(h.document.documentElement.style.colorScheme,undefined,'route styles control the native color scheme');
   }
-  assert.equal(browser().cookieWrites.length,0,'an implicit System default creates no cookie');
+  assert.equal(browser().cookieWrites.length,0,'an implicit Automatic default creates no cookie');
 });
 
-test('Home System follows OS, Automatic follows local time and explicit choices persist',()=>{
+test('Home migrates System to Automatic, follows local time and preserves explicit choices',()=>{
   const h=browser({stored:'system',systemDark:true,hour:12});
   const resolved=()=>h.attributes['data-home-theme'];
-  assert.equal(resolved(),'dark');
-  h.window.setGaryHomeTheme('automatic');assert.equal(resolved(),'light');assert.equal(h.timers(),1);
+  assert.equal(h.stored(),'automatic');
+  assert.match(h.document.cookie,/gary-home-theme=automatic/);
+  assert.equal(h.attributes['data-home-theme-preference'],'automatic');
+  assert.equal(resolved(),'light');assert.equal(h.timers(),1);
+  h.media.matches=false;h.media.dispatchEvent(new Event('change'));assert.equal(resolved(),'light');
   h.advance(18);assert.equal(resolved(),'dark');h.advance(6);assert.equal(resolved(),'light');
   h.window.setGaryHomeTheme('light');assert.equal(h.stored(),'light');assert.equal(h.timers(),0);
-  h.media.dispatchEvent(new Event('change'));assert.equal(resolved(),'light');
-  h.window.setGaryHomeTheme('system');assert.equal(resolved(),'dark');
-  h.media.matches=false;h.media.dispatchEvent(new Event('change'));assert.equal(resolved(),'light');
+  h.advance(22);assert.equal(resolved(),'light');
+  h.window.setGaryHomeTheme('automatic');assert.equal(resolved(),'dark');
+  const legacyCookie=browser({stored:'light',cookie:`${key}=system`});
+  assert.equal(legacyCookie.stored(),'automatic');
+  assert.match(legacyCookie.document.cookie,/gary-home-theme=automatic/);
 });
 
 test('Home migrates saved choices and synchronizes cookies on supported production hosts',()=>{

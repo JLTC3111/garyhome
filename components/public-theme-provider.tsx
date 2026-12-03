@@ -4,7 +4,7 @@ import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { isHomeThemePath, type HomeAppearance, type HomeTheme } from '@/lib/public-theme';
 
-const initial: HomeAppearance = {preference: 'system', resolved: 'light'};
+const initial: HomeAppearance = {preference: 'automatic', resolved: 'light'};
 const read = () => window.garyHomeTheme ?? initial;
 const readServer = () => initial;
 function subscribe(listener: () => void) {

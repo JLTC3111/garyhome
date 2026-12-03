@@ -2,7 +2,7 @@ import { PUBLIC_LANDING_PATHS } from './public-routes';
 import { isPublicPagePath, unlocalizedPath } from './localized-routes';
 
 export const HOME_THEME_STORAGE_KEY = 'gary-home-theme';
-export const HOME_THEME_VALUES = ['light', 'dark', 'system', 'automatic'] as const;
+export const HOME_THEME_VALUES = ['light', 'dark', 'automatic'] as const;
 export type HomeTheme = typeof HOME_THEME_VALUES[number];
 export type HomeAppearance = { preference: HomeTheme; resolved: 'light' | 'dark' };
 declare global {
@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-const HOME_THEME_COOKIE_PATTERN = `(?:^|;\\s*)${HOME_THEME_STORAGE_KEY}=(${HOME_THEME_VALUES.join('|')})(?:;|$)`;
+const HOME_THEME_COOKIE_PATTERN = `(?:^|;\\s*)${HOME_THEME_STORAGE_KEY}=(${[...HOME_THEME_VALUES, 'system'].join('|')})(?:;|$)`;
 const SHARED_THEME_HOSTS = ['garyhome.vn', 'www.garyhome.vn', 'staff.garyhome.vn'];
 const CUSTOMER_THEME_PATHS = ['/account', '/saved'];
 
@@ -27,10 +27,9 @@ export function isHomeTheme(value: unknown): value is HomeTheme {
 // Self-contained because the same controller runs inline before the first paint.
 function initializeHomeAppearance(key: string, pattern: string, values: readonly HomeTheme[], hosts: readonly string[]) {
   const root = document.documentElement;
-  const dark = window.matchMedia('(prefers-color-scheme: dark)');
   const cookiePattern = new RegExp(pattern);
   const valid = (value: unknown): value is HomeTheme => values.includes(value as HomeTheme);
-  let preference: HomeTheme = 'system';
+  let preference: HomeTheme = 'automatic';
   let timer: number | undefined;
 
   function writeCookie(value: HomeTheme) {
@@ -40,22 +39,25 @@ function initializeHomeAppearance(key: string, pattern: string, values: readonly
     try { document.cookie = `${key}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${domain}${secure ? '; Secure' : ''}`; }
     catch { /* Cookie storage is optional. */ }
   }
+  function writeStorage(value: HomeTheme) {
+    try { localStorage.setItem(key, value); } catch { /* Keep the live selection. */ }
+  }
   function readPreference() {
     let cookie: string | undefined;
     let stored: string | null = null;
     try { cookie = cookiePattern.exec(document.cookie)?.[1]; } catch { /* Optional storage. */ }
     try { stored = localStorage.getItem(key); } catch { /* Optional storage. */ }
-    if (valid(cookie)) return cookie;
-    if (valid(stored)) {
-      writeCookie(stored);
-      return stored;
-    }
+    const saved = cookie ?? stored;
+    const choice = saved === 'system' ? 'automatic' : saved;
+    if (!valid(choice)) return;
+    if (cookie !== choice) writeCookie(choice);
+    if (saved === 'system' || stored === 'system') writeStorage(choice);
+    return choice;
   }
   function apply() {
     window.clearTimeout(timer);
     const hour = new Date().getHours();
-    const resolved = preference === 'automatic' ? (hour >= 6 && hour < 18 ? 'light' : 'dark')
-      : preference === 'system' ? (dark.matches ? 'dark' : 'light') : preference;
+    const resolved = preference === 'automatic' ? (hour >= 6 && hour < 18 ? 'light' : 'dark') : preference;
     if (preference === 'automatic' && !document.hidden) timer = window.setTimeout(apply, 60000 - Date.now() % 60000);
     const previous = window.garyHomeTheme;
     if (previous?.preference === preference && previous.resolved === resolved) return;
@@ -72,10 +74,9 @@ function initializeHomeAppearance(key: string, pattern: string, values: readonly
     if (!valid(value)) return;
     preference = value;
     writeCookie(value);
-    try { localStorage.setItem(key, value); } catch { /* Keep the live selection. */ }
+    writeStorage(value);
     apply();
   };
-  dark.addEventListener('change', apply);
   window.addEventListener('focus', sync);
   window.addEventListener('pageshow', sync);
   window.addEventListener('storage', event => { if (event.key === key || event.key === null) sync(); });

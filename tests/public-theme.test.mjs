@@ -43,7 +43,7 @@ test('customer routes share the home palette while staff, auth and API routes ke
   for (const pathname of ['/admin', '/en/admin', '/vi/admin', '/auth/reset', '/auth/invite', '/login', '/cart', '/api/config', '/homes/invalid_slug', '/unknown']) {
     assert.equal(publicScope(pathname), 'false', pathname);
   }
-  assert.deepEqual(HOME_THEME_VALUES, ['light', 'dark', 'system', 'automatic']);
+  assert.deepEqual(HOME_THEME_VALUES, ['light', 'dark', 'automatic']);
   assert.equal(HOME_THEME_STORAGE_KEY, 'gary-home-theme');
 });
 

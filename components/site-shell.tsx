@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type P
 import Link from "./localized-link";
 import { usePathname } from "next/navigation";
 import { unlocalizedPath } from "@/lib/localized-routes";
-import { ArrowUpRight, ChevronDown, Menu, X, Phone, MapPin } from "lucide-react";
+import { ArrowUpRight, Building2, ChevronDown, Info, Phone, MapPin } from "lucide-react";
 import { useSite } from "./site-context";
 import { CurrencyNotice } from "./currency-switcher";
 import { SitePreferences } from "./site-preferences";
@@ -13,6 +13,18 @@ import { FavouritesDropdown } from "./favourites-dropdown";
 import { HeaderAccountMenu } from "./header-account-menu";
 import { FloatingContact } from "./listing-author";
 import { ServiceAppsMenu } from "./service-apps";
+
+const compactHeaderQuery = "(max-width: 1200px)";
+
+// Hugeicons Menu02Icon, Stroke Rounded (MIT). See public/HUGEICONS-LICENSE.txt.
+function Menu02Icon() {
+  return <svg className="home-menu-icon" width="24" height="24" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 5L16 5"/>
+    <path d="M4 12L20 12"/>
+    <path d="M4 19L12 19"/>
+  </svg>;
+}
 
 export function Brand({light=false,href="/",compact=false}:{light?:boolean;href?:string;compact?:boolean}){
   const {t,language}=useSite();
@@ -30,28 +42,63 @@ export function Header(){
  const header=useRef<HTMLElement>(null),menu=useRef<HTMLButtonElement>(null),districtTrigger=useRef<HTMLButtonElement>(null),aboutTrigger=useRef<HTMLButtonElement>(null),aboutMenu=useRef<HTMLDivElement>(null);
  const close=()=>{setOpen(false);setDropdown(null);};
  useEffect(()=>{let current=true;queueMicrotask(()=>{if(current){setOpen(false);setDropdown(null);}});return()=>{current=false;};},[path]);
+ useEffect(()=>{if(open)districtTrigger.current?.focus({preventScroll:true});},[open]);
  useEffect(()=>{if(!open&&!dropdown)return;
-  const key=(event:KeyboardEvent)=>{if(event.key==="Escape"){setOpen(false);setDropdown(null);(dropdown==="about"?aboutTrigger:dropdown==="districts"?districtTrigger:menu).current?.focus();}};
+  const key=(event:KeyboardEvent)=>{
+   if(event.key!=="Escape"||event.defaultPrevented)return;
+   if(dropdown){
+    setDropdown(null);
+    (dropdown==="about"?aboutTrigger:districtTrigger).current?.focus({preventScroll:true});
+   }else{
+    setOpen(false);
+    menu.current?.focus({preventScroll:true});
+   }
+  };
   const outside=(event:PointerEvent)=>{if(!header.current?.contains(event.target as Node)){setOpen(false);setDropdown(null);}};
   window.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);return()=>{window.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};
  },[open,dropdown]);
  if(path.startsWith("/admin"))return null;
  const menuHover=(name:"districts"|"about")=>({
-  onPointerEnter:(event:ReactPointerEvent<HTMLDivElement>)=>{if(event.pointerType==="mouse"&&!window.matchMedia?.("(max-width: 1200px)").matches)setDropdown(name);},
-  onPointerLeave:(event:ReactPointerEvent<HTMLDivElement>)=>{if(event.pointerType==="mouse")setDropdown(previous=>previous===name?null:previous);},
+  onPointerEnter:(event:ReactPointerEvent<HTMLDivElement>)=>{if(event.pointerType==="mouse"&&!window.matchMedia(compactHeaderQuery).matches)setDropdown(name);},
+  onPointerLeave:(event:ReactPointerEvent<HTMLDivElement>)=>{if(event.pointerType==="mouse"&&!window.matchMedia(compactHeaderQuery).matches)setDropdown(previous=>previous===name?null:previous);},
   onBlur:(event:ReactFocusEvent<HTMLDivElement>)=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget as Node))setDropdown(previous=>previous===name?null:previous);},
  });
  const aboutLinks=[["/services",t("Other Services","Dịch vụ khác")],["/vinhomes",t("Vinhomes collection","Bộ sưu tập Vinhomes")],["/tips-and-news",t("Tips & News","Cẩm nang & tin tức")],["/contact",t("Contact","Liên hệ")],["/landlords",t("Landlords","Dành cho chủ nhà")]];
  return <header className="site-header rental-site-header" ref={header}>
   <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a></div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)}/><FavouritesDropdown onOpen={close}/><HeaderAccountMenu key={pathname} onOpen={close} customerIdentity={path === "/account" || path === "/saved"}/></div></div></div>
   <div className="header-nav"><div className="container header-inner"><Brand/><nav className={open?"main-nav nav-open":"main-nav"} id="site-navigation" aria-label={t("Main navigation","Điều hướng chính")}>
-   <div className="district-navigation" {...menuHover("districts")}><button ref={districtTrigger} type="button" aria-expanded={dropdown==="districts"} aria-controls="apartment-districts" onClick={()=>setDropdown(dropdown==="districts"?null:"districts")}>{t("Apartments","Căn hộ")}<ChevronDown size={13}/></button><div hidden={dropdown!=="districts"} inert={dropdown!=="districts"} className="district-dropdown" id="apartment-districts"><Link href="/homes?type=Apartment" onClick={close}>{t("All apartments","Tất cả căn hộ")}<ArrowUpRight size={14}/></Link>{content.neighbourhoods.map(n=><Link key={n.slug} href={`/homes?type=Apartment&district=${n.slug}`} onClick={close}>{n.name}<ArrowUpRight size={13}/></Link>)}</div></div>
-   <div className="about-navigation" {...menuHover("about")}><button ref={aboutTrigger} type="button" aria-expanded={dropdown==="about"} aria-controls="about-navigation-links" onClick={()=>setDropdown(dropdown==="about"?null:"about")} onKeyDown={event=>{if(event.key==="ArrowDown"){event.preventDefault();setDropdown("about");queueMicrotask(()=>aboutMenu.current?.querySelector<HTMLAnchorElement>("a")?.focus());}}}>{t("About Us","Về chúng tôi")}<ChevronDown size={13}/></button>
-    <div ref={aboutMenu} hidden={dropdown!=="about"} inert={dropdown!=="about"} id="about-navigation-links" className="about-dropdown" onKeyDown={event=>{const links=Array.from(aboutMenu.current?.querySelectorAll<HTMLAnchorElement>("a")||[]),index=links.indexOf(event.target as HTMLAnchorElement);if(index<0||!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;event.preventDefault();links[event.key==="Home"?0:event.key==="End"?links.length-1:(index+(event.key==="ArrowDown"?1:-1)+links.length)%links.length]?.focus();}}>{aboutLinks.map(([href,label])=><Link key={href} href={href} onClick={close}>{label}<ArrowUpRight size={15} aria-hidden="true"/></Link>)}</div>
+   <div className="district-navigation" {...menuHover("districts")}>
+    <button ref={districtTrigger} type="button" aria-expanded={dropdown==="districts"} aria-controls="apartment-districts" onClick={()=>setDropdown(dropdown==="districts"?null:"districts")}>
+     <span className="public-nav-leading-icon" aria-hidden="true"><Building2 size={18}/></span>
+     <span>{t("Apartments","Căn hộ")}</span><ChevronDown className="public-nav-chevron" size={13} aria-hidden="true"/>
+    </button>
+    <div className="public-nav-submenu">
+     <div hidden={dropdown!=="districts"} inert={dropdown!=="districts"} className="district-dropdown" id="apartment-districts">
+      <Link href="/homes?type=Apartment" onClick={close}>{t("All apartments","Tất cả căn hộ")}<ArrowUpRight size={14} aria-hidden="true"/></Link>
+      {content.neighbourhoods.map(n=><Link key={n.slug} href={`/homes?type=Apartment&district=${n.slug}`} onClick={close}>{n.name}<ArrowUpRight size={13} aria-hidden="true"/></Link>)}
+     </div>
+    </div>
+   </div>
+   <div className="about-navigation" {...menuHover("about")}>
+    <button ref={aboutTrigger} type="button" aria-expanded={dropdown==="about"} aria-controls="about-navigation-links" onClick={()=>setDropdown(dropdown==="about"?null:"about")} onKeyDown={event=>{if(event.key==="ArrowDown"){event.preventDefault();setDropdown("about");queueMicrotask(()=>aboutMenu.current?.querySelector<HTMLAnchorElement>("a")?.focus());}}}>
+     <span className="public-nav-leading-icon" aria-hidden="true"><Info size={18}/></span>
+     <span>{t("About Us","Về chúng tôi")}</span><ChevronDown className="public-nav-chevron" size={13} aria-hidden="true"/>
+    </button>
+    <div className="public-nav-submenu">
+     <div ref={aboutMenu} hidden={dropdown!=="about"} inert={dropdown!=="about"} id="about-navigation-links" className="about-dropdown" onKeyDown={event=>{const links=Array.from(aboutMenu.current?.querySelectorAll<HTMLAnchorElement>("a")||[]),index=links.indexOf(event.target as HTMLAnchorElement);if(index<0||!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;event.preventDefault();links[event.key==="Home"?0:event.key==="End"?links.length-1:(index+(event.key==="ArrowDown"?1:-1)+links.length)%links.length]?.focus();}}>
+      {aboutLinks.map(([href,label])=><Link key={href} href={href} onClick={close}>{label}<ArrowUpRight size={15} aria-hidden="true"/></Link>)}
+     </div>
+    </div>
    </div>
    <Link className="button button-small header-feedback" href="/feedback" onClick={close}>{t("Feedback","Phản hồi")}<ArrowUpRight size={15}/></Link>
-   <div className="mobile-app-services"><ServiceAppsMenu onFollow={close} onOpen={()=>setDropdown(null)}/></div>
-  </nav><div className="header-actions"><SitePreferences onOpen={close}/><button ref={menu} className="mobile-menu icon-button" type="button" aria-label={open?t("Close menu","Đóng menu"):t("Open menu","Mở menu")} aria-controls="site-navigation" aria-expanded={open} onClick={()=>{setOpen(!open);setDropdown(null);}}>{open?<X/>:<Menu/>}</button></div></div></div>
+   <div className="mobile-app-services" onKeyDownCapture={event=>{
+    if(event.key!=="Escape"||!open||event.currentTarget.querySelector(".gary-apps-menu[open]"))return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+    menu.current?.focus({preventScroll:true});
+   }}><ServiceAppsMenu onFollow={close} onOpen={()=>setDropdown(null)}/></div>
+  </nav><div className="header-actions"><SitePreferences onOpen={close}/><button ref={menu} className="mobile-menu icon-button" type="button" aria-label={open?t("Close menu","Đóng menu"):t("Open menu","Mở menu")} aria-controls="site-navigation" aria-expanded={open} onClick={()=>{setOpen(!open);setDropdown(null);}}><Menu02Icon/></button></div></div></div>
  </header>;
 }
 type FooterItem={href:string;label:string;icon?:typeof Phone};

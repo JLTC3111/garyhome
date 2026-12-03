@@ -55,6 +55,7 @@ import "./ui-motion.css";
 import "./action-buttons.css";
 import "../components/react-bits/pulse-heart.css";
 import "./header-account.css";
+import "./public-mobile-navigation.css";
 
 // Read CMS content at request time so publishing edits does not need a rebuild.
 export const dynamic = "force-dynamic";

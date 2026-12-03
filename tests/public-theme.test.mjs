@@ -169,7 +169,7 @@ test('Studio action, focus and field colors meet contrast targets in both themes
     return Object.fromEntries(rule.nodes.filter(node => node.type === 'decl' && node.prop.startsWith('--')).map(node => [node.prop.slice(2), node.value]));
   };
   const light = declarations('html:has(.admin-shell)', 'light');
-  const dark = { ...tokens, ...light, ...declarations('html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate)', 'dark') };
+  const dark = { ...tokens, ...light, ...declarations('html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate, .page-loading)', 'dark') };
   for (const [palette, surfaces] of [[light, ['#fff', '#f5f6f0', '#edf2e5']], [dark, ['home-background', 'home-surface', 'home-elevated'].map(name => tokens[name])]]) {
     const color = name => {
       const value = palette[name];
@@ -211,7 +211,11 @@ test('search fields share light input tokens and keep readable text', () => {
   assert.equal(dark.nodes.find(node => node.prop === '--home-input-focus-shadow').value, 'none');
   const uses = selector => theme.nodes.some(node => node.type === 'rule' && node.selector.includes(selector)
     && node.nodes.some(child => String(child.value).includes('var(--home-input-')));
-  assert.equal(uses('.rental-search :is(.rental-id-field,.rental-keyword-field) input'), true);
+  const search = postcss.parse(fs.readFileSync(new URL('app/rental-id-search.css', root), 'utf8'));
+  const fields = search.nodes.find(node => node.selector?.startsWith('.rental-search :is(.rental-keyword-field input,'));
+  assert.equal(fields.nodes.find(node => node.prop === 'background').value, 'var(--home-input-fill)');
+  assert.equal(fields.nodes.find(node => node.prop === 'color').value, 'var(--home-input-ink)');
+  assert.equal(fields.nodes.find(node => node.prop === 'min-height').value, '48px');
   assert.equal(uses('.admin-table-tools input'), true);
   assert.equal(uses('.help-search:focus-within'), true);
   const focus = theme.nodes.find(node => node.selector?.includes('.help-search input:focus-visible'));
@@ -224,11 +228,11 @@ test('search fields share light input tokens and keep readable text', () => {
   assert.ok(contrast(light['border-hover'], '#ffffff') >= 3);
   assert.ok(contrast(light['border-focus'], '#ffffff') >= 3);
   assert.ok(contrast(light['focus-ring'], light.fill) >= 3);
-  const rental = fs.readFileSync(new URL('app/rental-id-search.css', root), 'utf8');
-  assert.match(rental, /min-height:44px;padding:11px 12px/);
-  assert.match(rental, /\.rental-keyword-field input\{font-size:16px;min-height:48px\}/);
+  const keyword = search.nodes.find(node => node.selector === '.rental-search .rental-keyword-field input');
+  assert.equal(keyword.nodes.find(node => node.prop === 'min-height').value, '50px');
+  assert.equal(keyword.nodes.find(node => node.prop === 'padding-inline-start').value, '2.625rem');
   const studio = postcss.parse(fs.readFileSync(new URL('app/studio-theme.css', root), 'utf8'));
-  const studioDark = studio.nodes.find(node => node.selector === 'html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate)');
+  const studioDark = studio.nodes.find(node => node.selector === 'html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate, .page-loading)');
   assert.equal(studioDark.nodes.find(node => node.prop === '--home-input-fill').value, 'var(--paper)');
   assert.equal(studioDark.nodes.find(node => node.prop === '--home-input-focus-shadow').value, 'none');
   assert.equal(studioDark.nodes.find(node => node.prop === '--home-input-ring').value, '0 0 0 1px var(--home-field-border)');

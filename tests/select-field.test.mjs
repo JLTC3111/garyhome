@@ -19,7 +19,7 @@ if (initialDocument) Object.defineProperty(globalThis, 'document', initialDocume
 let language = 'en';
 const navigated = [];
 const site = { content: { properties:[], neighbourhoods: [{ slug: 'tay-ho', name: 'Tây Hồ' }, { slug: 'ba-dinh', name: 'Ba Đình' }] },
-  t: (en, vi) => language === 'en' ? en : vi };
+  currency:'USD', setCurrency:value=>{site.currency=value;}, t: (en, vi) => language === 'en' ? en : vi };
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file).exports;
@@ -42,13 +42,16 @@ function load(file) {
 }
 const { SelectField } = load(path.join(root, 'components/select-field.tsx'));
 const { SearchForm } = load(path.join(root, 'components/search-form.tsx'));
-test('keyword and dedicated property/post ID are visible without expanding requirements in both rental forms',()=>{
- for(const roomsFirst of [false,true]){
-  const html=renderToString(React.createElement(SearchForm,{roomsFirst,initial:{q:'Tây Hồ',id:'GH-000005'}}));
+test('keyword, Listing ID and one primary budget range render in both rental forms',()=>{
+ for(const compact of [false,true]){
+  const html=renderToString(React.createElement(SearchForm,{compact,initial:{q:'Tây Hồ',id:'GH-000005'}}));
   assert.equal((html.match(/name="q"/g)||[]).length,1);
   assert.ok(html.indexOf('name="q"')<html.indexOf('name="district"'));
   assert.match(html,/method="get"/);assert.match(html,/value="Tây Hồ"/);
-  assert.equal((html.match(/name="id"/g)||[]).length,1);assert.match(html,/class="search-field rental-id-field"/);assert.match(html,/aria-label="Apartment or post ID"/);assert.match(html,/value="GH-000005"/);assert.match(html,/aria-expanded="false"/);
+  for(const name of ['district','type','beds','baths','id','min','max','currency'])assert.equal((html.match(new RegExp(`name="${name}"`,'g'))||[]).length,1,name);
+  assert.match(html,/>Listing ID<\/span>/);assert.match(html,/value="GH-000005"/);
+  assert.ok(html.indexOf('name="max"')<html.indexOf('More filters'));
+  assert.match(html,/aria-expanded="false"/);
  }
 });
 const options = vi => [React.createElement('option', { key: '', value: '' }, vi ? 'Mọi khu vực' : 'Anywhere'),
@@ -120,31 +123,70 @@ test('language changes preserve rental search choices without price-period contr
   assert.equal(values().period,undefined);assert.equal(values().district,'tay-ho');assert.equal(values().type,'Apartment');assert.equal(values().max,'600');
   assert.ok(!('term' in values()));assert.ok(!JSON.stringify(renderer.toJSON()).includes('Thuê dài hạn'));
 });
-test('the requirements disclosure opens from its three-dot trigger, closes with Escape and retains mounted field choices',async t=>{
+test('More filters counts the checked amenities and retains them when closed with Escape',async t=>{
  language='en';const renderer=await harness(t,React.createElement(SearchForm,{initial:{amenity:'Pet-friendly,BBQ',beds:'2'}}));
  const trigger=()=>renderer.root.findAllByType('button').find(n=>n.props['aria-controls']?.endsWith('-panel'));
  assert.equal(trigger().props['aria-expanded'],true);
+ assert.equal(trigger().props['aria-label'],'More filters, 2 selected');
  const checked=renderer.root.findAllByType('input').filter(n=>n.props.name==='amenity'&&n.props.checked).map(n=>n.props.value);
  assert.deepEqual(checked,['Pet friendly','Barbecue']);
- let prevented=false;await act(async()=>renderer.root.findByProps({className:'rental-advanced'}).props.onKeyDown({key:'Escape',preventDefault(){prevented=true;}}));
+ let prevented=false;await act(async()=>renderer.root.findByProps({className:'rental-amenities-filter'}).props.onKeyDown({key:'Escape',preventDefault(){prevented=true;}}));
  assert.equal(prevented,true);assert.equal(trigger().props['aria-expanded'],false);assert.equal(renderer.root.findAllByType('input').filter(n=>n.props.name==='amenity').length,21);
  await act(async()=>trigger().props.onClick());assert.equal(trigger().props['aria-expanded'],true);
 });
-test('homepage search prioritizes bedrooms and bathrooms while retaining one budget range and all submitted values',async t=>{
- language='en';const initial={beds:'2',baths:'1',min:'300',max:'900',period:'month'};
- const renderer=await harness(t,React.createElement(SearchForm,{roomsFirst:true,initial}));
- const primary=renderer.root.findByProps({className:'search-fields'}),advanced=renderer.root.findByProps({className:'rental-advanced'});
+test('rooms and budget stay in the primary controls when More filters opens and the language changes',async t=>{
+ language='en';const initial={beds:'2',baths:'1',min:'300',max:'900'};
+ const renderer=await harness(t,React.createElement(SearchForm,{showSuggestions:true,initial}));
+ const primary=renderer.root.findByProps({className:'rental-search-filters'}),budget=renderer.root.findByProps({className:'rental-budget'}),advanced=renderer.root.findByProps({className:'rental-amenities-filter'});
  const names=node=>node.findAllByType('input').map(n=>n.props.name).filter(Boolean);
- assert.ok(names(primary).includes('beds'));assert.ok(names(primary).includes('baths'));assert.ok(!names(primary).includes('min'));
- assert.ok(names(advanced).includes('min'));assert.ok(names(advanced).includes('max'));assert.ok(!names(advanced).includes('beds'));
+ assert.ok(names(primary).includes('beds'));assert.ok(names(primary).includes('baths'));
+ assert.deepEqual(names(budget),['currency','min','max']);assert.ok(names(advanced).every(name=>name==='amenity'));
  const selected=()=>Object.fromEntries(renderer.root.findAllByType('input').filter(n=>n.props.name&&n.props.type!=='checkbox').map(n=>[n.props.name,n.props.value??n.props.defaultValue]));
  for(const key of ['beds','baths','min','max'])assert.equal(renderer.root.findAllByType('input').filter(n=>n.props.name===key).length,1,key);
  const beds=renderer.root.findAllByType(Select.Root).find(n=>n.props.name==='beds');
  const trigger=()=>renderer.root.findAllByType('button').find(n=>n.props['aria-controls']?.endsWith('-panel'));await act(async()=>trigger().props.onClick());
- language='vi';await act(async()=>renderer.update(React.createElement(SearchForm,{roomsFirst:true,initial})));
+ language='vi';await act(async()=>renderer.update(React.createElement(SearchForm,{showSuggestions:true,initial})));
  assert.strictEqual(renderer.root.findAllByType(Select.Root).find(n=>n.props.name==='beds'),beds);
  assert.equal(selected().beds,'2');assert.equal(selected().baths,'1');assert.equal(selected().min,'300');assert.equal(selected().max,'900');assert.equal(selected().period,undefined);
- assert.equal(trigger().props['aria-expanded'],false);
+ assert.equal(trigger().props['aria-expanded'],true);
+});
+
+test('suggestions and currency-specific budget presets update the same draft and Reset clears it',async t=>{
+ const now=Date.now();
+ site.exchangeRate={usdToVnd:25001,updatedAt:new Date(now-1000).toISOString(),nextUpdateAt:new Date(now+86400000).toISOString()};
+ t.after(()=>{site.currency='USD';delete site.exchangeRate;});
+ const form=()=>React.createElement(SearchForm,{showSuggestions:true});
+ const renderer=await harness(t,form());
+ const field=name=>renderer.root.findAllByType('input').find(input=>input.props.name===name);
+ const button=label=>renderer.root.findAllByType('button').find(node=>node.children.includes(label));
+ const click=label=>act(async()=>button(label).props.onClick());
+ await click('Ba Đình');await click('A balcony, please');await click('$600–$1,000');
+ assert.equal(field('district').props.value,'ba-dinh');
+ assert.equal(field('min').props.value,'600');assert.equal(field('max').props.value,'1000');
+ assert.equal(button('More filters').props['aria-label'],'More filters, 1 selected');
+ site.setCurrency('VND');await act(async()=>renderer.update(form()));
+ assert.equal(field('currency').props.value,'VND');
+ assert.equal(field('min').props.value,'15000600');assert.equal(field('max').props.value,'25001000');
+ site.setCurrency('USD');await act(async()=>renderer.update(form()));
+ assert.equal(field('min').props.value,'600');assert.equal(field('max').props.value,'1000');
+ site.setCurrency('VND');await act(async()=>renderer.update(form()));
+ await click('Up to 15M');assert.equal(field('min').props.value,'');assert.equal(field('max').props.value,'15000000');
+ await click('Reset');
+ assert.equal(field('district').props.value,'');assert.equal(field('max').props.value,'');
+ assert.equal(button('A balcony, please').props['aria-pressed'],false);
+ assert.equal(button('Reset'),undefined);
+});
+
+test('Reset clears an applied catalogue search on the localized route',async t=>{
+ language='vi';
+ t.after(()=>{navigated.length=0;});
+ const renderer=await harness(t,React.createElement(SearchForm,{compact:true,initial:{q:'Tây Hồ',max:'600',amenity:'Balcony'}}));
+ const reset=renderer.root.findByProps({className:'rental-search-reset'});
+ await act(async()=>reset.props.onClick());
+ assert.equal(navigated.at(-1),'/vi/homes');
+ assert.equal(renderer.root.findByProps({name:'q'}).props.value,'');
+ assert.equal(renderer.root.findByProps({name:'max'}).props.value,'');
+ assert.equal(renderer.root.findByProps({className:'rental-more-filters'}).props['aria-expanded'],false);
 });
 
 test('typing shows accent-insensitive highlighted rentals and keeps filters and submitted URLs in sync',async t=>{

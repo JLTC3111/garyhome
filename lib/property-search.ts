@@ -1,10 +1,18 @@
 import type { ExchangeRate, Language, Neighbourhood, PriceCurrency, Property } from "./types";
-import { currencyValue } from "./currency.ts";
+import { convertBudget, currencyValue } from "./currency.ts";
 import { propertyPrice } from "./property-pricing.ts";
 import { newestFirst } from "./property-order.ts";
 import { amenityLabel, canonicalAmenity, isPublicRental, listingCode } from "./rentals.ts";
 import { normalizeListingId } from "./listing-id.ts";
 export type Filters = { q?: string; district?: string; type?: string; min?: string; max?: string; currency?: string; beds?: string; baths?: string; amenity?: string; listing?: string; id?: string; sort?: string };
+export type SearchBudget = { currency: PriceCurrency; min: string; max: string };
+
+export function budgetForCurrency(filters: Pick<Filters, "min" | "max" | "currency">, currency: PriceCurrency, rate?: ExchangeRate | null): SearchBudget {
+  const budget = { currency: currencyValue(filters.currency), min: filters.min || "", max: filters.max || "" };
+  const min = convertBudget(budget.min, budget.currency, currency, rate, "min");
+  const max = convertBudget(budget.max, budget.currency, currency, rate, "max");
+  return min === null || max === null ? budget : { currency, min, max };
+}
 export function normalize(value: string) { return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g,"d"); }
 export function propertySearchTerms(query: string) {
   return normalize(query).trim().split(/\s+/).filter(Boolean);

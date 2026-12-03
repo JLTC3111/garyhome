@@ -1,12 +1,4 @@
 /* Primary room choices share the space previously used by budget on the homepage. */
-.rental-search .search-fields>.rental-room-field{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
-.rental-room-choice{display:grid;min-width:0;gap:7px}
-.rental-room-choice>span,.rental-advanced-budget>span{display:flex;align-items:center;gap:6px;color:#66705e;font-size:8px;font-weight:600;letter-spacing:.05em;line-height:1.6}
-.rental-room-choice>.site-select-trigger{font-size:12px;border-color:var(--line);background:var(--paper);min-height:43px;padding:9px 10px;color:var(--green)}
-.rental-advanced-budget{grid-column:span 2;align-self:start;display:grid;gap:7px;min-width:0}
-.rental-advanced-budget>span{font-size:11px;letter-spacing:0}
-.rental-advanced-budget>div{gap:10px}
-.rental-advanced-budget input{width:100%;flex:1;min-width:0;min-height:44px;background:#fff}
 /* Show the entire supplied collage rather than the landscape crop used for customer photos. */
 .rental-activities .activity-team-gallery{grid-template-columns:minmax(0,1fr);width:min(100%,680px);margin-inline:auto}
 .rental-activities .activity-team-gallery figure img{width:100%;height:auto;aspect-ratio:1212/1216;object-fit:contain;background:var(--paper)}
@@ -26,16 +18,6 @@
  .rental-footer .footer-column:last-child>h3,.rental-footer .footer-column:last-child>a{margin:0}
 }
 @media(max-width:680px){
- .rental-search-heading{flex-wrap:wrap;gap:12px}
- .rental-requirements-trigger{margin-left:auto}
- .rental-requirements-trigger>span{max-width:86px;text-align:left;line-height:1.35}
- .rental-search-rooms-first .search-fields>label.search-field,.rental-search-rooms-first .search-fields>.rental-room-field{grid-column:1/-1}
- .rental-search .search-fields>.rental-room-field{gap:12px;padding:12px;min-height:94px}
- .rental-room-choice>span{font-size:9px;letter-spacing:0;gap:6px}
- .rental-room-choice>.site-select-trigger{font-size:16px;min-height:44px;padding:9px}
- .rental-advanced-budget>span{font-size:10px}
- .rental-advanced-budget input{font-size:16px;min-height:48px}
- .rental-search-rooms-first .rental-requirements-hint{max-width:100%}
  .rental-footer{padding-top:35px}
  .rental-footer .footer-top{grid-template-columns:minmax(0,1fr);gap:25px;padding-bottom:0}
  .rental-footer .footer-intro{grid-column:auto}

@@ -52,10 +52,10 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false }
   return { renderer, selections, localeChanges, focus };
 }
 
-for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark and Automatic without changing ${language} language or currency`, async t => {
+for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark and Auto without changing ${language} language or currency`, async t => {
   const ui = await controls(t, { language, pathname: '/' + language });
   const group = ui.renderer.root.findByProps({ 'data-choice-group': language === 'en' ? 'Color theme' : 'Chế độ giao diện' });
-  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), language === 'en' ? ['Light', 'Dark', 'Automatic'] : ['Sáng', 'Tối', 'Tự động']);
+  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), language === 'en' ? ['Light', 'Dark', 'Auto'] : ['Sáng', 'Tối', 'Tự động']);
   assert.equal(group.findByProps({ 'data-value': 'dark' }).props['aria-checked'], true);
   for (const value of ['light', 'dark', 'automatic']) await act(async () => group.findByProps({ 'data-value': value }).props.onClick());
   assert.deepEqual(ui.selections, ['light', 'dark', 'automatic']);

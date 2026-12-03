@@ -616,13 +616,13 @@ test('the combined preferences menu changes and persists both choices independen
  await act(async()=>preferences().props.onClick());await act(async()=>panel().findAllByType('button').find(node=>node.props['aria-label']==='Đóng tùy chọn').props.onClick());assert.equal(preferences().props['aria-expanded'],false);
 });
 
-test('customer portal preferences expose Light, Dark and Automatic in both languages',async t=>{
+test('customer portal preferences expose Light, Dark and Auto in both languages',async t=>{
  const h=await harness(t,{guest:true,page:'header',path:'/account',url:'https://www.garyhome.vn/account',appearance:true});
  const trigger=h.renderer.root.findByProps({className:'site-preferences-trigger'});
  await act(async()=>trigger.props.onClick());
  const panel=h.renderer.root.findByProps({className:'site-preferences-panel'});
  const choice=label=>panel.findAllByType('button').find(button=>button.children.includes(label));
- for(const label of ['Light','Dark','Automatic'])assert.ok(choice(label));
+ for(const label of ['Light','Dark','Auto'])assert.ok(choice(label));
  assert.equal(choice('System'),undefined);
  await act(async()=>choice('Dark').props.onClick());
  assert.match(h.page.cookie,/gary-home-theme=dark/);

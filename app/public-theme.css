@@ -2,8 +2,6 @@
 .home-hero-photo-dark{display:none}
 .contact-widget-night-art{display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .home-theme-hint{font-size:10px;line-height:1.7;color:var(--muted);margin-top:10px}
-.site-preferences-panel .home-theme-options{--segment-font:11px;--segment-padding:7px}
-.home-theme-options .rubber-segment__item{gap:5px}
 html[data-home-public="true"][data-home-theme="light"]{color-scheme:light}
 html[data-home-public="true"]{
   --home-carousel-arrow-bg:#ffffff;
@@ -95,7 +93,7 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 /* Main canvas, editorial hierarchy and navigation. */
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] body{background:var(--home-background);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(h1,h2,h3,h4,strong,a,button,dd){color:var(--home-text)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(p,small,dt,figcaption,.muted,.breadcrumbs,.about-breadcrumb,.property-address,.property-specs,.property-kicker,.rental-term-note,.field-help,.field-optional,.form-fineprint,.article-date,.news-meta,.service-number,.guide-card-top,.district-page-status,.rental-requirements-hint,.rental-search-secondary>label,.rental-search .search-field>span,.rental-room-choice>span,.rental-advanced-budget>span,.rental-id>span,.listing-author-person small,.price small){color:var(--home-secondary)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(p,small,dt,figcaption,.muted,.breadcrumbs,.about-breadcrumb,.property-address,.property-specs,.property-kicker,.rental-term-note,.field-help,.field-optional,.form-fineprint,.article-date,.news-meta,.service-number,.guide-card-top,.district-page-status,.rental-id>span,.listing-author-person small,.price small){color:var(--home-secondary)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.eyebrow,.text-link,.hero-location,.hero-headline-accent,.rental-search-heading h2,.rental-card-bottom .price strong,.vinhomes-rent,.rental-facilities svg,.service-title>svg,.landlord-steps>section>svg,.commercial-consultancy-grid>article>svg,.home-theme-hint){color:var(--home-accent)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(section,article,aside,fieldset,details,hr,li,table,td,th){border-color:var(--home-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(a,button,summary,input,select,textarea):focus-visible{outline-color:var(--home-accent)}
@@ -103,7 +101,7 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-header,.rental-site-header .top-strip,.rental-site-header .header-nav,.rental-site-header .main-nav){background:var(--home-header);border-color:var(--home-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-site-header .main-nav>a,.district-navigation>button,.about-navigation>button,.rental-band-contact>.top-strip-phone,.favourites-trigger,.rental-brand .brand-tagline,.rental-site-header .top-strip-actions>.staff-login-link,.rental-site-header .top-strip-actions>.customer-login-link){color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-band-contact>.top-strip-phone svg,.hero-location svg,.hero-note>svg,.rental-area-card svg){color:var(--home-copper)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.back-navigation,.rental-requirements-trigger,.favourites-trigger>strong,.site-preferences-trigger){border-color:var(--home-border);background:var(--home-surface);color:var(--home-accent)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.back-navigation,.favourites-trigger>strong,.site-preferences-trigger){border-color:var(--home-border);background:var(--home-surface);color:var(--home-accent)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-preferences-trigger:hover,.site-preferences-trigger[aria-expanded=true],.back-navigation:hover,.icon-button:hover,.district-dropdown>a:hover,.about-dropdown>a:hover,.about-dropdown>a:focus-visible){background:var(--home-elevated);color:var(--home-text);border-color:var(--home-field-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.district-dropdown,.about-dropdown,.favourites-panel,.site-preferences-panel){background:var(--home-surface);color:var(--home-text);border-color:var(--home-border);box-shadow:var(--home-shadow)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.about-dropdown>a,.favourites-panel li small,.rental-site-header .mobile-nav-portals>.staff-login-link){color:var(--home-secondary)}
@@ -119,12 +117,12 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .home-hero-photo-light{display:none}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .home-hero-photo-dark{display:block}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.restored-hero .hero-copy h1,.hero-note strong){color:var(--home-text)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.hero-copy>p,.restored-hero .hero-collection,.hero-note>span:nth-child(2),.popular-search,.popular-search a){color:var(--home-secondary)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.hero-copy>p,.restored-hero .hero-collection,.hero-note>span:nth-child(2)){color:var(--home-secondary)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.hero-note,.hero-photo-label){background:var(--home-surface);border-color:var(--home-border);color:var(--home-text);box-shadow:var(--home-shadow)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .restored-hero .hero-note-icon{background:var(--home-elevated);color:var(--home-accent)}
 
 /* Residential surfaces. Existing geometry, spacing and responsive grids stay. */
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.search-box,.rental-search,.catalogue-filters,.rental-search .search-fields>.search-field,.rental-property-card,.rental-area-card,.rental-info-panel,.listing-author-card,.contact-form-card,.landlord-form-card,.submission-panel,.feedback-review,.homepage-feedback-reviews .feedback-review,.news-card,.vinhomes-card,.vinhomes-project-facts,.commercial-consultancy-grid>article,.property-order-tools,.comparison-panel,.compare-tray,.contact-widget-single,.viewing-card){background:var(--home-surface);border-color:var(--home-border);color:var(--home-text)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.catalogue-filters,.rental-property-card,.rental-area-card,.rental-info-panel,.listing-author-card,.contact-form-card,.landlord-form-card,.submission-panel,.feedback-review,.news-card,.vinhomes-card,.vinhomes-project-facts,.commercial-consultancy-grid>article,.property-order-tools,.comparison-panel,.compare-tray,.contact-widget-single,.viewing-card){background:var(--home-surface);border-color:var(--home-border);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.neighbourhood-section,.bounce-district-section,.angled-district-section,.rental-area-section,.rental-home-contact,.contact-cta,.rental-guide-card,.article-sources,.vinhomes-project-enquiry,.commercial-consultancy,.catalogue-note,.rental-catalogue .catalogue-note,.activity-empty,.activity-photo-grid figure,.contact-enquiry-context,.rental-id,.rental-only-label,.form-info,.form-success>span,.feedback-staff-reply,.listing-author-card>h2,.author-portrait-placeholder,.photo-unavailable,.rental-photo-placeholder,.rental-gallery-empty,.empty-state,.contact-methods>a>span,.handwritten){background:var(--home-surface);border-color:var(--home-border);color:var(--home-secondary)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-guide-card:hover,.rental-guide-card:focus-visible,.news-card:hover,.rental-property-card:hover,.rental-area-card:hover){border-color:var(--home-field-border);box-shadow:var(--home-shadow)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-property-card .property-badges>span,.rental-property-card .property-badges>.property-code,.rental-property-card .save-button,.rental-gallery-count,.detail-gallery .gallery-all,.save-button,.compare-button,.category-tabs button,.activity-tabs>button,.active-filters button,.rental-catalogue .active-filters button,.district-pagination button){background:var(--home-elevated);border-color:var(--home-field-border);color:var(--home-text)}
@@ -265,15 +263,7 @@ html:root[data-home-public][data-home-public="true"][data-home-theme] .rental-ca
   .home-theme-options .rubber-segment__item{forced-color-adjust:auto}
 }
 
-/* Keyword, ID, Staff Studio, and guide search fields share these tokens.
-   Border width stays 1px; focus adds an inner 1px so the outer size does not move.
-   Studio directory fields use a ring because they have no layout border. */
-.rental-search :is(.rental-id-field,.rental-keyword-field) input{
-  background-color:var(--home-input-fill);
-  border:1px solid var(--home-input-border);
-  color:var(--home-input-ink);
-}
-.rental-search :is(.rental-keyword-field,.rental-id-field)>span{color:var(--home-input-icon)}
+/* Staff Studio and guide search fields share the public input palette. */
 .admin-table-tools input{
   border:0;
   background-color:var(--home-input-fill);
@@ -281,11 +271,9 @@ html:root[data-home-public][data-home-public="true"][data-home-theme] .rental-ca
   color:var(--home-input-ink);
 }
 .admin-table-tools>label{color:var(--home-input-icon)}
-.rental-search :is(.rental-id-field,.rental-keyword-field) input::placeholder,
 .admin-table-tools input::placeholder,
 .help-search input::placeholder{color:var(--home-input-placeholder);opacity:1}
 @media (hover:hover) and (pointer:fine){
-  .rental-search :is(.rental-id-field,.rental-keyword-field) input:hover:not(:focus),
   .help-search:hover:not(:focus-within){
     background-color:var(--home-input-fill-hover);
     border-color:var(--home-input-border-hover);
@@ -295,7 +283,6 @@ html:root[data-home-public][data-home-public="true"][data-home-theme] .rental-ca
     box-shadow:0 0 0 1px var(--home-input-border-hover);
   }
 }
-.rental-search :is(.rental-id-field,.rental-keyword-field) input:focus,
 .help-search:focus-within{
   background-color:var(--home-input-fill-focus);
   border-color:var(--home-input-border-focus);
@@ -305,7 +292,6 @@ html:root[data-home-public][data-home-public="true"][data-home-theme] .rental-ca
   background-color:var(--home-input-fill-focus);
   box-shadow:var(--home-input-ring-focus);
 }
-.rental-search :is(.rental-id-field,.rental-keyword-field) input:focus-visible,
 .admin-table-tools input:focus-visible,
 .help-search input:focus-visible{
   outline:2px solid var(--home-input-focus-ring);

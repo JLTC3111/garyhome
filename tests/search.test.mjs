@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterProperties, readFilters } from '../lib/property-search.ts';
+import { budgetForCurrency, filterProperties, readFilters } from '../lib/property-search.ts';
 import { propertyTitle, listingCode, amenityLabel } from '../lib/rentals.ts';
 const home={id:'one',title_en:'A home in Tay Ho',title_vi:'Căn hộ Tây Hồ',address:'Tô Ngọc Vân',district_slug:'tay-ho',property_type:'Apartment',amenities:['Balcony'],status:'published',availability:'on_request',listing_type:'rent',price:600,bedrooms:2,featured:false,sort_order:0,created_at:'2026-10-21'};
 test('Vietnamese search works with and without diacritics',()=>{for(const q of ['tay ho','TÂY HỒ','to ngoc van'])assert.equal(filterProperties([home],{q}).length,1);});
@@ -33,6 +33,14 @@ test('currency budgets and sorting prefer entered prices and convert only missin
  assert.deepEqual(filterProperties(homes,{min:'650',max:'750'},pricing).map(p=>p.id).sort(),['usd','vnd']);
  assert.deepEqual(filterProperties(homes,{sort:'price-low'},pricing).map(p=>p.id),['dual','vnd','usd','unknown']);
  assert.equal(filterProperties([vnd],{currency:'USD',max:'1000'}).length,0);
+});
+test('budget controls and active filters can use the same complete currency quote',()=>{
+ const now=Date.now();
+ const rate={usdToVnd:25000,updatedAt:new Date(now-1000).toISOString(),nextUpdateAt:new Date(now+86400000).toISOString()};
+ const budget={min:'600',max:'900',currency:'USD'};
+ assert.deepEqual(budgetForCurrency(budget,'VND',rate),{min:'15000000',max:'22500000',currency:'VND'});
+ assert.deepEqual(budgetForCurrency(budget,'VND',null),budget);
+ assert.deepEqual(budgetForCurrency({},'VND',null),{min:'',max:'',currency:'VND'});
 });
 test('sale searches never include rentals and no-match searches return an empty result',()=>{assert.equal(filterProperties([home],{listing:'sale'}).length,0);assert.equal(filterProperties([home],{q:'nonexistent'}).length,0);});
 

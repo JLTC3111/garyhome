@@ -17,9 +17,6 @@
 .site-select-option[data-selected]{font-weight:600;color:#314f3e}
 .site-select-option[data-disabled]{opacity:.45;pointer-events:none}
 .site-select-indicator{display:flex;flex-shrink:0;color:#507039}
-.search-fields>label.search-field{min-height:96px}
-.search-fields>.search-field>.site-select-trigger{min-height:44px;padding:10px 11px;background:#fafcf7;border-color:#b7c5a9;font-size:14px}
-.search-fields>.search-field>.site-select-trigger:hover{background:#f1f5e9;border-color:#879c74}
 .catalogue-filters .site-select-trigger{font-size:12px}
 .advanced-filters .site-select-trigger,.account-details-form .site-select-trigger{margin-top:7px}
 .results-bar .site-select-trigger{width:190px;min-height:38px;font-size:11px;padding:8px 10px}
@@ -28,7 +25,7 @@
 .account-details-form .site-select-trigger{min-height:46px;background:var(--paper)}
 .team-member-actions>.site-select-trigger{width:140px;max-width:100%;min-height:36px;font-size:11px;padding:7px 9px}
 @media(max-width:680px){
-  .site-select-trigger,.search-fields>.search-field>.site-select-trigger,.editor-form .site-select-trigger{font-size:16px}
+  .site-select-trigger,.editor-form .site-select-trigger{font-size:16px}
   .site-select-option{min-height:44px;font-size:14px}
   .results-bar .site-select-trigger{width:160px;font-size:11px}
   .admin-table-tools>.site-select-trigger{font-size:12px;min-width:125px}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Globe2, X, Sun, Moon, Clock } from "lucide-react";
+import { SlidersHorizontal, X, Sun, Moon, Clock } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { isHomeTheme, isHomeThemePath } from "@/lib/public-theme";
 import { useHomeAppearance } from "./public-theme-provider";
@@ -59,7 +59,7 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
       if (open) dismiss();
       else { onOpen?.(); setVisibility("open"); }
     }}>
-      <Globe2 size={21} aria-hidden="true"/>{triggerText && <span className="listing-tool-label">{triggerText}</span>}
+      <SlidersHorizontal size={21} aria-hidden="true"/>{triggerText && <span className="listing-tool-label">{triggerText}</span>}
       {unread > 0 && <span className="site-preferences-unread" aria-hidden="true"/>}
     </button>
     <div id={id} ref={panel} hidden={!open} inert={!open} className="site-preferences-panel" role={open ? "dialog" : undefined} aria-modal={open ? false : undefined} aria-label={label}>
@@ -69,11 +69,11 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
       {showTheme && <fieldset className="home-theme-preferences"><legend>{appearance}</legend><RubberSegment className="site-preferences-options home-theme-options" items={[
         {value:"light",label:t("Light","Sáng"),icon:<Sun size={15} aria-hidden="true"/>},
         {value:"dark",label:t("Dark","Tối"),icon:<Moon size={15} aria-hidden="true"/>},
-        {value:"automatic",label:t("Automatic","Tự động"),icon:<Clock size={15} aria-hidden="true"/>}
+        {value:"automatic",label:t("Auto","Tự động"),icon:<Clock size={15} aria-hidden="true"/>}
       ]} value={preference} onChange={value => {
         if (!isHomeTheme(value)) return;
         setTheme(value);
-      }} aria-label={t("Color theme","Chế độ giao diện")}/>{!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Automatic uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}</fieldset>}
+      }} aria-label={t("Color theme","Chế độ giao diện")}/>{!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}</fieldset>}
       {notifications?.render(close)}
     </div>
   </div>;

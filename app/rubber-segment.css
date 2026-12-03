@@ -63,6 +63,7 @@
   cursor: pointer;
   outline: none;
   transition:
+    color 160ms ease,
     opacity 160ms ease,
     transform 160ms var(--rs-ease-out);
 }

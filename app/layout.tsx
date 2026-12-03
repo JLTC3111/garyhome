@@ -43,7 +43,7 @@ import { InteractionProvider } from "@/components/interaction-provider";
 import { Header, Footer } from "@/components/site-shell";
 import { DocumentTitle } from "@/components/document-title";
 import { PublicThemeProvider } from "@/components/public-theme-provider";
-import { PUBLIC_THEME_SCOPE_BOOTSTRAP } from "@/lib/public-theme";
+import { HOME_THEME_PREFERENCE_BOOTSTRAP, PUBLIC_THEME_SCOPE_BOOTSTRAP } from "@/lib/public-theme";
 import { publicContentPath } from "@/lib/public-content";
 import { mayShowSeedContent } from "@/lib/server";
 import { localHomePortalOrigins } from "@/lib/site-origin";
@@ -79,7 +79,7 @@ export default async function RootLayout({
     // The head bootstrap can add the temporary language-pending attribute before
     // hydration. Limit this escape hatch to the intentional root attributes.
     <html lang={initialLanguage} data-home-public={initial.publicPath ? "true" : "false"} suppressHydrationWarning>
-      <head><link rel="preload" href="/fonts/be-vietnam-pro-regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="preload" href="/fonts/be-vietnam-pro-medium.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="stylesheet" href="/fonts/fonts.css"/><script id="gary-language-bootstrap" dangerouslySetInnerHTML={{__html:LANGUAGE_BOOTSTRAP}}/><script id="gary-home-theme-scope" dangerouslySetInnerHTML={{__html:PUBLIC_THEME_SCOPE_BOOTSTRAP}}/><style>{`html[data-language-pending] body{visibility:hidden}`}</style></head>
+      <head><script id="gary-home-theme-bootstrap" dangerouslySetInnerHTML={{__html:HOME_THEME_PREFERENCE_BOOTSTRAP}}/><script id="gary-home-theme-scope" dangerouslySetInnerHTML={{__html:PUBLIC_THEME_SCOPE_BOOTSTRAP}}/><link rel="preload" href="/fonts/be-vietnam-pro-regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="preload" href="/fonts/be-vietnam-pro-medium.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="stylesheet" href="/fonts/fonts.css"/><script id="gary-language-bootstrap" dangerouslySetInnerHTML={{__html:LANGUAGE_BOOTSTRAP}}/><style>{`html[data-language-pending] body{visibility:hidden}`}</style></head>
       <body><PublicThemeProvider><InteractionProvider><SiteProvider initial={initial} initialLanguage={initialLanguage} initialCurrency={initialCurrency}><DocumentTitle/><a className="skip-link" href="#main-content">{initialLanguage==="vi"?"Đến nội dung chính":"Skip to content"}</a><Header /><main id="main-content">{children}</main><Footer /></SiteProvider></InteractionProvider></PublicThemeProvider></body>
     </html>
   );

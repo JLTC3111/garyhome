@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import TestRenderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
 import * as localizedRoutes from '../lib/localized-routes.ts';
@@ -32,103 +31,82 @@ function loadProvider(imports = {}) {
   }).PublicThemeProvider;
 }
 
-test('actual next-themes SSR output resolves stored and system themes before the readable page content', () => {
-  const Provider = loadProvider();
-  const html = renderToStaticMarkup(React.createElement(Provider, null,
-    React.createElement('h1', null, 'A place to call home.'), React.createElement('p', null, 'Một nơi để gọi là nhà.')
-  ));
-  const preferenceScript = /<script[^>]*id="gary-home-theme-preference"[^>]*>([\s\S]*?)<\/script>/.exec(html);
-  const script = /<script[^>]*id="gary-home-theme-bootstrap"[^>]*>([\s\S]*?)<\/script>/.exec(html);
-  assert.ok(preferenceScript && script, 'the preference and next-themes bootstraps are present');
-  assert.ok(html.indexOf(preferenceScript[0]) < html.indexOf(script[0]), 'the shared cookie takes precedence before next-themes runs');
-  assert.ok(html.indexOf(script[0]) < html.indexOf('<h1>'), 'theme resolves before the page is painted');
-  assert.match(html, /<h1>A place to call home\.<\/h1>/);
-  assert.match(html, /Một nơi để gọi là nhà/);
-  for (const [stored, systemDark, expected, cookie = '', storageBlocked = false] of [
-    [null, false, 'light'], [null, true, 'dark'], ['system', true, 'dark'], ['system', false, 'light'],
-    ['light', true, 'light'], ['dark', false, 'dark'], ['invalid', true, 'dark'],
-    ['light', false, 'dark', `${key}=dark`], [null, true, 'light', `another=1; ${key}=light`],
-    ['dark', false, 'light', `${key}=system; another=1`], ['dark', false, 'dark', `${key}=invalid`],
-    [null, false, 'dark', `${key}=dark`, true]
+function browser({stored=null,cookie='',systemDark=false,hour=12,hostname='www.garyhome.vn',storageBlocked=false}={}) {
+  const media = new EventTarget(), document = new EventTarget(), window = new EventTarget();
+  const attributes = {}, cookieWrites = [], scheduled = new Map();
+  let timer = 0;
+  media.matches = systemDark;
+  document.documentElement = {dataset:{},style:{},setAttribute(name,value){attributes[name]=value;}};
+  Object.defineProperty(document,'cookie',{get:()=>cookie,set:value=>{cookie=value;cookieWrites.push(value);}});
+  window.location = {hostname,protocol:hostname==='localhost'?'http:':'https:'};
+  window.cookieStore = new EventTarget();
+  window.matchMedia = () => media;
+  window.setTimeout = fn => {scheduled.set(++timer,fn);return timer;};
+  window.clearTimeout = id => scheduled.delete(id);
+  const Date = class {getHours(){return hour;}static now(){return 0;}};
+  vm.runInNewContext(preferences.HOME_THEME_PREFERENCE_BOOTSTRAP,{window,document,Event,Date,localStorage:{
+    getItem(name){assert.equal(name,key);if(storageBlocked)throw Error('Storage unavailable');return stored;},
+    setItem(name,value){assert.equal(name,key);if(storageBlocked)throw Error('Storage unavailable');stored=value;},
+  }});
+  return {window,document,media,attributes,cookieWrites,stored:()=>stored,timers:()=>scheduled.size,
+    advance(value){hour=value;const frame=[...scheduled.values()];frame.forEach(fn=>fn());}};
+}
+
+test('Home sets the resolved appearance in the head before content, even without storage',()=>{
+  const layout=fs.readFileSync(new URL('../app/layout.tsx',import.meta.url),'utf8');
+  assert.ok(layout.indexOf('id="gary-home-theme-bootstrap"') < layout.indexOf('<body>'));
+  for (const [stored,systemDark,expected,cookie='',storageBlocked=false] of [
+    [null,false,'light'],[null,true,'dark'],['system',true,'dark'],['system',false,'light'],
+    ['light',true,'light'],['dark',false,'dark'],['invalid',true,'dark'],
+    ['light',false,'dark',`${key}=dark`],[null,true,'light',`another=1; ${key}=light`],
+    ['dark',false,'light',`${key}=system; another=1`],['dark',false,'dark',`${key}=invalid`],
+    [null,false,'dark',`${key}=dark`,true],['automatic',true,'light'],
   ]) {
-    const attributes = {};
-    let localTheme = stored;
-    const root = { setAttribute(name, value) { attributes[name] = value; }, style: {} };
-    const environment = vm.createContext({
-      document: { cookie, documentElement: root },
-      window: { matchMedia: query => ({ matches: query === '(prefers-color-scheme: dark)' && systemDark }) },
-      localStorage: {
-        getItem(name) { assert.equal(name, key); if (storageBlocked) throw new Error('Storage blocked'); return localTheme; },
-        setItem(name, value) { assert.equal(name, key); localTheme = value; },
-        removeItem(name) { assert.equal(name, key); localTheme = null; }
-      }
-    });
-    vm.runInContext(preferenceScript[1], environment);
-    vm.runInContext(script[1], environment);
-    assert.equal(attributes['data-home-theme'], expected, `${stored} / system dark=${systemDark} / ${cookie}`);
-    assert.equal(root.style.colorScheme, undefined, 'route styles control the native color scheme');
+    const h=browser({stored,systemDark,cookie,storageBlocked});
+    assert.equal(h.attributes['data-home-theme'],expected,`${stored} / ${cookie}`);
+    assert.equal(h.document.documentElement.style.colorScheme,undefined,'route styles control the native color scheme');
+  }
+  assert.equal(browser().cookieWrites.length,0,'an implicit System default creates no cookie');
+});
+
+test('Home System follows OS, Automatic follows local time and explicit choices persist',()=>{
+  const h=browser({stored:'system',systemDark:true,hour:12});
+  const resolved=()=>h.attributes['data-home-theme'];
+  assert.equal(resolved(),'dark');
+  h.window.setGaryHomeTheme('automatic');assert.equal(resolved(),'light');assert.equal(h.timers(),1);
+  h.advance(18);assert.equal(resolved(),'dark');h.advance(6);assert.equal(resolved(),'light');
+  h.window.setGaryHomeTheme('light');assert.equal(h.stored(),'light');assert.equal(h.timers(),0);
+  h.media.dispatchEvent(new Event('change'));assert.equal(resolved(),'light');
+  h.window.setGaryHomeTheme('system');assert.equal(resolved(),'dark');
+  h.media.matches=false;h.media.dispatchEvent(new Event('change'));assert.equal(resolved(),'light');
+});
+
+test('Home migrates saved choices and synchronizes cookies on supported production hosts',()=>{
+  for (const hostname of ['www.garyhome.vn','staff.garyhome.vn','preview.example.org','localhost']) {
+    const h=browser({hostname,stored:'light'});
+    const base=`${key}=light; Path=/; Max-Age=31536000; SameSite=Lax`;
+    const suffix=hostname.endsWith('.garyhome.vn')?'; Domain=garyhome.vn; Secure':hostname==='localhost'?'':'; Secure';
+    assert.equal(h.cookieWrites[0],base+suffix);
+    h.document.cookie=`${key}=dark`;
+    h.window.cookieStore.dispatchEvent(Object.assign(new Event('change'),{changed:[{name:key}]}));
+    assert.equal(h.attributes['data-home-theme'],'dark');
+    h.document.cookie=`${key}=light`;
+    h.window.dispatchEvent(new Event('pageshow'));
+    assert.equal(h.attributes['data-home-theme'],'light');
   }
 });
 
-test('the preference cookie shares only the production Gary Home domain', () => {
-  const cookieWrites = [];
-  const document = { set cookie(value) { cookieWrites.push(value); } };
-  const window = { location: {} };
-  const { persistHomeTheme } = loadSource('../lib/public-theme.ts', themeImports, { document, window });
-  for (const hostname of ['www.garyhome.vn', 'staff.garyhome.vn', 'preview.example.org', 'localhost']) {
-    window.location = { hostname, protocol: hostname === 'localhost' ? 'http:' : 'https:' };
-    persistHomeTheme('system');
+test('client navigation keeps the existing Home route theme scope',async t=>{
+  const prior=globalThis.document;
+  globalThis.document={documentElement:{dataset:{}}};
+  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  let pathname='/en',renderer;
+  const Provider=loadProvider({'next/navigation':{usePathname:()=>pathname}});
+  t.after(async()=>{await act(async()=>renderer?.unmount());globalThis.document=prior;delete globalThis.IS_REACT_ACT_ENVIRONMENT;});
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(Provider));});
+  for (const [route,scope] of [['/account','true'],['/saved','true'],['/admin','false']]) {
+    pathname=route;
+    await act(async()=>renderer.update(React.createElement(Provider)));
+    assert.equal(document.documentElement.dataset.homePublic,scope);
   }
-  const base = `${key}=system; Path=/; Max-Age=31536000; SameSite=Lax`;
-  assert.deepEqual(cookieWrites, [base + '; Domain=garyhome.vn; Secure', base + '; Domain=garyhome.vn; Secure', base + '; Secure', base]);
-});
-
-test('the provider migrates a stored choice and adopts shared updates on cookie changes and page return', async t => {
-  const browser = new EventTarget();
-  browser.location = { hostname: 'staff.garyhome.vn', protocol: 'https:' };
-  browser.cookieStore = new EventTarget();
-  const cookieDocument = { cookie: '', documentElement: { dataset: {} } };
-  const globals = { window: browser, document: cookieDocument, localStorage: { getItem: () => 'dark' }, IS_REACT_ACT_ENVIRONMENT: true };
-  const previous = Object.fromEntries(Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true });
-
-  const changes = [];
-  const context = React.createContext();
-  let pathname = '/en';
-  const Provider = loadProvider({ 'next/navigation': { usePathname: () => pathname }, 'next-themes': {
-    ThemeProvider: ({ children }) => {
-      const [theme, setTheme] = React.useState('dark');
-      return React.createElement(context.Provider, { value: { theme, setTheme: value => { changes.push(value); setTheme(value); } } }, children);
-    },
-    useTheme: () => React.useContext(context)
-  } });
-  let renderer;
-  t.after(async () => {
-    await act(async () => renderer?.unmount());
-    for (const [name, descriptor] of Object.entries(previous)) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else delete globalThis[name];
-    }
-  });
-  await act(async () => { renderer = TestRenderer.create(React.createElement(Provider)); });
-  for (const [route, scope] of [['/account', 'true'], ['/saved', 'true'], ['/admin', 'false']]) {
-    pathname = route;
-    await act(async () => renderer.update(React.createElement(Provider)));
-    assert.equal(cookieDocument.documentElement.dataset.homePublic, scope, route);
-  }
-  assert.match(cookieDocument.cookie, new RegExp(`^${key}=dark;`));
-  assert.deepEqual(changes, []);
-
-  const cookieChanged = name => browser.cookieStore.dispatchEvent(Object.assign(new Event('change'), { changed: [{ name }] }));
-  cookieDocument.cookie = `${key}=light`;
-  cookieChanged('another-cookie');
-  assert.deepEqual(changes, []);
-  await act(async () => cookieChanged(key));
-  cookieDocument.cookie = `${key}=system`;
-  await act(async () => browser.dispatchEvent(new Event('focus')));
-  cookieDocument.cookie = `${key}=dark`;
-  await act(async () => browser.dispatchEvent(new Event('pageshow')));
-  cookieDocument.cookie = `${key}=invalid`;
-  browser.dispatchEvent(new Event('pageshow'));
-  assert.deepEqual(changes, ['light', 'system', 'dark']);
 });

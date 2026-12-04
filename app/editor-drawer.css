@@ -196,6 +196,9 @@
   [data-listing-drawer] .editor-form .property-slug-field textarea{min-height:50px;line-height:1.45}
   [data-listing-drawer] .editor-scroll-body .listing-editor-actions{grid-template-columns:repeat(2,minmax(0,1fr));justify-content:stretch;gap:8px;margin-top:8px;padding-block:6px max(8px,env(safe-area-inset-bottom,0px))}
   [data-listing-drawer] .listing-editor-actions>.button{min-height:44px;font-size:13px}
+  [data-listing-drawer] .editor-scroll-body .listing-editor-actions:has(>[data-hold-to-confirm]){
+    grid-template-columns:repeat(2,minmax(max-content,1fr));
+  }
   .listing-action-wide{display:none}
   .listing-action-short{display:inline}
   [data-listing-keyboard] .editor-scroll-body{scroll-padding-block-end:12px}

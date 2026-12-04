@@ -4,7 +4,8 @@ import {useEffect,useId,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,FileCheck,RefreshCw,Search,Shield,Trash2} from "lucide-react";
 import {mediaBatchSize} from "@/lib/home-media-trash";
 import {MediaReviewFile,reviewFilename} from "./media-review-file";
-import {MediaActionButton,MediaDeleteButton,MediaSearchField,MediaSelectionControls,useMediaSelection} from "./media-selection";
+import {MediaActionButton,MediaSearchField,MediaSelectionControls,useMediaSelection} from "./media-selection";
+import { HoldToCleanup } from "./hold-to-confirm";
 import {useSite} from "./site-context";
 
 type ReviewRequest = <T>(payload:Record<string,unknown>)=>Promise<T>;
@@ -365,7 +366,7 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
           <label>{t("Custody evidence reference","Tham chiếu bằng chứng nguồn")}<input name={"evidence-"+index} required minLength={3} maxLength={240}/></label>
         </fieldset>)}
         <div className="storage-media-actions">
-          <MediaDeleteButton variant="archive" disabled={block} onHold={()=>void moveToTrash()}>{t("Confirm move to Trash","Xác nhận chuyển vào Thùng rác")}</MediaDeleteButton>
+          <HoldToCleanup className="storage-media-button" variant="archive" disabled={block} onHold={moveToTrash}/>
           <button type="button" className="text-link" disabled={working} onClick={()=>setTrashRows([])}>{t("Cancel","Hủy")}</button>
         </div>
       </form>

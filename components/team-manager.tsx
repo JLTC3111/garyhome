@@ -103,6 +103,6 @@ export function TeamManager({draft,setDraft}:{draft:TeamDraft;setDraft:(draft:Te
    })}
    {!members.length&&!loading&&<p>{text("No team members loaded. Refresh the directory to try again.")}</p>}{next&&<button type="button" className="button button-outline" disabled={loading||!!busy} onClick={()=>void load(next)}>{text("Load more")}</button>}
   </section>
-  <AnimatePresence initial={false}>{removing&&<DeleteConfirmation title={text("Delete staff access?")} target={removing.display_name+" · "+removing.email} description={text("This removes the staff assignment. The person’s customer account and customer history are preserved.")} busy={!!busy} error={error?text(error):""} onCancel={()=>{setRemoving(null);setError("");}} onConfirm={()=>void remove()} confirmLabel={text("Delete access")}/>}</AnimatePresence>
+  <AnimatePresence initial={false}>{removing&&<DeleteConfirmation title={text("Delete staff access?")} target={removing.display_name+" · "+removing.email} description={text("This removes the staff assignment. The person’s customer account and customer history are preserved.")} busy={!!busy} error={error?text(error):""} onCancel={()=>{setRemoving(null);setError("");}} holdAction="revoke" onConfirm={remove}/>}</AnimatePresence>
  </div>;
 }

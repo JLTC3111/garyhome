@@ -15,6 +15,7 @@ import { StorageMediaPanel } from "./gallery-recovery-panel";
 import { StorageOrphanReview } from "./storage-orphan-review";
 import { MediaReviewFile } from "./media-review-file";
 import { MediaActionButton, MediaDeleteButton, MediaSearchField, MediaSelectionControls, useMediaSelection } from "./media-selection";
+import { HoldToRelease } from "./hold-to-confirm";
 import { MediaRemovalProgress, MediaVerificationProgress } from "./media-removal-progress";
 import { StorageAutomaticCleanup, StorageCleanupFlow, StorageManualButton, StorageOverview,
   type CleanupPolicies, type CleanupPolicy } from "./storage-media-controls";
@@ -540,10 +541,10 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
   async function setCleanupPolicy(policy:CleanupPolicy,enabled:boolean) {
     if(flight.current||overviewLoading||checkingUnused||reviewWorking)return;
     if(enabled&&!window.confirm(policy==="detached"?
-      t("Enable scheduled permanent deletion for detached media and File Trash after their 48-hour recovery period?",
-        "Bật lịch xóa vĩnh viễn tệp đã gỡ và tệp trong Thùng rác sau thời hạn khôi phục 48 giờ?"):
-      t("Enable scheduled permanent deletion for Referenced Unused files after their 96-hour retention period?",
-        "Bật lịch xóa vĩnh viễn tệp chưa sử dụng sau thời hạn lưu giữ 96 giờ?")))return;
+      t("Enable scheduled permanent deletion for detached media and File Trash after their 48-hour recovery period? Eligible files already past that period can be deleted on the next run.",
+        "Bật lịch xóa vĩnh viễn tệp đã gỡ và tệp trong Thùng rác sau thời hạn khôi phục 48 giờ? Tệp đã quá hạn và đủ điều kiện có thể bị xóa ở lượt chạy tiếp theo."):
+      t("Enable scheduled permanent deletion for Referenced Unused files after their 96-hour retention period? Eligible files already past that period can be deleted on the next run.",
+        "Bật lịch xóa vĩnh viễn tệp chưa sử dụng sau thời hạn lưu giữ 96 giờ? Tệp đã quá hạn và đủ điều kiện có thể bị xóa ở lượt chạy tiếp theo.")))return;
     await work("cleanup_policy",async()=>{
       try{
         const policies=await requestMedia<CleanupPolicies>({action:"set_cleanup_policy",policy,enabled,confirm:enabled});
@@ -1166,7 +1167,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
             "Nhấn giữ để chuyển tệp đủ điều kiện từ lần quét gần nhất. Hạn khôi phục đã ghi vẫn áp dụng.")}
           busy={busy==="trash"}
           disabled={!!trashReason} reasonId={controlHint(trashReason)}
-          onClick={()=>void manage("trash")}/>
+          onClick={()=>manage("trash")}/>
       </div>
     </section>
     <MediaVerificationProgress observation={observation} target={observationTarget} checking={checkingUnused}
@@ -1241,7 +1242,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
             selectAll={()=>void selectAllTargets("unused_listing")} selectPage={()=>unusedSelection.add(unusedPageEligible)}
             clearPage={()=>unusedSelection.remove(unusedPageEligible.map(trashId))} clear={unusedSelection.clear}>
             <MediaDeleteButton disabled={!!unusedBulkReason}
-              aria-describedby={unusedBulkReason?`${id}-unused-bulk`:undefined} onHold={()=>void purgeFiles(unusedSelection.rows)}>{t("Permanently delete selected","Xóa vĩnh viễn mục đã chọn")}</MediaDeleteButton>
+              aria-describedby={unusedBulkReason?`${id}-unused-bulk`:undefined} hasWarning onHold={()=>purgeFiles(unusedSelection.rows)}>{t("Hold to delete selected","Giữ để xóa mục đã chọn")}</MediaDeleteButton>
             {unusedBulkReason&&<small id={`${id}-unused-bulk`} className={noVerifiedFiles&&viewAllowsSelection&&unusedBulkReason===noVerifiedHint?"sr-only":undefined}>{unusedBulkReason}</small>}
           </MediaSelectionControls>}
           {page?.available&&(page.counts||holdView)&&fileFilter!=="released"&&(fileFilter==="recovery"||recoverySelection.rows.length>0)&&
@@ -1255,11 +1256,11 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
               clearReason={recoverySelectionReason||(!recoverySelection.rows.length?noRecoverySelection:"")}
               selectAll={()=>void selectAllRecovery()} selectPage={()=>recoverySelection.add(recoveryPageTargets)}
               clearPage={()=>recoverySelection.remove(recoveryPageTargets.map(recoveryId))} clear={recoverySelection.clear}>
-              <MediaActionButton icon={LockKeyholeOpen} tone="warning" disabled={!!recoverySelectionReason||!recoverySelection.rows.length}
-                onClick={()=>void updateRecovery(recoverySelection.rows,false)}>{t("Release selected holds","Bỏ giữ mục đã chọn")}</MediaActionButton>
+              <HoldToRelease className="storage-media-button" icon={LockKeyholeOpen} disabled={!!recoverySelectionReason||!recoverySelection.rows.length}
+                hasWarning onHold={()=>updateRecovery(recoverySelection.rows,false)}/>
               <MediaDeleteButton disabled={!!recoveryDeleteReason||!recoverySelection.rows.length}
                 aria-describedby={recoveryDeleteReason?`${id}-recovery-delete`:undefined}
-                onHold={()=>void updateRecovery(recoverySelection.rows,true)}>{t("Release holds & delete selected","Bỏ giữ và xóa mục đã chọn")}</MediaDeleteButton>
+                hasWarning onHold={()=>updateRecovery(recoverySelection.rows,true)}>{t("Hold to release & delete","Giữ để bỏ giữ và xóa")}</MediaDeleteButton>
               {(recoveryDeleteReason||!recoverySelection.rows.length)&&<small id={`${id}-recovery-delete`}>{recoveryDeleteReason||noRecoverySelection}</small>}
             </MediaSelectionControls>}
           {page?.available&&holdView&&fileFilter==="released"&&
@@ -1289,7 +1290,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
         {selected==="trash_page"&&<>
           <div className="storage-media-actions">
             <MediaDeleteButton icon={busy==="run"?LoaderCircle:Trash2} aria-busy={busy==="run"||undefined} aria-describedby={controlHint(runReason)}
-              disabled={!!runReason} onHold={()=>void manage("run")}>{t("Permanently delete expired files","Xóa vĩnh viễn tệp hết hạn")}</MediaDeleteButton>
+              disabled={!!runReason} hasWarning onHold={()=>manage("run")}>{t("Hold to delete expired files","Giữ để xóa tệp hết hạn")}</MediaDeleteButton>
           </div>
           <MediaSearchField label={t("Filter this page by filename","Lọc trang này theo tên tệp")}
             placeholder={t("Filter this page by filename","Lọc trang này theo tên tệp")} value={trashFilter} disabled={!!busy}
@@ -1301,7 +1302,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
             selectAll={()=>void selectAllTargets()} selectPage={()=>trashSelection.add(pageEligible)}
             clearPage={()=>trashSelection.remove(pageEligible.map(trashId))} clear={trashSelection.clear}>
             <MediaDeleteButton aria-describedby={bulkReason?`${id}-bulk`:undefined} disabled={!!bulkReason}
-              onHold={()=>void purgeFiles(trashSelection.rows)}>{t("Permanently delete selected","Xóa vĩnh viễn mục đã chọn")}</MediaDeleteButton>
+              hasWarning onHold={()=>purgeFiles(trashSelection.rows)}>{t("Hold to delete selected","Giữ để xóa mục đã chọn")}</MediaDeleteButton>
             {bulkReason&&<small id={`${id}-bulk`}>{bulkReason}</small>}
           </MediaSelectionControls>
           {!!page?.items.length&&!visibleTrash.length&&<p className="storage-media-empty">{t("No filenames on this page match the filter.","Không có tên tệp trên trang này khớp bộ lọc.")}</p>}
@@ -1333,10 +1334,9 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
               const action=released?<MediaActionButton icon={LockKeyhole} tone="warning" disabled={!!releasedSelectionReason}
                 aria-label={t("Reinstate hold for "+name,"Giữ lại "+name)} onClick={()=>void reinstateHolds([released])}>
                 {t("Reinstate hold","Giữ lại")}
-              </MediaActionButton>:recovery?<MediaActionButton icon={LockKeyholeOpen} tone="warning" disabled={!!recoveryReason}
-                aria-label={t("Release hold for "+name,"Bỏ giữ "+name)} onClick={()=>void updateRecovery([recovery],false)}>
-                {t("Release hold","Bỏ giữ")}
-              </MediaActionButton>:null;
+              </MediaActionButton>:recovery?<HoldToRelease className="storage-media-button" icon={LockKeyholeOpen} disabled={!!recoveryReason}
+                iconLabel={t(`Hold to release · ${name}`,`Giữ để bỏ giữ · ${name}`)}
+                hasWarning onHold={()=>updateRecovery([recovery],false)}/>:null;
               return <MediaReviewFile key={row.bucket+"/"+row.name} file={{bucket:row.bucket,path:row.name,bytes:row.bytes,listingCode:row.listing_code}}
                 status={released?{tone:"released",label:t("Released hold","Đã bỏ giữ")}:{tone:"active",label:t("Active hold","Đang giữ")}}
                 id={row.object_id} version={row.object_version??item?.version} checked={checked}
@@ -1355,7 +1355,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
                     <MediaDeleteButton disabled={!!removalBlock}
                       aria-describedby={removalBlock?hint:undefined}
                       iconLabel={t("Release hold and permanently delete "+name,"Bỏ giữ và xóa vĩnh viễn "+name)}
-                      onHold={()=>void updateRecovery([recovery],true)}>{t("Release hold & delete","Bỏ giữ và xóa")}</MediaDeleteButton>
+                      hasWarning onHold={()=>updateRecovery([recovery],true)}>{t("Hold to release & delete","Giữ để bỏ giữ và xóa")}</MediaDeleteButton>
                   </>}
                 </>}/>
             }
@@ -1396,18 +1396,18 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
                 {released?<MediaActionButton icon={LockKeyhole} tone="warning" disabled={!!releasedSelectionReason}
                   aria-label={t(`Reinstate hold for ${name}`,`Giữ lại ${name}`)}
                   onClick={()=>void reinstateHolds([released])}>{t("Reinstate hold","Giữ lại")}</MediaActionButton>:
-                  recovery?<><MediaActionButton icon={LockKeyholeOpen} tone="warning" disabled={!!recoveryReason}
-                  aria-label={t(`Release hold for ${name}`,`Bỏ giữ ${name}`)}
-                  onClick={()=>void updateRecovery([recovery],false)}>{t("Release hold","Bỏ giữ")}</MediaActionButton>
+                  recovery?<><HoldToRelease className="storage-media-button" icon={LockKeyholeOpen} disabled={!!recoveryReason}
+                  iconLabel={t(`Hold to release · ${name}`,`Giữ để bỏ giữ · ${name}`)}
+                  hasWarning onHold={()=>updateRecovery([recovery],false)}/>
                   <MediaDeleteButton disabled={!!removalBlock} aria-describedby={removalHint}
                     iconLabel={t(`Release hold and permanently delete ${name}`,`Bỏ giữ và xóa vĩnh viễn ${name}`)}
-                    onHold={()=>void updateRecovery([recovery],true)}>{t("Release hold & delete","Bỏ giữ và xóa")}</MediaDeleteButton>
+                    hasWarning onHold={()=>updateRecovery([recovery],true)}>{t("Hold to release & delete","Giữ để bỏ giữ và xóa")}</MediaDeleteButton>
                 </>:row.reason==="owner_hold"&&row.object_id&&row.etag&&row.bytes!==null?
-                  <MediaActionButton icon={LockKeyholeOpen} tone="warning" disabled={panelWorking}
-                    onClick={()=>void releaseReviewHold(row)}>{t("Release protection","Bỏ bảo vệ")}</MediaActionButton>:
+                  <HoldToRelease className="storage-media-button" icon={LockKeyholeOpen} disabled={panelWorking}
+                    hasWarning onHold={()=>releaseReviewHold(row)}/>:
                   <MediaDeleteButton
                   iconLabel={t(`Permanently delete ${name}`,`Xóa vĩnh viễn ${name}`)} disabled={!!removalBlock} aria-describedby={removalHint}
-                  onHold={()=>{if(target)void purgeFiles([target]);}}>{t("Permanently delete now","Xóa vĩnh viễn ngay")}</MediaDeleteButton>}
+                  hasWarning onHold={()=>{if(target)return purgeFiles([target]);}}>{t("Hold to delete","Giữ để xóa")}</MediaDeleteButton>}
               </div>
             </li>;
           })}
@@ -1457,7 +1457,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
                 </span>
                 <span tabIndex={deleteReason?0:undefined} aria-describedby={deleteReason?deleteHint:undefined}>
                   <MediaDeleteButton disabled={!!deleteReason}
-                    onHold={()=>{if(isTrashTarget(item))void purgeFiles([item]);}}>{t("Permanently delete now","Xóa vĩnh viễn ngay")}</MediaDeleteButton>
+                    hasWarning onHold={()=>{if(isTrashTarget(item))return purgeFiles([item]);}}>{t("Hold to delete","Giữ để xóa")}</MediaDeleteButton>
                 </span>
               </div>
             </li>;

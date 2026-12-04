@@ -1149,7 +1149,7 @@ test('automatic listing URLs use Vietnamese when English is blank and choose an 
  const h=await harness(t),occupied={...fixture.properties[0],id:'already-used-title-url',slug:'can-ho-dep-o-tay-ho',title_en:'Another listing'};
  h.backend.rows.properties=[...structuredClone(fixture.properties),occupied];await act(async()=>h.site.setContent(previous=>({...previous,properties:[...previous.properties,occupied]})));
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),url=()=>form().findByProps({name:'listing_url'});
  const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  await act(async()=>field('Property title · Vietnamese').props.onChange({target:{value:'Căn hộ đẹp ở Tây Hồ'}}));
@@ -1180,8 +1180,9 @@ test('published listing title edits preserve the existing URL while never-publis
  assert.equal(url().props.value,'https://www.garyhome.vn/homes/final-draft-title-lake-view');
  const publication=form().findAllByType('label').find(node=>node.children.includes('Publication status')).findAll(node=>typeof node.props.onValueChange==='function')[0];
  await act(async()=>publication.props.onValueChange('published'));assert.equal(url().props.value,'https://www.garyhome.vn/homes/final-draft-title-lake-view');
- assert.equal(form().findAllByType('button').find(button=>button.props.type==='submit').props['data-button-variant'],'save');
- await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});
+ const publish=form().findByProps({'data-hold-to-confirm':'publish'});
+ assert.equal(publish.props['data-button-variant'],'publish');
+ await act(async()=>{await publish.parent.props.onHold({form:{reportValidity:()=>true}});await delay(10);});
  assert.equal(h.backend.calls.filter(call=>call.table==='properties').at(-1).payload.slug,'final-draft-title-lake-view');
 });
 
@@ -1529,6 +1530,38 @@ test('opening an enquiry persists read state and preserves a note edited while t
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Close editor'}).props.onClick());
  await act(async()=>row().props.onClick());assert.equal(h.backend.rpcCalls.filter(c=>c.name==='mark_enquiry_read').length,requestCount,'Already-read enquiries need no repeated writes');
 });
+test('a property changing publication status requires confirmation while draft and published edits still submit normally',async t=>{
+ const holdTarget={ownerDocument:{hidden:false},disabled:false,closest:()=>null,form:{reportValidity:()=>true}};
+ const h=await harness(t,{createNodeMock:node=>node.props['data-hold-to-confirm']?holdTarget:null});
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ const original=h.site.content.properties.find(row=>row.status==='published');
+ const open=async()=>{const row=h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(label=>label.findAllByType('a').some(link=>link.children.includes(original.title_en))||label.children.includes(original.title_en)));
+  await act(async()=>row.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());};
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'});
+ const status=()=>form().findAllByType('label').find(node=>node.children.includes('Publication status'))
+  .findAll(node=>typeof node.props.onValueChange==='function')[0];
+ const saved=()=>h.backend.calls.filter(call=>call.table==='properties'&&call.method==='update');
+ await open();
+ assert.equal(form().findByProps({className:'button listing-save',type:'submit'}).props['data-button-variant'],'save');
+ await act(async()=>status().props.onValueChange('draft'));
+ const confirm=form().findAllByType('button').find(node=>node.props['data-hold-to-confirm']==='unpublish');
+ await act(async()=>confirm.props.onClick({detail:1,preventDefault(){},stopPropagation(){}}));
+ await act(async()=>form().props.onSubmit({preventDefault(){}}));
+ assert.equal(saved().length,0,'ordinary clicks and implicit form submission cannot unpublish');
+ const key={key:'Enter',preventDefault(){}};
+ let now=0;
+ t.mock.method(performance,'now',()=>now);
+ t.mock.timers.enable({apis:['setTimeout']});
+ await act(async()=>confirm.props.onKeyDown(key));
+ now+=1500;
+ await act(async()=>t.mock.timers.tick(1500));
+ t.mock.timers.reset();
+ t.mock.restoreAll();
+ await act(async()=>{await delay(5);});
+ assert.deepEqual(saved().map(call=>call.payload.status),['draft']);
+ await open();
+ assert.equal(form().findByProps({className:'button listing-save',type:'submit'}).props['data-button-variant'],'save-draft');
+});
 test('listing deletion requires a full hold and shows the media recovery notice',async t=>{
  const holdTarget={ownerDocument:{hidden:false},disabled:false,closest:()=>null};
  const h=await harness(t,{createNodeMock:node=>node.props['data-hold-to-delete']===''?holdTarget:null});
@@ -1538,7 +1571,8 @@ test('listing deletion requires a full hold and shows the media recovery notice'
  await act(async()=>deleteButton.props.onClick());assert.equal(h.backend.listingDeleteCalls,undefined);
  const dialog=h.renderer.root.findByType('dialog');assert.equal(dialog.props.role,'alertdialog');
  const confirm=()=>dialog.findAllByType('button').find(n=>n.props['data-hold-to-delete']==='');
- assert.equal(confirm().props.onClick,undefined);
+ await act(async()=>confirm().props.onClick({detail:1,preventDefault(){},stopPropagation(){}}));
+ assert.equal(h.backend.listingDeleteCalls,undefined);
  assert.match(dialog.findByProps({id:confirm().props['aria-describedby']}).props.children,/2 seconds/);
  const key=key=>({key,preventDefault(){},stopPropagation(){}});
  let now=0;

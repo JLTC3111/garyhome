@@ -8,6 +8,7 @@ import { ArrowUpRight, Plus, Save, Trash2, Upload, X, RefreshCw } from "lucide-r
 import { useSite } from "./site-context";
 import { SelectField } from "./select-field";
 import { DeleteConfirmation } from "./delete-confirmation";
+import { publicationHold } from "./hold-to-confirm";
 import { canDeleteContent } from "@/lib/staff";
 import { articleText, editorialIssue, editorialSeed, validEditorialUrl, type EditorialArticle, type EditorialKind, type EditorialSection } from "@/lib/editorial";
 
@@ -35,6 +36,8 @@ export function EditorialManager({ kind, upload }: { kind: EditorialKind; upload
   const article = drafts[kind];
   const issueText=(code:keyof typeof editorialMessages)=>t(editorialMessages[code][0],editorialMessages[code][1]);
   const issue = error?.id === article?.id && error ? issueText(error.code) : "";
+  const savedStatus = rows.find(row => row.id === article?.id)?.status;
+  const PublicationButton = article && publicationHold(savedStatus, article.status);
   function change(patch: Partial<EditorialArticle>) { setDrafts(previous => ({ ...previous, [kind]: previous[kind] ? { ...previous[kind]!, ...patch } : null })); }
   function create() {
     const now = new Date().toISOString();
@@ -61,7 +64,9 @@ export function EditorialManager({ kind, upload }: { kind: EditorialKind; upload
       setContent(previous => ({ ...previous, editorial: (previous.editorial ?? editorialSeed).some(row => row.id === saved.id)
         ? (previous.editorial ?? editorialSeed).map(row => row.id === saved.id ? saved : row) : [...(previous.editorial ?? editorialSeed), saved] }));
       setDrafts(previous => ({ ...previous, [key]: previous[key] === submitted ? null : previous[key]?.id === submitted.id ? {...previous[key]!,updated_at:saved.updated_at} : previous[key] }));
-      notice(t(saved.status === "published" ? "Article published on Tips & News." : "Article draft saved.", saved.status === "published" ? "Đã đăng bài trên Cẩm nang & tin tức." : "Đã lưu bản nháp bài viết."));
+      const message = saved.status === "published" ? t("Article published on Tips & News.", "Đã đăng bài trên Cẩm nang & tin tức.")
+        : savedStatus === "published" ? t("Article unpublished.", "Đã gỡ bài viết.") : t("Article draft saved.", "Đã lưu bản nháp bài viết.");
+      notice(message);
     } catch (error) {
       setError({ id: submitted.id, code: error instanceof Error && error.message === "duplicate" ? "duplicate" : error instanceof Error && error.message === "stale" ? "stale" : "save" });
     } finally { setBusy(false); }
@@ -83,7 +88,7 @@ export function EditorialManager({ kind, upload }: { kind: EditorialKind; upload
   return <section className="editorial-workspace">
     <div className="editorial-toolbar"><p>{t("Published articles appear in Tips & News. Drafts are private to the team.", "Bài đã đăng xuất hiện trong Cẩm nang & tin tức. Bản nháp chỉ dành cho đội ngũ.")}</p><div className="editorial-toolbar-actions">{!demo&&<button type="button" className="button button-outline button-small" disabled={busy||loading} onClick={()=>{setLoading(true);void refresh().catch(()=>setError({id:article?.id||"list",code:"load"})).finally(()=>setLoading(false));}}><RefreshCw size={15}/>{loading?t("Refreshing…","Đang tải lại…"):t("Refresh list","Tải lại danh sách")}</button>}<button type="button" className="button button-small" disabled={busy||loading} onClick={create}><Plus size={16}/>{t(kind === "news" ? "New article" : "New rental tip", kind === "news" ? "Thêm tin tức" : "Thêm cẩm nang thuê nhà")}</button></div></div>{error?.id==="list"&&<div className="form-error" role="alert">{issueText(error.code)}</div>}
     <div className="editorial-columns"><div className="admin-panel editorial-list" role="group" aria-label={t("Editorial items", "Danh sách bài viết")}>{rows.map(row => <button key={row.id} type="button" aria-pressed={article?.id === row.id} disabled={busy} onClick={() => { setDrafts(previous => ({ ...previous, [kind]: structuredClone(row) })); setError(null); }}><strong>{articleText(row, "title", language) || t("Untitled draft", "Bản nháp chưa đặt tên")}</strong><span>{t(row.status === "published" ? "Published" : "Draft", row.status === "published" ? "Đã đăng" : "Bản nháp")}</span><small>/tips-and-news/{row.slug}</small></button>)}{!rows.length && <p>{t("No articles yet. Create a draft to begin.", "Chưa có bài viết. Tạo bản nháp để bắt đầu.")}</p>}</div>
-    <div className="admin-panel editorial-editor">{article ? <form className="editor-form" onSubmit={event => { event.preventDefault(); void save(); }}>
+    <div className="admin-panel editorial-editor">{article ? <form className="editor-form" onSubmit={event => { event.preventDefault(); if (!PublicationButton) void save(); }}>
       <header><h2>{t(kind === "news" ? "News article" : "Rental tip", kind === "news" ? "Bài tin tức" : "Cẩm nang thuê nhà")}</h2>{article.status === "published" && rows.some(row => row.id === article.id) && <Link className="text-link" target="_blank" href={`/tips-and-news/${article.slug}`}>{t("View published article", "Xem bài đã đăng")}<ArrowUpRight size={15}/></Link>}</header>
       <PublicUrlField kind="article" name="article_slug" value={article.slug} onChange={slug=>change({slug})}/>
       {(["en", "vi"] as const).map(lang => <fieldset key={lang}><legend>{lang === "en" ? t("English", "Tiếng Anh") : t("Vietnamese", "Tiếng Việt")}</legend><label>{t("Title", "Tiêu đề")}<input name={`article_title_${lang}`} maxLength={240} value={article[`title_${lang}`]} onChange={event => change({ [`title_${lang}`]: event.target.value })}/></label><label>{t("Summary", "Tóm tắt")}<textarea name={`article_summary_${lang}`} rows={3} maxLength={700} value={article[`summary_${lang}`]} onChange={event => change({ [`summary_${lang}`]: event.target.value })}/></label>{kind === "news" && <label>{t("Category", "Chuyên mục")}<input maxLength={100} value={article[`category_${lang}`]} onChange={event => change({ [`category_${lang}`]: event.target.value })}/></label>}</fieldset>)}
@@ -102,8 +107,10 @@ export function EditorialManager({ kind, upload }: { kind: EditorialKind; upload
       <ArticleSeoPanel article={article}/>
       <label>{t("Publication", "Trạng thái đăng")}<SelectField value={article.status} onValueChange={value => change({ status: value as EditorialArticle["status"] })}><option value="draft">{t("Draft · private", "Bản nháp · riêng tư")}</option><option value="published">{t("Published · visible on site", "Đã đăng · hiển thị trên website")}</option></SelectField></label>
       {issue && <div className="form-error" role="alert">{issue}</div>}
-      <div className="editorial-save-actions"><button data-button-variant={article.status==="draft"?"save-draft":"save"} type="submit" className="button" disabled={busy || uploading} aria-busy={busy || undefined}><Save size={16}/>{busy ? t("Saving…", "Đang lưu…") : t("Save article", "Lưu bài viết")}</button>{rows.some(row => row.id === article.id) && canDeleteContent(staffRole) && <button data-button-variant="danger" type="button" className="button button-outline button-danger-outline" disabled={busy} onClick={() => { setError(null); setDeleting(article); }}><Trash2 size={16}/>{t("Delete article", "Xóa bài viết")}</button>}</div>
+      <div className="editorial-save-actions">{PublicationButton?
+        <PublicationButton className="button" icon={Save} variant={article.status==="draft"?"save-draft":"publish"}
+          disabled={busy || uploading} aria-busy={busy || undefined} onHold={button => { if (button.form?.reportValidity()) return save(); }}/>:<button data-button-variant={article.status==="draft"?"save-draft":"save"} type="submit" className="button" disabled={busy || uploading} aria-busy={busy || undefined}><Save size={16}/>{busy ? t("Saving…", "Đang lưu…") : t("Save article", "Lưu bài viết")}</button>}{rows.some(row => row.id === article.id) && canDeleteContent(staffRole) && <button data-button-variant="danger" type="button" className="button button-outline button-danger-outline" disabled={busy} onClick={() => { setError(null); setDeleting(article); }}><Trash2 size={16}/>{t("Delete article", "Xóa bài viết")}</button>}</div>
     </form> : <p>{t("Choose an article to edit or create a new draft.", "Chọn bài viết để chỉnh sửa hoặc tạo bản nháp mới.")}</p>}</div></div>
-    <AnimatePresence initial={false}>{deleting && <DeleteConfirmation title={t("Delete article?", "Xóa bài viết?")} target={articleText(deleting, "title", language) || deleting.slug} description={t("This permanently removes the article and its public page.", "Thao tác này xóa vĩnh viễn bài viết và trang công khai.")} busy={busy} error={error?.id === deleting.id ? issueText(error.code) : ""} onCancel={() => { setDeleting(null); setError(null); }} onConfirm={() => void remove()}/>}</AnimatePresence>
+    <AnimatePresence initial={false}>{deleting && <DeleteConfirmation title={t("Delete article?", "Xóa bài viết?")} target={articleText(deleting, "title", language) || deleting.slug} description={t("This permanently removes the article and its public page.", "Thao tác này xóa vĩnh viễn bài viết và trang công khai.")} busy={busy} error={error?.id === deleting.id ? issueText(error.code) : ""} onCancel={() => { setDeleting(null); setError(null); }} holdAction="delete" onConfirm={remove}/>}</AnimatePresence>
   </section>;
 }

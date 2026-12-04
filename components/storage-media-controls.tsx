@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDown, ClipboardList, Clock, FileCheck, MousePointer, RefreshCw,
   RotateCcw, ScanSearch, ShieldCheck, Trash2, Workflow, Zap } from "lucide-react";
 import { useSite } from "./site-context";
-import { HoldToDeleteButton } from "./hold-to-delete-button";
+import { HoldToCleanup } from "./hold-to-confirm";
 
 type Overview = {
   objects?:number; bytes?:number; inventoryCheckedAt?:string; checkedAt?:string; lastScanAt:string|null;
@@ -22,12 +22,12 @@ type ManualAction = "refresh"|"scan"|"verify"|"cleanup";
 const manualIcons = {refresh:RefreshCw,scan:ScanSearch,verify:FileCheck,cleanup:Trash2};
 
 export function StorageManualButton({action,label,shortLabel,help,reasonId,busy,disabled,onClick}:{
-  action:ManualAction; label:string; shortLabel:string; help:string; reasonId?:string; busy?:boolean; disabled:boolean; onClick:()=>void;
+  action:ManualAction; label:string; shortLabel:string; help:string; reasonId?:string; busy?:boolean; disabled:boolean; onClick:()=>void|Promise<void>;
 }) {
   const Icon=manualIcons[action];
   const props={className:`media-action media-action--${action}`,disabled,title:help,"aria-describedby":reasonId,"aria-busy":busy||undefined};
   const labels=<><span className="storage-label-full">{label}</span><span className="storage-label-short">{shortLabel}</span></>;
-  if(action==="cleanup")return <HoldToDeleteButton {...props} variant={null} aria-description={help} onHold={onClick}>{labels}</HoldToDeleteButton>;
+  if(action==="cleanup")return <HoldToCleanup {...props} variant={null} aria-description={help} onHold={onClick}/>;
   return <button type="button" {...props} onClick={onClick}>
     <Icon aria-hidden="true"/>
     {labels}

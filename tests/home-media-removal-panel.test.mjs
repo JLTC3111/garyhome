@@ -19,8 +19,8 @@ const exposedText = node => typeof node==='string'?node:node.props['aria-hidden'
 const buttonLabel = node => node.props['aria-label']??node.findAllByProps({className:'storage-label-full'})[0]?.children.join('')??exposedText(node);
 const activate = node => act(async()=>{
   assert.ok(!node.props.disabled);
-  if(node.props['data-hold-to-delete']===''){
-    assert.equal(node.props.onClick,undefined);
+  if(node.props['data-hold-to-confirm']){
+    node.props.onClick({detail:1,preventDefault(){},stopPropagation(){}});
     node.parent.props.onHold();
   }else node.props.onClick();
 });
@@ -42,7 +42,7 @@ function assertPanelLocked(view, classNames) {
       assert.ok(!node.props.hidden,`${className} stays visible during processing`);
   }
 }
-const names = ['media-removal-progress', 'media-selection', 'listing-deletion-queue', 'storage-orphan-review', 'gallery-recovery-panel', 'media-review-file', 'storage-media-controls','hold-to-delete-button'];
+const names = ['media-removal-progress', 'media-selection', 'listing-deletion-queue', 'storage-orphan-review', 'gallery-recovery-panel', 'media-review-file', 'storage-media-controls','hold-to-delete-button','hold-to-confirm'];
 const sources = [...names.map(name => [name,`components/${name}.tsx`]), ['storage-media-route','app/api/admin/storage-media/route.ts']];
 const components = new Map(sources.map(([name,path]) => [name, new vm.Script('(function(exports,require,module){' +
   ts.transpileModule(read(path), { compilerOptions: {
@@ -52,7 +52,7 @@ function load(name, mocks, context) {
   const module = { exports: {} };
   components.get(name).runInContext(context)(module.exports, id =>
     id==='@/lib/home-media-observation'?observationWorkflow:
-      ['./gallery-recovery-panel','./media-review-file','./storage-media-controls','./hold-to-delete-button'].includes(id)?load(id.slice(2),mocks,context):
+      ['./gallery-recovery-panel','./media-review-file','./storage-media-controls','./hold-to-delete-button','./hold-to-confirm'].includes(id)?load(id.slice(2),mocks,context):
       id==='./content-image'?{ContentImage:props=>React.createElement('img',props)}:
       id==='./delete-confirmation'?{DeleteConfirmation:props=>React.createElement('dialog',props)}:
       id==='@/lib/property-photo-files'?mocks[id]??{PROPERTY_IMAGE_ORIGIN:'https://fixture.example'}:mocks[id] ?? require(id), module);
@@ -112,12 +112,12 @@ test('overview and list failures stay local while other media panels continue to
     };
     const operations=view.root.findByProps({className:'storage-manual-actions'}).findAllByType('button');
     assert.deepEqual(operations.map(buttonLabel),[
-      'Refresh storage statistics','Scan for potential orphans','Check file references','Move verified orphans to Trash',
+      'Refresh storage statistics','Scan for potential orphans','Check file references','Hold to clean up',
     ]);
-    assert.deepEqual(operations.map(node=>node.findAllByProps({className:'storage-label-short'})[0].children.join('')),[
-      'Refresh stats','Scan storage','Check references','Move to Trash',
+    assert.deepEqual(operations.map(node=>node.findAllByProps({className:'storage-label-short'})[0]?.children.join('') ?? buttonLabel(node)),[
+      'Refresh stats','Scan storage','Check references','Hold to clean up',
     ]);
-    assert.equal(button('Move verified orphans to Trash').props.disabled,true);
+    assert.equal(button('Hold to clean up').props.disabled,true);
     assert.ok(button('Start reference check'));
     assert.deepEqual(operations.map(node=>node.props.className.split(' ').at(-1)),[
       'media-action--refresh','media-action--scan','media-action--verify','media-action--cleanup',
@@ -210,7 +210,7 @@ test('manual buttons route to the named operation and retry a 96-file checkpoint
   const button=label=>view.root.findAllByType('button').find(node=>buttonLabel(node)===label);
   const mount=async()=>{
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored(){}}),{
-      createNodeMock:node=>node.props['data-hold-to-delete']===''?{disabled:false,closest:()=>null,ownerDocument:{hidden:false}}:null,
+      createNodeMock:node=>node.props['data-hold-to-confirm']?{disabled:false,closest:()=>null,ownerDocument:{hidden:false}}:null,
     });});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
   };
@@ -223,11 +223,11 @@ test('manual buttons route to the named operation and retry a 96-file checkpoint
     assert.match(textOf(check().findByProps({className:'storage-media-meter__summary'})),/00:03/);
     await activate(button('Refresh storage statistics'));
     assert.ok(calls.every(call=>['overview','worker_status','observation_status'].includes(call.action)));
-    assert.equal(button('Move verified orphans to Trash').props.disabled,true);
+    assert.equal(button('Hold to clean up').props.disabled,true);
     await activate(button('Scan for potential orphans'));
     assert.equal(calls.filter(call=>call.action==='inventory_scan').length,1);
     assert.equal(trashed,0);
-    const move=()=>button('Move verified orphans to Trash');
+    const move=()=>button('Hold to clean up');
     const key={key:'Enter',preventDefault(){}};
     await act(async()=>move().props.onKeyDown(key));
     now+=1999;
@@ -237,7 +237,7 @@ test('manual buttons route to the named operation and retry a 96-file checkpoint
     now+=2000;
     await act(async()=>t.mock.timers.tick(2000));
     assert.equal(trashed,1);
-    assert.equal(button('Move verified orphans to Trash').props.disabled,true);
+    assert.equal(button('Hold to clean up').props.disabled,true);
 
     await activate(button('Check file references'));
     assert.ok(button('Retry from checkpoint'));
@@ -316,19 +316,19 @@ test('Owners can release one hold or confirm a bulk release and deletion from To
     const scan=view.root.findAllByProps({className:'storage-overview-section'}).at(-1);
     assert.deepEqual(scan.findAllByType('dd').slice(0,3).map(textOf),['4','—','2 MB']);
     assert.equal(textOf(filter().findByType('b')),'3');
-    await act(async()=>view.root.findByProps({'aria-label':'Release hold for release.webp'}).props.onClick());
+    await activate(view.root.findByProps({'aria-label':'Hold to release · release.webp'}));
     assert.deepEqual(mutations,[]);
     confirmed=true;
-    await act(async()=>view.root.findByProps({'aria-label':'Release hold for release.webp'}).props.onClick());
+    await activate(view.root.findByProps({'aria-label':'Hold to release · release.webp'}));
     assert.equal(textOf(filter().findByType('b')),'2');
     await act(async()=>filter().props.onClick());
     await act(async()=>view.root.findByProps({role:'menuitem','aria-label':'Select all eligible files'}).props.onSelect());
     confirmed=false;
-    await activate(button('Release holds & delete selected'));
+    await activate(button('Hold to release & delete'));
     assert.deepEqual(mutations,[['release_recovery','release']]);
     assert.match(confirmations.at(-1),/permanently delete 2 selected files/);
     confirmed=true;
-    await activate(button('Release holds & delete selected'));
+    await activate(button('Hold to release & delete'));
     assert.deepEqual(mutations,[['release_recovery','release'],['purge_recovery','first'],['purge_recovery','second']]);
     assert.equal(textOf(filter().findByType('b')),'0');
     await act(async()=>button('Referenced Unused').props.onClick());
@@ -406,7 +406,7 @@ test('hold filters remain independent and Undo reinstates the full cross-page re
     await act(async()=>button('Recovery Hold').props.onClick());
     assert.equal(count('recovery'),'2');
     await act(async()=>view.root.findByProps({role:'menuitem','aria-label':'Select all eligible files'}).props.onSelect());
-    await act(async()=>button('Release selected holds').props.onClick());
+    await activate(button('Hold to release'));
     assert.deepEqual([count('recovery'),count('released')],['0','2']);
     const undo=toasts.at(-1).action;
     assert.equal(undo.label,'Undo');
@@ -586,7 +586,7 @@ for (const theme of ['light', 'dark']) {
       assert.equal(diagnostic.findByType('code').children.join(''),'media_busy');
       assert.deepEqual(diagnostic.findAllByType('dd').filter(node=>typeof node.children[0]==='string').map(node=>node.children.join('')),['two.webp','1']);
       assert.equal(button('Resume permanent deletion').props.disabled,false);
-      assert.equal(button('Permanently delete now').props.disabled,false);
+      assert.equal(button('Hold to delete').props.disabled,false);
       assert.equal(button('Keep file').props.disabled,false);
       assert.deepEqual(view.root.findAllByProps({role:'menuitem'}).map(item=>item.props['aria-label']),
         ['Select all eligible files','Select current page','Clear selection']);
@@ -602,7 +602,7 @@ for (const theme of ['light', 'dark']) {
       assert.equal(JSON.parse(store.get(`${prefix}:trash-selection`)).length,3);
       await act(async()=>master().props.onChange());
       assert.equal(master().props.checked,true);
-      await click('Permanently delete now');
+      await click('Hold to delete');
       await act(async()=>finishDeletion());
       assert.equal(state(),'paused');
       assert.equal(saved().entries[2].outcome,'removed');
@@ -618,7 +618,7 @@ for (const theme of ['light', 'dark']) {
       assert.equal(state(),'running');
       assertPanelLocked(view,['storage-overview-primary','storage-media-actions storage-media-navigation','storage-media-rows']);
       assert.equal(button('File Trash').props['aria-pressed'],true);
-      for(const name of ['Scan for potential orphans','Orphan Review','Refresh storage statistics','Referenced Unused','File Trash','Keep file','Permanently delete selected'])
+      for(const name of ['Scan for potential orphans','Orphan Review','Refresh storage statistics','Referenced Unused','File Trash','Keep file','Hold to delete selected'])
         assert.equal(button(name).props.disabled,true);
       assert.equal(view.root.findByProps({type:'search'}).props.disabled,true);
       assert.equal(master().props.disabled,true);
@@ -639,13 +639,13 @@ for (const theme of ['light', 'dark']) {
       assert.equal(state(),'cancelled');
       assert.equal(panelHeading(view).props['aria-disabled'],undefined);
       assert.equal(view.root.findByProps({type:'search'}).props.disabled,false);
-      assert.equal(button('Permanently delete now').props.disabled,false);
-      assert.equal(button('Permanently delete selected').props.disabled,true);
+      assert.equal(button('Hold to delete').props.disabled,false);
+      assert.equal(button('Hold to delete selected').props.disabled,true);
       assert.equal(button('Resume permanent deletion'),undefined);
       assert.equal(trash.trashRunTotals(saved()).cancelled,1);
       await act(async()=>view.root.findByProps({'aria-label':'Select five.webp'}).props.onChange({target:{checked:true}}));
-      assert.equal(button('Permanently delete selected').props.disabled,false);
-      await click('Permanently delete now');
+      assert.equal(button('Hold to delete selected').props.disabled,false);
+      await click('Hold to delete');
       await act(async()=>finishDeletion());
       assert.equal(state(),'completed');
       assert.deepEqual(calls.filter(call=>call.action==='trash_receipt').map(call=>call.id),['three','five']);
@@ -781,8 +781,8 @@ test('selected deletion confirms the live manifest and dispatches each eligible 
     await act(async()=>{view=TestRenderer.create(React.createElement(StorageMediaManagement,{visible:true,latest:null,onListingRestored:()=>{}}));});
     await act(async()=>view.root.findByType('details').props.onToggle(openedDetails()));
     await act(async()=>button('File Trash').props.onClick());
-    assert.equal(button('Permanently delete selected').props.disabled,false);
-    await activate(button('Permanently delete selected'));
+    assert.equal(button('Hold to delete selected').props.disabled,false);
+    await activate(button('Hold to delete selected'));
     const attempted=[first,second,protectedFile,outside];
     assert.deepEqual(calls.filter(call=>call.action==='purge'),attempted.map(item=>({
       action:'purge',id:item.id,expiresAt:expires_at,confirm:true,
@@ -1080,7 +1080,7 @@ test('Total Files loads exact previews on demand and shares verification and rem
     const selectAll=view.root.findByProps({role:'menuitem','aria-label':'Select all eligible files'});
     assert.ok(selectAll);
     await act(async()=>selectAll.props.onSelect({preventDefault(){}}));
-    await activate(button('Permanently delete selected'));
+    await activate(button('Hold to delete selected'));
     assert.equal(live.size,0);
     assert.equal(visibleCount('verified'),'0');
     assert.match(textOf(view.root.findByProps({className:'storage-media-empty'})),/No verified unused files to remove/);

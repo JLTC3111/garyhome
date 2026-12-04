@@ -165,8 +165,14 @@
 .storage-cleanup-policy p[data-enabled="true"],.storage-cleanup-policy > svg { color:var(--green); }
 .storage-cleanup-policy > svg { justify-self:center; margin-inline:14px; }
 .storage-cleanup-switch {
+  --switch-active-bg:#3b82f6;
+  --switch-active-thumb:#ffffff;
   position:relative; display:grid; place-items:center; width:48px; min-height:44px; padding:0;
   border:none; border-radius:8px; background:transparent; cursor:pointer;
+}
+html[data-home-theme="dark"] .storage-cleanup-switch {
+  --switch-active-bg:#93c5fd;
+  --switch-active-thumb:#172c46;
 }
 .storage-cleanup-switch > span {
   display:flex; align-items:center; width:44px; height:25px; padding:2px;
@@ -175,8 +181,8 @@
 .storage-cleanup-switch > span::before {
   content:""; width:19px; height:19px; border-radius:50%; background:var(--muted); transition:transform 180ms ease;
 }
-.storage-cleanup-switch[aria-checked="true"] > span { border-color:var(--studio-action); background:var(--studio-action); }
-.storage-cleanup-switch[aria-checked="true"] > span::before { background:var(--studio-on-action); transform:translateX(19px); }
+.storage-cleanup-switch[aria-checked="true"] > span { border-color:var(--switch-active-bg); background:var(--switch-active-bg); }
+.storage-cleanup-switch[aria-checked="true"] > span::before { background:var(--switch-active-thumb); transform:translateX(19px); }
 .storage-cleanup-switch:disabled { opacity:.55; cursor:not-allowed; }
 .storage-media .storage-cleanup-switch:focus-visible { outline:2px solid var(--studio-focus); outline-offset:2px; }
 .storage-manual { background:var(--surface,var(--warm)); overflow:visible; }
@@ -208,7 +214,6 @@ html[data-home-theme="dark"] .storage-media .storage-manual-actions > button.med
 .storage-media .storage-manual-actions > button.media-action svg {
   width:18px; height:18px; color:currentColor; flex-shrink:0; margin-right:1px;
 }
-.storage-manual-actions .media-action :is(.hold-to-delete-fill,.hold-to-delete-crest) { color:var(--action-white); }
 .storage-media .storage-label-short { display:none; }
 .storage-cleanup-flow > summary {
   display:flex; align-items:center; gap:8px; min-height:var(--storage-hit-size); color:var(--ink); font-weight:650; cursor:pointer; list-style:none;
@@ -297,13 +302,13 @@ html[data-home-theme="dark"] .storage-media .storage-manual-actions > button.med
   --action-hover:color-mix(in srgb,var(--action-archive-tint) 88%,var(--action-archive-border));
   --action-hover-ink:var(--action-archive-ink);
 }
-.storage-media-button[data-hold-to-delete],.storage-removal-progress__header .storage-media-button {
+.storage-media-button[data-hold-to-confirm],.storage-removal-progress__header .storage-media-button {
   white-space:nowrap;
 }
 .storage-media-button[data-button-variant]:disabled:not([aria-pressed="true"],[aria-busy="true"],[data-button-variant="scan"]) {
   --action-fill:var(--warm); --action-ink:var(--muted); --action-border:var(--line);
 }
-.storage-media-button[aria-busy="true"] > svg,.storage-media-button[aria-busy="true"] .hold-to-delete-content > svg {
+.storage-media-button[aria-busy="true"] > svg,.storage-media-button[aria-busy="true"] > .hold-confirm-content > svg {
   animation:storage-media-spin 1s linear infinite;
 }
 @keyframes storage-media-spin { to { transform:rotate(360deg); } }
@@ -511,7 +516,7 @@ html[data-home-theme="dark"] .storage-media-meter[data-progress-state="completed
 @media (prefers-reduced-motion:reduce) {
   .storage-media-heading > svg:last-child,.storage-media-search,.storage-media-selection__switch,
   .storage-media-filter,.storage-media-selection__trigger > svg,.storage-media-selection-menu__item[data-slot="dropdown-menu-item"] { transition:none; }
-  .storage-media-button[aria-busy="true"] > svg,.storage-media-button[aria-busy="true"] .hold-to-delete-content > svg,
+  .storage-media-button[aria-busy="true"] > svg,.storage-media-button[aria-busy="true"] > .hold-confirm-content > svg,
   .storage-media-selection-menu:is([data-state="open"],[data-state="closed"]) { animation:none; }
   .storage-removal-progress__track[data-indeterminate="true"] .storage-removal-progress__fill,
   .storage-removal-progress__track[data-running="true"] .storage-removal-progress__fill::after { animation:none; }

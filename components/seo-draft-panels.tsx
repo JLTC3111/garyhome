@@ -1,35 +1,67 @@
 "use client";
 import { localizedPath } from "@/lib/localized-routes";
+import { generateListingSlug } from "@/lib/listing-url";
+import { publicUrlFor } from "@/lib/public-url";
+import { galleryPhotoMetadata } from "@/lib/image-metadata";
 import { SeoEditorPanel } from "./seo-editor-panel";
 import { useSite } from "./site-context";
 import { propertySeoText, siteDescription } from "@/lib/seo-text";
 import { documentTitle } from "@/lib/document-titles";
 import { propertyTitle } from "@/lib/rentals";
-import type { Property, Settings } from "@/lib/types";
+import type { EditorialArticle } from "@/lib/editorial";
+import type { Language, Property, Settings } from "@/lib/types";
 
-export function PropertySeoPanel({ property }: { property: Property }) {
+const languages = ["en", "vi"] as const;
+
+function draftPageUrl(slug: string, origin: string, language: Language, kind: "property" | "article") {
+  const address = publicUrlFor(slug, origin, kind);
+  if (address === slug) return "";
+  const url = new URL(address);
+  url.pathname = localizedPath(url.pathname, language);
+  return url.href;
+}
+
+export function PropertySeoPanel({ property, automatic }: { property: Property; automatic: boolean }) {
   const { publicOrigin, content, t } = useSite();
   const area = content.neighbourhoods.find(row => row.slug === property.district_slug);
-  return <SeoEditorPanel key={property.id} inputs={(["en", "vi"] as const).map(language => {
+  const slug = automatic ? generateListingSlug(property, content.properties) : property.slug;
+  return <SeoEditorPanel key={property.id} inputs={languages.map(language => {
     const heading = propertyTitle(property, language, area?.name);
     return {
-      url: new URL(localizedPath(`/homes/${property.slug}`, language), publicOrigin).href, language,
+      url: draftPageUrl(slug, publicOrigin, language, "property"), language,
       ...propertySeoText(property, language, area?.name),
       text: [language === "vi" ? property.overview_vi || property.description_vi : property.overview_en || property.description_en,
         language === "vi" ? property.location_vi || area?.description_vi : property.location_en || area?.description_en,
         language === "vi" ? property.furnishings_vi : property.furnishings_en].filter(Boolean).join("\n\n"),
       headings: [{ level: 1, text: heading }],
-      // These are the actual gallery's generated alternatives; per-image alt
-      // editing does not exist in the current CMS.
-      images: property.images.map((src, index) => ({ src, alt: index ? `${heading} · ${index + 1}` : heading })),
+      images: property.images.map(src => ({
+        src,
+        alt: galleryPhotoMetadata(src, property.image_metadata, language, "").alt || heading,
+      })),
       links: [],
     };
-  })} note={t("Preview uses the same title and description helpers as the published Metadata API. Gallery alt text is generated from the title; review individual images in the published audit. Related listings and shared navigation are checked after publication.", "Xem trước dùng cùng hàm tiêu đề và mô tả với Metadata API. Alt ảnh được tạo từ tiêu đề; hãy kiểm tra từng ảnh trong báo cáo trang đã đăng. Tin liên quan và điều hướng chung được kiểm tra sau khi đăng.")}/>;
+  })} note={t("The preview uses the published title and description rules. Gallery checks use each photo’s alt text and fall back to the listing title. The published audit covers related listings and navigation.", "Bản xem trước dùng quy tắc tiêu đề và mô tả của trang đã đăng. Phần kiểm tra ảnh dùng văn bản thay thế của từng ảnh hoặc tiêu đề tin đăng khi chưa có văn bản thay thế. Báo cáo trang đã đăng kiểm tra các tin liên quan và điều hướng.")}/>;
+}
+
+export function ArticleSeoPanel({ article }: { article: EditorialArticle }) {
+  const { publicOrigin, t } = useSite();
+  return <SeoEditorPanel key={article.id} inputs={languages.map(language => {
+    const title = article[`title_${language}`];
+    const description = article[`summary_${language}`];
+    return {
+      url: draftPageUrl(article.slug, publicOrigin, language, "article"), language,
+      title: title ? `${title} | Gary Home` : "", description,
+      text: [description, ...article.sections.map(section => section[`body_${language}`])].join("\n\n"),
+      headings: [{ level: 1, text: title }, ...article.sections.map(section => ({ level: 2, text: section[`heading_${language}`] }))],
+      links: article.sources.map(source => ({ href: source.url, text: source.title })),
+      images: article.image_url ? [{ src: article.image_url, alt: language === "vi" ? "Ảnh bìa bài viết" : "Article cover photo" }] : [],
+    };
+  })} note={t("The preview uses the article’s title, summary and address for the selected content language.", "Bản xem trước dùng tiêu đề, tóm tắt và địa chỉ của bài viết theo ngôn ngữ nội dung đã chọn.")}/>;
 }
 
 export function HomepageSeoPanel({ settings }: { settings: Settings }) {
   const { publicOrigin, t } = useSite();
-  return <SeoEditorPanel inputs={(["en", "vi"] as const).map(language => ({
+  return <SeoEditorPanel inputs={languages.map(language => ({
     url: new URL(localizedPath("/", language), publicOrigin).href, language, title: documentTitle("/", language, []) || "Gary Home",
     description: siteDescription(language),
     text: language === "vi" ? settings.hero_text_vi : settings.hero_text_en,

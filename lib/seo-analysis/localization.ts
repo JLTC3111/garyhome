@@ -7,6 +7,7 @@ const ui = {
   contentLanguage: ["Content language", "Ngôn ngữ nội dung"], focusTopic: ["Focus topic · optional", "Chủ đề trọng tâm · tùy chọn"], focusPlaceholder: ["For review only; never saved to content", "Chỉ kiểm tra; không lưu vào nội dung"],
   searchPreview: ["Search preview", "Xem trước tìm kiếm"], previewDevice: ["Preview device", "Thiết bị xem trước"], desktop: ["Desktop", "Máy tính"], mobile: ["Mobile", "Điện thoại"],
   titlePlaceholder: ["Your page title", "Tiêu đề trang"], descriptionPlaceholder: ["Add a description to preview the page summary.", "Thêm mô tả để xem trước phần tóm tắt trang."],
+  urlPlaceholder: ["Page address pending", "Chưa có đường dẫn trang"],
   previewNote: ["Illustrative preview. Google may rewrite titles and snippets. Appearance and truncation vary by query and device.", "Xem trước minh họa. Google có thể thay đổi tiêu đề và đoạn trích; cách hiển thị và rút gọn tùy truy vấn và thiết bị."],
   titleCharacters: ["title characters", "ký tự tiêu đề"], descriptionCharacters: ["description characters", "ký tự mô tả"], wordSegments: ["word segments", "đơn vị từ"], suggestedAction: ["Suggested action", "Gợi ý xử lý"],
   reviewNote: ["This panel never changes content or metadata. Clarity, intent, image meaning and factual accuracy need editorial review.", "Bảng này không thay đổi nội dung hoặc siêu dữ liệu. Cần biên tập viên kiểm tra độ rõ ràng, mục đích, ý nghĩa ảnh và tính chính xác."],

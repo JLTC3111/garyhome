@@ -266,10 +266,9 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     .seo-editor-finding pre, .help-intro, .help-quick-start, .help-empty, .help-upload-section, .help-media-dialog > header) {
     background-color: var(--warm); border-color: var(--line);
   }
-  & :is(.editorial-list > button[aria-pressed="true"], .seo-editor-preview-header button[aria-pressed="true"]) { background-color: var(--warm); color: var(--ink); }
-  & .editorial-list > button[aria-pressed="true"] { box-shadow: inset 3px 0 var(--green); }
+  & .editorial-list > button[aria-pressed="true"] { background-color: var(--warm); color: var(--ink); box-shadow: inset 3px 0 var(--green); }
   & :is(.editorial-list span, .editorial-editor fieldset, .editorial-section-fields > div + div, .editorial-source, .seo-finding,
-    .seo-editor-preview-header button, .seo-editor-statistics span, .seo-editor-findings, .seo-editor-finding,
+    .seo-editor-statistics span, .seo-editor-findings, .seo-editor-finding,
     .help-media-dialog > :is(header, footer), .help-editor-actions, .help-media-stage iframe) { border-color: var(--line); }
   & :is(.editorial-list span, .editorial-editor legend, .seo-coverage strong, .seo-inspection-error strong,
     .seo-passed, .portal-manual-eyebrow, .help-card-top, .help-library-heading > svg) { color: var(--green); }

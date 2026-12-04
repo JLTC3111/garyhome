@@ -7,6 +7,7 @@ import {createRequire} from 'node:module';
 import React from 'react';
 import TestRenderer,{act} from 'react-test-renderer';
 import ts from 'typescript';
+import {imageFilenameKey} from '../lib/image-filenames.ts';
 import {analyzeContent} from '../lib/seo-analysis/content.ts';
 import {localizeContentFinding,seoText,seoSeverity} from '../lib/seo-analysis/localization.ts';
 const require=createRequire(import.meta.url),root=path.resolve(import.meta.dirname,'..');
@@ -47,9 +48,10 @@ test('dynamic readability, focus areas and character labels are translated witho
  const urlFinding=localizeContentFinding(findings.find(f=>f.id==='content-image-alt'),'vi');assert.equal(urlFinding.evidence,'https://images.garyhome.vn/user-photo.jpg');
 });
 
-function loader(site){
+function loader(site, component = 'seo-editor-panel'){
  const cache=new Map();
  function load(file){
+  if(file.endsWith('.json'))return require(file);
   if(cache.has(file))return cache.get(file).exports;
   const moduleValue={exports:{}};cache.set(file,moduleValue);
   const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -61,18 +63,76 @@ function loader(site){
   vm.runInThisContext('(function(exports,require,module){'+source+'\n})',{filename:file})(moduleValue.exports,dependency,moduleValue);
   return moduleValue.exports;
  }
- return load(root+'/components/seo-editor-panel.tsx').SeoEditorPanel;
+ return load(path.join(root, 'components', `${component}.tsx`));
 }
 const text=node=>typeof node==='string'?node:(node?.children||[]).map(text).join(' ');
 test('listing live checklist switches all rule and accessibility copy while preserving draft content',async t=>{
- const site={current:{language:'vi'}},Panel=loader(site),inputs=[base,{...base,language:'vi',url:'https://garyhome.vn/vi/homes/user-authored-slug',title:'TIÊU_ĐỀ_NGƯỜI_DÙNG',description:'MÔ_TẢ_NGƯỜI_DÙNG'}],before=JSON.stringify(inputs);
+ const site={current:{language:'vi'}},{SeoEditorPanel:Panel}=loader(site),inputs=[base,{...base,language:'vi',url:'https://garyhome.vn/vi/homes/user-authored-slug',title:'TIÊU_ĐỀ_NGƯỜI_DÙNG',description:'MÔ_TẢ_NGƯỜI_DÙNG'}],before=JSON.stringify(inputs);
  let view;await act(async()=>{view=TestRenderer.create(React.createElement(Panel,{inputs}));});t.after(async()=>{await act(async()=>view.unmount());});
  assert.ok(view.root.findByProps({'aria-label':'Phân tích SEO nội dung trực tiếp'}));
  assert.ok(view.root.findByProps({'aria-label':'Thiết bị xem trước'}));
  assert.match(text(view.toJSON()),/Đã có tiêu đề/);assert.match(text(view.toJSON()),/TIÊU_ĐỀ_NGƯỜI_DÙNG/);assert.doesNotMatch(text(view.toJSON()),/Title is present|Main content is present|Review clarity/);
  await act(async()=>view.root.findByType('input').props.onChange({target:{value:'USER_FOCUS_PHRASE'}}));
  assert.match(text(view.toJSON()),/USER_FOCUS_PHRASE/);assert.match(text(view.toJSON()),/Cụm từ trọng tâm chính xác/);
+ await act(async()=>view.root.findByType('select').props.onChange({target:{value:'en'}}));
+ assert.equal(view.root.findByType('input').props.value, '');
+ assert.equal(view.root.findByProps({className:'seo-search-title'}).props.lang, 'en');
+ assert.doesNotMatch(text(view.toJSON()), /USER_FOCUS_PHRASE/);
+ await act(async()=>view.root.findByType('select').props.onChange({target:{value:'vi'}}));
+ assert.equal(view.root.findByType('input').props.value, 'USER_FOCUS_PHRASE');
  site.current={language:'en'};await act(async()=>view.update(React.createElement(Panel,{inputs})));
  assert.ok(view.root.findByProps({'aria-label':'Live content SEO analysis'}));assert.match(text(view.toJSON()),/Title is present/);assert.match(text(view.toJSON()),/TIÊU_ĐỀ_NGƯỜI_DÙNG/);
  assert.equal(JSON.stringify(inputs),before);
+});
+
+const previewSite = (properties = []) => ({current:{
+ language:'en', publicOrigin:'https://www.garyhome.vn',
+ content:{properties, neighbourhoods:[]}, t:en=>en,
+}});
+
+test('listing checks follow the automatic and saved addresses and review localized gallery alt text', async t=>{
+ const photo='/photos/balcony.jpg';
+ const property={
+  id:'current', slug:'saved-address', title_en:'Park apartment', title_vi:'Căn hộ cạnh công viên',
+  images:[photo], image_metadata:{[imageFilenameKey(photo)]:{alt_en:'Balcony overlooking the park', alt_vi:'ảnh'}},
+ };
+ const {PropertySeoPanel}=loader(previewSite([{id:'other', slug:'park-apartment'}]), 'seo-draft-panels');
+ let view;
+ await act(async()=>{view=TestRenderer.create(React.createElement(PropertySeoPanel,{property, automatic:true}));});
+ t.after(async()=>act(async()=>view.unmount()));
+ const previewUrl=()=>text(view.root.findByProps({className:'seo-search-url'}));
+ assert.equal(previewUrl(), 'www.garyhome.vn › en › homes › park-apartment-2');
+ assert.doesNotMatch(text(view.toJSON()), /Replace generic image descriptions/);
+
+ await act(async()=>view.root.findByType('select').props.onChange({target:{value:'vi'}}));
+ assert.equal(previewUrl(), 'www.garyhome.vn › vi › homes › park-apartment-2');
+ assert.match(text(view.toJSON()), /Replace generic image descriptions/);
+ assert.equal(text(view.root.findByType('pre')), 'ảnh');
+
+ const legacy={...property, image_metadata:undefined};
+ await act(async()=>view.update(React.createElement(PropertySeoPanel,{property:legacy, automatic:false})));
+ assert.equal(previewUrl(), 'www.garyhome.vn › vi › homes › saved-address');
+ assert.match(text(view.toJSON()), /Image alt attributes are present/);
+ assert.doesNotMatch(text(view.toJSON()), /Replace generic image descriptions/);
+});
+
+test('article SEO previews use the selected public locale and show a pending address for new drafts', async t=>{
+ const {ArticleSeoPanel}=loader(previewSite(), 'seo-draft-panels');
+ const article={
+  id:'draft', slug:'', title_en:'Renting in Hanoi', title_vi:'Thuê nhà tại Hà Nội',
+  summary_en:'English summary', summary_vi:'Tóm tắt tiếng Việt', image_url:'', sections:[], sources:[],
+ };
+ let view;
+ await act(async()=>{view=TestRenderer.create(React.createElement(ArticleSeoPanel,{article}));});
+ t.after(async()=>act(async()=>view.unmount()));
+ const previewUrl=()=>text(view.root.findByProps({className:'seo-search-url'}));
+ assert.equal(previewUrl(), 'Page address pending');
+
+ await act(async()=>view.update(React.createElement(ArticleSeoPanel,{article:{...article, slug:'renting-in-hanoi'}})));
+ assert.equal(previewUrl(), 'www.garyhome.vn › en › tips-and-news › renting-in-hanoi');
+ await act(async()=>view.root.findByType('select').props.onChange({target:{value:'vi'}}));
+ assert.equal(previewUrl(), 'www.garyhome.vn › vi › tips-and-news › renting-in-hanoi');
+ const title=view.root.findByProps({className:'seo-search-title'});
+ assert.equal(title.props.lang, 'vi');
+ assert.equal(text(title), 'Thuê nhà tại Hà Nội | Gary Home');
 });

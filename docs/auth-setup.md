@@ -1,6 +1,6 @@
 # Current staff account workflow
 
-Use **Studio → Team access → Invite by email** for a new login. The recipient verifies the mailbox and chooses their password. Once verified, use **Assign existing login** to grant a Home role. An invitation on its own grants no Studio access.
+Use **Studio → Team Access** and enter the recipient’s email, name and intended role. Team Access checks the login and offers an invitation, verification resend, role assignment or access management. A recipient with a pending invitation verifies their email and accepts through the Home invitation screen. [Home staff onboarding](home-staff-onboarding.md)
 
 # Customer email sign-in and staff accounts
 
@@ -70,9 +70,9 @@ A staff manager, administrator, or owner opens **Studio → Team access** and en
 | Staff | Properties, media, site content, neighbourhoods and customers. No staff management or public card ordering. |
 | Customer | Their own details, saved homes, enquiries and viewings. No Studio access. |
 
-For a new email, the server sends an Auth invitation. The recipient confirms their assigned mailbox and chooses a password at `/auth/invite`. After email verification, a higher-level team member assigns the Home role in a separate action.
+For a new email, the server sends an Auth invitation. The recipient confirms their mailbox, chooses a password and accepts at `/auth/invite`. For an existing unverified signup, the server resends signup verification and the recipient accepts using their existing login. A valid acceptance grants exactly the role on the pending Home invitation.
 
-For an existing eligible Auth account, **Assign existing login** grants the selected Home role using the current verified identity. The staff member can request password recovery independently. Assignment works without the invitation secret.
+For an already verified Auth account without a pending invitation or Home access, **Assign role** grants the selected role using the current verified identity. The staff member manages password recovery independently. This assignment works without the invitation secret.
 
 Use **Send password link** on an active team member to request an email link; the server resolves the actual assigned email and enforces the target role. Owners can request resets for ordinary staff and administrators, administrators for ordinary staff, and both for their own account. Protected owner accounts cannot be reset by someone else. Staff with an unverified existing login must finish mailbox verification before assignment. Customers and staff can also use **Forgot password?** in their respective login portals.
 
@@ -80,7 +80,7 @@ The provider captures invite/recovery identity before Supabase consumes the URL.
 
 Use **Delete access** to remove an ordinary staff assignment permanently while preserving the Auth account and customer history. Only owners can remove administrators. Nobody can remove their own assignment or an owner account. Use **Disable access** to revoke an ordinary staff assignment without deleting their Auth identity or customer data. Database policies check the current confirmed email, exact allowed domain and active membership. Authorization uses server-managed membership; user-editable profile metadata cannot grant a staff role. Owners and the acting administrator's own account are protected.
 
-Auth invitations and permission assignment are separate operations. If delivery succeeds but assignment fails, the UI reports the partial result. Refresh the directory before retrying. Timed-out writes are never automatically replayed.
+The **Pending invitations** section shows the latest confirmed email request and resend cooldown. It supports renewal, role edits and revocation. Timed-out requests can be reconciled by reopening the invitation. SMTP acceptance and Home access are separate outcomes.
 
 ## Verify the setup
 

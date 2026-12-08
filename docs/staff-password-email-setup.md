@@ -57,7 +57,7 @@ References: [Supabase email templates and email prefetching](https://supabase.co
 
 ## Adding an address that already exists
 
-**Create / assign & send email** requests an invitation for a new Auth account. For an existing Auth account it saves the staff assignment, checks the actor and target again, then requests a fresh password-setup email to the actual assigned Auth address. It does not create a duplicate account. A recipient who failed to finish an earlier invitation can complete setup using this new recovery email.
+Team Access checks the email before showing the next action. It sends a staff invitation for a new identity, resends the original verification flow for an unverified login, and offers role assignment for an already verified login. Invitees with a pending Home record accept on the invitation page. [Home staff onboarding](home-staff-onboarding.md)
 
 Existing team rows expose **Send password link**, or **Send setup email** while email confirmation is pending. Only owners/admins can trigger these actions; protected owner/admin targets and inactive or mismatched assignments stay blocked. An unconfirmed recipient does not gain Studio access before verifying the new email link.
 

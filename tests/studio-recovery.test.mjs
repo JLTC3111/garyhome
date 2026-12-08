@@ -32,6 +32,7 @@ async function harness(t, options={}){
  class TestElement {} class TestHTMLElement extends TestElement {}
  const requestFrame=callback=>setTimeout(()=>callback(performance.now()),16);
  Object.assign(browser,{Element:TestElement,HTMLElement:TestHTMLElement,innerWidth:options.width??1440,requestAnimationFrame:requestFrame,cancelAnimationFrame:clearTimeout,setTimeout,clearTimeout,
+  confirm:()=>true,
   matchMedia:media=>{
    const max=/^\(max-width: (\d+)px\)$/.exec(media),query=new EventTarget();
    return Object.defineProperties(query,{media:{value:media},matches:{get:()=>!!max&&browser.innerWidth<=Number(max[1])}});
@@ -53,6 +54,17 @@ async function harness(t, options={}){
    return Response.json(backend.cleanupJob);
   }
   if(String(input).startsWith('/api/admin/team')){
+   if(String(input).startsWith('/api/admin/team/invitations')){
+    const data=init?.body?JSON.parse(init.body):null;
+    (backend.invitationCalls??=[]).push(data??{action:'list'});
+    if(options.teamBackend)return teamRequest(new Request(new URL(input,browser.location),init));
+    if(!data)return Response.json({invitations:backend.invitationRows??[],next:null});
+    if(data.action==='inspect')return Response.json({state:backend.invitationAccountState??'new'});
+    if(backend.invitationOutcome)return Response.json(backend.invitationOutcome);
+    const row={id:'joined-invite',status:'sent',email:data.email,full_name:data.full_name,role:data.role,expires_at:'2090-01-01T00:00:00Z',last_sent_at:'2026-11-01T00:00:00Z'};
+    backend.invitationRows=[row];
+    return Response.json({state:'sent',invitation:row});
+   }
    const method=String(input).endsWith('/reset-password')?'RESET':String(input).endsWith('/set-password')?'PASSWORD':init?.method??'GET';backend.teamCalls.push({method,input:init?.body?JSON.parse(init.body):null});
    if(options.teamBackend)return teamRequest(new Request(new URL(input,browser.location),init));
    if(method==='RESET')return Response.json({ok:true});
@@ -111,10 +123,12 @@ async function harness(t, options={}){
    },
    signUp:async input=>{backend.authCalls.push({method:'signup',input});return {data:{session:null},error:null};},
    signInWithPassword:async input=>{backend.authCalls.push({method:'password',input});if(backend.signInError)return {data:{session:null},error:backend.signInError};session=authSession('customer');callback?.('SIGNED_IN',session);return {data:{session},error:null};},
-   verifyOtp:async input=>{backend.authCalls.push({method:'verify',input});if(backend.verifyError)return {data:{session:null,user:null},error:backend.verifyError};session=authSession(options.verifyUser??'invited-staff');callback?.(input.type==='recovery'?'PASSWORD_RECOVERY':'SIGNED_IN',session);const verified=session;if(backend.verifySwitch){session=authSession('other-account');callback?.('SIGNED_IN',session);}return {data:{session:verified,user:verified.user},error:null};},
+   verifyOtp:async input=>{backend.authCalls.push({method:'verify',input});if(backend.verifyError)return {data:{session:null,user:null},error:backend.verifyError};session=authSession(options.verifyUser??'invited-staff');if(options.teamBackend){await options.teamBackend.verifyInvite();session={...authSession(options.teamBackend.invitee.id),access_token:options.teamBackend.invitee.id};}callback?.(input.type==='recovery'?'PASSWORD_RECOVERY':'SIGNED_IN',session);const verified=session;if(backend.verifySwitch){session=authSession('other-account');callback?.('SIGNED_IN',session);}return {data:{session:verified,user:verified.user},error:null};},
    resetPasswordForEmail:async(...input)=>{backend.authCalls.push({method:'reset',input});return {error:null};},
   },
-  rpc(name,args){const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='delete_property')backend.rows.properties=(backend.rows.properties??fixture.properties).filter(p=>p.id!==args.target_property);if(name==='delete_enquiry')backend.rows.enquiries=backend.rows.enquiries.filter(e=>e.id!==args.target_enquiry);return Promise.resolve({data:name==='mark_enquiry_read'?{read_at:'2026-10-25T01:02:03Z',read_by:session?.user.id}:true,error:null}).then(resolve,reject);}};return q;},
+  rpc(name,args){
+   if(options.teamBackend&&name==='home_staff_invitation_for_recipient')return options.teamBackend.client(session?.access_token).rpc(name,args);
+   const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='delete_property')backend.rows.properties=(backend.rows.properties??fixture.properties).filter(p=>p.id!==args.target_property);if(name==='delete_enquiry')backend.rows.enquiries=backend.rows.enquiries.filter(e=>e.id!==args.target_enquiry);return Promise.resolve({data:name==='mark_enquiry_read'?{read_at:'2026-10-25T01:02:03Z',read_by:session?.user.id}:true,error:null}).then(resolve,reject);}};return q;},
   storage:{from:bucket=>({
    async download(path){
     backend.photoReads??=[];backend.photoReads.push({bucket,path});
@@ -123,7 +137,7 @@ async function harness(t, options={}){
    },
    upload:()=>backend.upload.promise,getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),remove:async paths=>{backend.helpRemoved??=[];backend.helpRemoved.push(...paths);return {data:[],error:null};},createSignedUrl:async(path,expires,options)=>{backend.helpSigned??=[];backend.helpSigned.push({bucket,path,expires,options});if(backend.helpSignedPending)await backend.helpSignedPending.promise;return {data:{signedUrl:'https://private.example.invalid/'+path+'?view='+String(!options?.download)},error:null};}})},
   from(table){
-   if(options.teamBackend&&table==='staff_profiles')return options.teamBackend.client(session?.access_token).from(table);
+   if(options.teamBackend&&['staff_profiles','team_members'].includes(table))return options.teamBackend.client(session?.access_token).from(table);
    let writing=false,payload,single=false,writeMethod,range,columns="*",count=false;const filters={};const query={};
    query.range=(from,to)=>{range=[from,to];return query;};
    const applyRange=result=>{
@@ -222,7 +236,7 @@ async function harness(t, options={}){
   vm.runInThisContext('(function(exports,require,module,__filename,__dirname){'+source+'\n})',{filename:file})(loaded.exports,dependency,loaded,file,path.dirname(file));
   return loaded.exports;
  }
- const teamRequest=request=>load(path.join(base,'app/api/admin/team/route.ts'))[request.method](request);
+ const teamRequest=request=>load(path.join(base,'app',new URL(request.url).pathname,'route.ts'))[request.method](request);
  const {SiteProvider,useSite}=load(path.join(base,'components/site-context.tsx'));
  if(options.appearance){
   const {HOME_THEME_PREFERENCE_BOOTSTRAP}=load(path.join(base,'lib/public-theme.ts'));
@@ -762,8 +776,9 @@ test('owner team drafts survive a language change and reconnect, and are cleared
  assert.equal(form().findByProps({name:'email'}).props.value,'new@garyhome.com');
  assert.equal(form().findAllByProps({name:'password'}).length,0);
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
- const posts=h.backend.teamCalls.filter(call=>call.method==='POST');
- assert.deepEqual(posts.map(call=>call.input),[{full_name:'New Colleague',email:'new@garyhome.com',role:'editor',mode:'create'}]);
+ await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
+ const posts=h.backend.invitationCalls.filter(call=>call.action==='send');
+ assert.deepEqual(posts.map(({request_id,...value})=>value),[{action:'send',full_name:'New Colleague',email:'new@garyhome.com',role:'editor'}]);
  assert.equal(h.backend.teamRows.some(row=>row.email==='new@garyhome.com'),false);
  assert.match(JSON.stringify(h.renderer.toJSON()),/New Colleague/);
  assert.ok(h.backend.teamCalls.length<10,'Directory reads must not loop through session recovery');
@@ -1725,11 +1740,12 @@ test('a connection failure during verification releases the action and permits a
 test('existing staff assignments preserve their login and recovery email remains an explicit separate action',async t=>{
  const h=await harness(t);h.backend.teamRows.push({user_id:'pending-staff',display_name:'Pending Staff',email:'pending@gmail.com',role:'editor',active:true,confirmed:false});
  h.backend.teamResult={created:false,confirmed:true};
+ h.backend.invitationAccountState='verified';
  await act(async()=>{h.renderer.root.findByProps({'aria-label':'Team access'}).props.onClick();await delay(5);});
  const form=()=>h.renderer.root.findByProps({className:'admin-panel enquiry-form team-invite-form'});
- await act(async()=>h.renderer.root.findAllByType('button').find(n=>n.children.includes('Assign existing login')).props.onClick());
  await act(async()=>{form().findByProps({name:'full_name'}).props.onChange({target:{value:'Pending Staff'}});});
  await act(async()=>{form().findByProps({name:'email'}).props.onChange({target:{value:'pending@gmail.com'}});});
+ await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
  assert.match(JSON.stringify(h.renderer.toJSON()),/Home staff access assigned/);assert.equal(h.backend.teamCalls.filter(c=>c.method==='RESET').length,0);
  assert.equal(h.backend.teamRows.length,2);assert.equal(h.backend.teamCalls.filter(c=>c.method==='POST').length,1);
@@ -1805,19 +1821,23 @@ test('the directory offers mailbox recovery and removes shared credential contro
  assert.equal(h.backend.authCalls.length,0);
 });
 
-test('an unverified assignment leaves the invitation draft intact without providing a credential override',async t=>{
+test('an unverified login offers a verification resend and preserves the invitation draft',async t=>{
  const h=await harness(t);
+ h.backend.invitationAccountState='unverified';
  await act(async()=>{h.renderer.root.findByProps({'aria-label':'Team access'}).props.onClick();await delay(5);});
  const form=()=>h.renderer.root.findByProps({className:'admin-panel enquiry-form team-invite-form'});
- await act(async()=>h.renderer.root.findAllByType('button').find(button=>button.children.includes('Assign existing login')).props.onClick());
  await act(async()=>{form().findByProps({name:'full_name'}).props.onChange({target:{value:'Unverified colleague'}});});
  await act(async()=>{form().findByProps({name:'email'}).props.onChange({target:{value:'pending@gmail.com'}});});
- h.backend.teamPostError={code:'unverified_login',error:'Ask the staff member to verify their email before assigning Home access.'};
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
+ assert.ok(form().findAllByType('button').some(button=>button.children.includes('Resend verification email')));
+ assert.equal(h.backend.invitationCalls.filter(call=>call.action==='send').length,0);
  assert.equal(form().findByProps({name:'email'}).props.value,'pending@gmail.com');
  assert.equal(form().findAllByProps({name:'password'}).length,0);
  await act(async()=>h.site.setLanguage('vi'));
- assert.match(JSON.stringify(h.renderer.toJSON()),/xác minh email trước khi cấp quyền/);
+ assert.match(JSON.stringify(h.renderer.toJSON()),/đang chờ xác minh email/);
+ await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
+ assert.equal(h.backend.invitationCalls.filter(call=>call.action==='send').length,1);
+ assert.equal(h.backend.teamCalls.filter(call=>call.method==='POST').length,0);
 });
 
 test('the staff portal normalizes email, preserves exact password characters and explains existing-account credentials in both languages',async t=>{
@@ -1880,7 +1900,7 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  assert.deepEqual(columns.map(row=>row.column_name),['user_id','avatar_path','updated_at']);
 
  const h=await harness(t,{teamBackend:backend});
- const direct=(method='GET',body,token='test-token')=>h.teamRequest(new Request('https://gary.example/api/admin/team',{
+ const direct=(method='GET',body,token='test-token',suffix='')=>h.teamRequest(new Request('https://gary.example/api/admin/team'+suffix,{
   method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),
  }));
  const rows=()=>h.renderer.root.findAllByProps({className:'team-member'});
@@ -1897,7 +1917,7 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  assert.equal(rows().length,1);
  assert.equal(rows()[0].findAllByType('img').length,0);
  assert.equal(rows()[0].findByProps({className:'team-avatar'}).findAllByType('svg').length,1);
- assert.equal(button(form(),'Send staff invitation').props.disabled,false);
+ assert.equal(button(form(),'Check account').props.disabled,false);
  await act(async()=>{photoResponse.resolve();await delay(0);});
  assert.equal(rows().length,1);
  assert.equal(rows()[0].findAllByProps({role:'alert'}).length,0);
@@ -1907,9 +1927,11 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  await act(async()=>{edit('email','colleague..invalid@gmail.com');});
  await act(submit);
  assert.equal(form().findByProps({name:'email'}).props['aria-invalid'],true);
- assert.match(form().findByProps({id:'team-invite-feedback'}).children.join(''),/valid staff email/);
+ assert.match(form().findByProps({id:'team-onboarding-error'}).children.join(''),/valid staff email/);
  assert.equal(h.backend.teamCalls.filter(call=>call.method==='POST').length,0);
  await act(async()=>{edit('email','  COLLEAGUE@GMAIL.COM  ');});
+ await act(submit);
+ assert.ok(button(form(),'Send invitation'));
 
  const started=deferred(),release=deferred();
  state.onInvite=started.resolve;
@@ -1917,38 +1939,36 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  let sending;
  await act(async()=>{sending=submit();await started.promise;});
  assert.equal(button(form(),'Sending invitation…').props['aria-busy'],true);
- const invitation={email:invitee.email,full_name:'New Colleague',role:'editor',mode:'create'};
- const concurrent=await direct('POST',invitation);
- assert.equal(concurrent.status,409);
- assert.equal((await concurrent.json()).code,'invitation_in_progress');
+ const invitation={email:invitee.email,full_name:'New Colleague',role:'editor',action:'send',request_id:crypto.randomUUID()};
+ const concurrent=await direct('POST',invitation,'test-token','/invitations');
+ assert.equal(concurrent.status,200);
+ const reconciled=await concurrent.json();
+ assert.equal(reconciled.state,'record');assert.equal(reconciled.invitation.last_sent_at,null);
  await act(async()=>{release.resolve();await sending;});
- assert.deepEqual(state.invitations,[{email:invitee.email,redirectTo:'https://gary.example/auth/invite'}]);
+ assert.deepEqual(state.invitations,[{email:invitee.email,redirectTo:'https://staff.garyhome.vn/auth/invite'}]);
  assert.equal(rows().length,1);
 
- const pending=await direct('POST',invitation);
- assert.equal(pending.status,409);assert.equal((await pending.json()).code,'invitation_pending');
- await act(submit);
- assert.match(form().findByProps({id:'team-invite-feedback'}).children.join(''),/verify their email/);
- assert.equal(rows().length,1);
+ const sentRow=h.renderer.root.findByProps({className:'team-invitation'});
+ assert.match(JSON.stringify(sentRow.findByProps({className:'team-state active'}).children),/Verification email sent/);
+ assert.equal(sentRow.findAllByType('button').find(node=>node.children.includes('Resend verification email')).props.disabled,true);
+ assert.equal(h.backend.teamCalls.filter(call=>call.method==='GET').length,1,'Sending an invitation must not reload the directory');
  await backend.verifyInvite();
  assert.equal((await direct('GET',undefined,'invitee-token')).status,403);
- const verified=await direct('POST',invitation);
- assert.equal(verified.status,409);assert.equal((await verified.json()).code,'existing_login');
+ const result=await backend.client(invitee.id).rpc('home_staff_invitation_for_recipient',{p_id:reconciled.invitation.id,p_accept:true});
+ assert.deepEqual(result.data,{state:'accepted',role:'editor'});
 
  state.photoError=null;
- await act(submit);
- const colleague=()=>rows().find(row=>row.findByType('strong').children.includes('New Colleague'));
- assert.ok(colleague());
  assert.equal(state.invitations.length,1);
  const inviteeDirectory=await direct('GET',undefined,'invitee-token');
  assert.equal(inviteeDirectory.status,200);
  assert.deepEqual((await inviteeDirectory.json()).members.map(member=>member.user_id),[invitee.id]);
- assert.equal((await direct('POST',invitation,'invitee-token')).status,403);
+ assert.equal((await direct('POST',invitation,'invitee-token','/invitations')).status,403);
  assert.equal((await direct('PATCH',{user_id:owner.id,role:'editor',active:false})).status,403);
 
  const read=deferred();
  state.onPhotoRead=read.resolve;
  await act(async()=>{h.browser.dispatchEvent(new Event('gary-staff-directory-changed'));await read.promise;await delay(5);});
+ assert.ok(rows().find(row=>row.findByType('strong').children.includes('New Colleague')));
  const ownerPhoto=rows().find(row=>row.findByType('strong').children.includes('Project Owner')).findByType('img');
  assert.equal(ownerPhoto.props.src,'https://uploads.example.invalid/'+avatarPath);
  await act(async()=>{ownerPhoto.props.onError();});
@@ -1958,33 +1978,89 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  const patch=(active)=>direct('PATCH',{user_id:invitee.id,role:'editor',active});
  assert.equal((await patch(false)).status,200);
  assert.equal((await direct('GET',undefined,'invitee-token')).status,403);
- const disabled=await direct('POST',invitation);
- assert.equal((await disabled.json()).code,'home_access_disabled');
+ assert.deepEqual((await backend.client(invitee.id).rpc('home_staff_invitation_for_recipient',{p_id:reconciled.invitation.id,p_accept:true})).data,{state:'ended'});
+ const disabled=await direct('POST',{action:'inspect',email:invitee.email,role:'editor'},'test-token','/invitations');
+ assert.equal((await disabled.json()).state,'member');
  assert.equal((await patch(true)).status,200);
- const active=await direct('POST',invitation);
- assert.equal((await active.json()).code,'home_access_active');
+ const active=await direct('POST',{action:'inspect',email:invitee.email,role:'editor'},'test-token','/invitations');
+ assert.equal((await active.json()).state,'member');
  assert.equal((await direct('DELETE',{user_id:invitee.id})).status,200);
  assert.equal((await direct('GET',undefined,'invitee-token')).status,403);
  assert.equal((await db.query('select email from auth.users where id=$1',[invitee.id])).rows[0].email,invitee.email);
  assert.equal(state.invitations.length,1);
 });
 
-test('an invitation conflict survives a directory refresh and offers verified assignment',async t=>{
+test('a recipient verifies, sets a password and claims the intended role from the Home invitation screen', {timeout:12000}, async t=>{
+ const {teamAccessBackend}=await import('./team-access-backend.fixture.mjs');
+ const backend=await teamAccessBackend(t),token='f'.repeat(64);
+ const h=await harness(t,{teamBackend:backend,guest:true,page:'invite',path:'/auth/invite',
+  url:'https://staff.garyhome.vn/auth/invite#type=invite&token_hash='+token});
+ const invitation=await h.teamRequest(new Request('https://staff.garyhome.vn/api/admin/team/invitations',{
+  method:'POST',headers:{Authorization:'Bearer test-token','Content-Type':'application/json'},
+  body:JSON.stringify({action:'send',email:backend.invitee.email,full_name:'New Staff',role:'manager',request_id:crypto.randomUUID()}),
+ }));
+ assert.equal((await invitation.json()).state,'sent');
+ assert.equal(h.browser.location.hash,'');
+ assert.equal(h.renderer.root.findAllByProps({name:'password'}).length,0);
+ await act(async()=>{await h.renderer.root.findByProps({className:'button password-verify-button'}).props.onClick();await delay(15);});
+ const password='A fixture password for a new staff login';
+ const form=h.renderer.root.findByProps({className:'enquiry-form password-create-form'});
+ assert.ok(form.findAllByType('button').some(button=>button.children.includes('Save password and accept')));
+ backend.state.loseAcceptanceResponse=true;
+ await act(async()=>{await form.props.onSubmit({preventDefault(){},currentTarget:{fields:{password,confirm:password}}});});
+ assert.match(JSON.stringify(h.renderer.toJSON()),/Couldn’t confirm Home access/);
+ const accept=h.renderer.root.findAllByType('button').find(button=>button.children.includes('Accept invitation'));
+ await act(async()=>{await accept.props.onClick();});
+ assert.match(JSON.stringify(h.renderer.toJSON()),/Your Home access is ready/);
+ assert.equal(h.site.staffRole,'manager');
+ assert.equal(h.backend.passwordCalls.length,1);
+ assert.equal((await backend.db.query('select count(*)::int as assignments from team_members where user_id=$1',[backend.invitee.id])).rows[0].assignments,1);
+});
+
+test('a signup confirmation can accept Home access using the existing password', {timeout:12000}, async t=>{
+ const {teamAccessBackend}=await import('./team-access-backend.fixture.mjs');
+ const backend=await teamAccessBackend(t),signup=await backend.account('existing-signup@gmail.com');
+ const h=await harness(t,{teamBackend:backend,guest:true,page:'invite',path:'/auth/invite',url:'https://staff.garyhome.vn/auth/invite'});
+ const sent=await h.teamRequest(new Request('https://staff.garyhome.vn/api/admin/team/invitations',{
+  method:'POST',headers:{Authorization:'Bearer test-token','Content-Type':'application/json'},
+  body:JSON.stringify({action:'send',email:signup.email,full_name:'Existing Login',role:'editor',request_id:crypto.randomUUID()}),
+ }));
+ assert.equal((await sent.json()).state,'sent');
+ assert.equal(backend.state.signupResends.length,1);
+ await backend.verifyInvite(signup);
+ await h.emitEvent('SIGNED_IN',{...authSession(signup.id),access_token:signup.id});
+ await act(async()=>{await h.site.revalidateSession();await delay(5);});
+ assert.equal(h.renderer.root.findAllByProps({name:'password'}).length,0);
+ const accept=h.renderer.root.findAllByType('button').find(button=>button.children.includes('Accept invitation'));
+ assert.ok(accept);
+ await act(async()=>{await accept.props.onClick();});
+ assert.match(JSON.stringify(h.renderer.toJSON()),/Your Home access is ready/);
+ assert.equal(h.site.staffRole,'editor');
+ assert.equal(h.backend.passwordCalls.length,0);
+});
+
+test('an expired staff verification link directs the recipient to an administrator for a resend',async t=>{
+ const h=await harness(t,{guest:true,page:'invite',url:'https://staff.garyhome.vn/auth/invite#error=access_denied&error_code=otp_expired'});
+ assert.match(JSON.stringify(h.renderer.toJSON()),/resend verification from Team Access/);
+ assert.equal(h.renderer.root.findAllByType('form').length,0);
+ assert.deepEqual(h.backend.authCalls,[]);
+});
+
+test('a verified login discovered during invitation submission stays assignable after a directory refresh',async t=>{
  const h=await harness(t);
  await act(async()=>{h.renderer.root.findByProps({'aria-label':'Team access'}).props.onClick();await delay(5);});
  const form=()=>h.renderer.root.findByProps({className:'admin-panel enquiry-form team-invite-form'});
  await act(async()=>{form().findByProps({name:'full_name'}).props.onChange({target:{value:'Returning colleague'}});});
  await act(async()=>{form().findByProps({name:'email'}).props.onChange({target:{value:'returning@gmail.com'}});});
- h.backend.teamPostError={code:'existing_login',error:'A login already exists for this email. Assign the verified login.'};
+ h.backend.invitationOutcome={state:'verified'};
+ await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
  await act(async()=>{h.browser.dispatchEvent(new Event('gary-staff-directory-changed'));await delay(5);});
- assert.match(JSON.stringify(h.renderer.toJSON()),/A login already exists/);
- await act(async()=>form().findAllByType('button').find(button=>button.children.includes('Assign existing login')).props.onClick());
- h.backend.teamPostError=null;
+ assert.ok(form().findAllByType('button').some(button=>button.children.includes('Assign role')));
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
  const posts=h.backend.teamCalls.filter(call=>call.method==='POST');
- assert.deepEqual(posts.map(call=>call.input.mode),['create','assign']);
- assert.equal(Object.hasOwn(posts[1].input,'password'),false);
+ assert.deepEqual(posts.map(call=>call.input.mode),['assign']);
+ assert.equal(Object.hasOwn(posts[0].input,'password'),false);
 });
 
 test('staff can reveal their own sign-in password and clear it to restore masking',async t=>{

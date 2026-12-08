@@ -7,11 +7,13 @@
 .team-permissions-guide table{border-collapse:collapse;width:100%;margin-top:22px;font-size:11px;line-height:1.8}
 .team-permissions-guide th,.team-permissions-guide td{padding:11px 8px;border-bottom:1px solid #d3dccb;text-align:left;vertical-align:top}
 .team-permissions-guide thead th{font-size:10px;color:var(--muted)}
-.team-account-modes{display:flex;border:1px solid var(--line);border-radius:8px;padding:4px;gap:5px;background:var(--paper)}
-.team-account-modes>button{flex:1;min-height:42px;padding:9px;font-size:11px;border:1px solid transparent;border-radius:5px;line-height:1.6}
-.team-account-modes>button[aria-pressed="true"]{background:var(--green);color:#fff;border-color:var(--green)}
 .team-manager>.team-directory{margin-top:25px}
 .team-invite-form .form-error{font-size:12px}
+.team-invitation{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.team-invitation .team-member-details{min-width:0;overflow-wrap:anywhere}
+.team-invitation .team-member-actions{flex-wrap:wrap;justify-content:flex-end}
+.team-invitation .team-member-actions button{min-height:42px}
+@media(max-width:680px){.team-invitation{flex-direction:column}.team-invitation .team-member-actions{justify-content:flex-start}}
 .team-avatar>img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .admin-sidebar nav button>.admin-nav-label{font:inherit;line-height:inherit;position:static;color:inherit;background:transparent;border:0;border-radius:0;padding:0;margin:0;min-width:0;text-align:left}
 .admin-sidebar nav button[data-id="feedback"]>.admin-nav-label,.admin-sidebar nav button[data-id="assistance"]>.admin-nav-label{margin-left:6px}

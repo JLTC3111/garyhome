@@ -5,7 +5,7 @@ import { request as boundedRequest } from "@/lib/requests";
 import { StaffRequestError, staffDataError, staffRequest } from "@/lib/staff-server";
 import { canManageRole,canManageStaff,canViewRole,type StaffAccount } from "@/lib/staff";
 import { staffEmail, staffName } from "@/lib/staff-onboarding";
-import { staffEmailError } from "@/lib/staff-email";
+import { manageHomeStaffInvitation } from "@/lib/home-staff-invitation-server";
 
 const headers = { "Cache-Control": "private, no-store" };
 const onboardAccount = z.object({
@@ -24,20 +24,6 @@ function failure(error: unknown) {
   return Response.json({ error: error instanceof StaffRequestError ? error.message : "The request could not be completed. Refresh the team before trying again.",...(error instanceof StaffRequestError&&error.code?{code:error.code}:{}) }, { status: error instanceof StaffRequestError ? error.status : 503, headers });
 }
 
-const invitationConflicts = {
-  invitation_pending: "An invitation is already pending. Ask the recipient to check their inbox and spam folder, then verify their email.",
-  unverified_login: "This email has an unverified login. Ask the recipient to verify their existing account before assigning Home access.",
-  existing_login: "A login already exists for this email. Assign the verified login.",
-  home_access_active: "This account already has Home staff access. Manage it in the team directory.",
-  home_access_disabled: "Home access for this account is disabled. Restore it from the team directory.",
-  invitation_in_progress: "An invitation request is still being checked. Wait a minute before trying again.",
-};
-function invitationConflict(state: unknown): never {
-  if (typeof state === "string" && Object.hasOwn(invitationConflicts,state)) {
-    throw new StaffRequestError(invitationConflicts[state as keyof typeof invitationConflicts],409,state);
-  }
-  throw new StaffRequestError("Couldn’t check the invitation status. Try again to check the account before sending.",503);
-}
 function emailLookupError(error: {code?:string}|null) {
   if (!error) return;
   if (error.code === "23514") throw new StaffRequestError("Use an allowed company or Gmail address.",400,"invalid_email_domain");
@@ -78,30 +64,14 @@ export async function POST(request: Request) {
       if(!canManageRole(role,input.role))throw new StaffRequestError("You can assign roles below your own level only.",403);
       const target = {target_email:input.email,assigned_role:input.role};
       if(input.mode==="create"){
-        const admin=staffAdminClient();
-        const checkInvitation=async(reserve:boolean)=>{
-          const result=await db.rpc("prepare_home_staff_invitation",{...target,reserve}).abortSignal(signal);
-          emailLookupError(result.error);
-          return result.data;
-        };
-        const state=await checkInvitation(!!admin);
-        if(!admin&&state==="missing")throw new StaffRequestError("Staff invitations require the server-only Supabase key.",503);
-        if(!admin||state!=="send")invitationConflict(state);
-
-        signal.throwIfAborted();
-        const result=await admin.auth.admin.inviteUserByEmail(input.email,{
-          data:{full_name:input.full_name},redirectTo:new URL("/auth/invite",request.url).href
-        }).catch(()=>null);
-        if(!result?.data.user||result.error){
-          // The mail request can fail after Auth has saved the account or invitation.
-          const reconciled=await checkInvitation(false);
-          if(reconciled!=="missing")invitationConflict(reconciled);
-          if(result?.error?.code==="email_address_invalid")throw new StaffRequestError("Enter a valid staff email address.",400,"invalid_email");
-          if(["email_exists","user_already_exists","email_already_exists"].includes(result?.error?.code||""))invitationConflict(reconciled);
-          if(result?.error)throw staffEmailError(result.error);
-          throw new StaffRequestError("Couldn’t confirm the invitation. Try again to check the account before sending.",503);
-        }
-        return {invited:true};
+        const result=await manageHomeStaffInvitation(db,{
+          p_action:"send",p_email:input.email,p_name:input.full_name,p_role:input.role,p_request:crypto.randomUUID(),
+        },signal);
+        if(result.state==="sent")return {invited:true};
+        if(result.state==="verified")throw new StaffRequestError("A login already exists for this email. Assign the verified login.",409,"existing_login");
+        if(result.state==="cooldown")throw new StaffRequestError("An invitation request is still being checked. Wait a minute before trying again.",429);
+        if(result.state==="send_failed")throw new StaffRequestError(result.error||"Couldn’t complete the staff invitation request.",result.email_status??503,result.email_code);
+        throw new StaffRequestError("Refresh Team Access to view the current invitation or manage this account.",409);
       }
       const found = await db.rpc("find_staff_account",target).abortSignal(signal);
       emailLookupError(found.error);

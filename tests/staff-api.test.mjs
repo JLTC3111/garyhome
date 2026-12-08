@@ -6,9 +6,11 @@ const require=createRequire(import.meta.url),base=path.resolve(import.meta.dirna
 const owner='00000000-0000-4000-8000-000000000001',target='00000000-0000-4000-8000-000000000002',password='A private temporary password';
 const rank=role=>({owner:4,admin:3,manager:2,editor:1}[role]||0);
 function endpoint(options={}){
- const state={role:'owner',valid:true,existing:null,secret:true,members:[],tableReads:[],rpc:[],creates:[],invites:[],confirms:[],resets:[],reads:[],trace:[],storedPassword:'Existing private password',secretReads:0,...options};
+ const state={role:'owner',valid:true,existing:null,secret:true,members:[],tableReads:[],rpc:[],creates:[],invites:[],signupResends:[],confirms:[],resets:[],reads:[],trace:[],storedPassword:'Existing private password',secretReads:0,...options};
  const user={id:owner,email:'owner@protonmail.com',email_confirmed_at:'2026-10-01',user_metadata:{role:'owner'}};
- const client={auth:{getUser:async token=>({data:{user:state.valid&&token==='valid-token'?user:null},error:null}),resetPasswordForEmail:async(email,options)=>{state.resets.push({email,options});return {error:state.resetError||null};}},from(table){
+ const client={auth:{getUser:async token=>({data:{user:state.valid&&token==='valid-token'?user:null},error:null}),
+  resend:async input=>{state.signupResends.push(input);return {data:{user:null},error:null};},
+  resetPasswordForEmail:async(email,options)=>{state.resets.push({email,options});return {error:state.resetError||null};}},from(table){
   const q={};for(const name of ['select','eq','in','abortSignal','single','maybeSingle'])q[name]=()=>q;
   q.then=(resolve,reject)=>{
    state.tableReads.push(table);
@@ -18,13 +20,18 @@ function endpoint(options={}){
  },rpc(name,args){const q={abortSignal:()=>q,then(resolve,reject){
   state.rpc.push({name,args});state.trace.push(name);let value={data:null,error:null};
   if(name==='find_staff_account')value=state.protected?{data:null,error:{code:'42501'}}:['garyhome.com','icue.vn','gmail.com'].includes(args.target_email.split('@')[1])?{data:state.existing,error:null}:{data:null,error:{code:'23514'}};
-  if(name==='prepare_home_staff_invitation'){
+  if(name==='manage_home_staff_invitations'){
    if(state.protected)value={data:null,error:{code:'42501'}};
-   else if(!['garyhome.com','icue.vn','gmail.com'].includes(args.target_email.split('@')[1]))value={data:null,error:{code:'23514'}};
-   else if(state.existing)value.data=state.existingState||(state.pendingAccount?'unverified_login':'existing_login');
-   else if(!args.reserve)value.data='missing';
-   else if(state.reserved)value.data='invitation_in_progress';
-   else {state.reserved=true;value.data='send';}
+   else if(!['garyhome.com','icue.vn','gmail.com'].includes(args.p_email.split('@')[1]))value={data:null,error:{code:'23514'}};
+   else if(state.reservation)value.data={state:'record',invitation:state.reservation};
+   else if(state.existing&&!state.pendingAccount)value.data={state:'verified'};
+   else {
+    state.reservation={id:target,email:args.p_email,full_name:args.p_name,role:args.p_role};
+    value.data={state:'prepared',method:state.pendingAccount?'signup':'invite',invitation:state.reservation};
+   }
+  }
+  if(name==='finish_home_staff_invitation_mail'){
+   value.data={sent:args.p_ok,invitation:state.reservation};
   }
   if(name==='assign_staff_account'){
    value=rank(state.role)<=rank(args.assigned_role)?{data:null,error:{code:'42501'}}
@@ -38,9 +45,8 @@ function endpoint(options={}){
   if(name==='list_staff_accounts')value={data:state.members,error:state.directoryError||null};
   return Promise.resolve(value).then(resolve,reject);
  }};return q;}};
- const admin={auth:{admin:{inviteUserByEmail:async(email,options)=>{
+ const admin={rpc:client.rpc,auth:{admin:{inviteUserByEmail:async(email,options)=>{
   state.invites.push({email,options});
-  if(state.accountCreatedDuringInvite){state.existing=target;state.existingState=state.accountCreatedDuringInvite;}
   if(state.createError)return {data:{user:null},error:{code:state.createErrorCode||'unexpected_failure'}};
   if(state.revokeDuringCreate)state.role=null;
   return {data:{user:{id:target,email}},error:null};
@@ -101,8 +107,8 @@ test('an email invitation grants no Home role even if the inviter loses access d
  const h=endpoint({revokeDuringCreate:true});
  const response=await h.send('POST',{email:'  STAFF@GMAIL.COM  ',role:'manager'});
  assert.equal(response.status,202);
- assert.deepEqual(h.state.invites,[{email:'staff@gmail.com',options:{data:{full_name:'Team Staff'},redirectTo:'https://gary.example/auth/invite'}}]);
- assert.deepEqual(h.state.rpc.map(c=>c.name),['prepare_home_staff_invitation']);
+ assert.deepEqual(h.state.invites,[{email:'staff@gmail.com',options:{data:{full_name:'Team Staff'},redirectTo:'https://staff.garyhome.vn/auth/invite'}}]);
+ assert.deepEqual(h.state.rpc.map(c=>c.name),['manage_home_staff_invitations','finish_home_staff_invitation_mail']);
  assert.deepEqual(await response.json(),{invited:true});
  assert.equal((await h.send('POST',{mode:'assign'})).status,403);
 });
@@ -120,33 +126,33 @@ test('verified existing logins receive Home membership without a service key or 
  assert.equal(h.state.secretReads,0);
 });
 
-test('pending signups cannot receive Home membership and already registered logins are never invited over',async()=>{
+test('pending signups receive verification resends and cannot receive Home membership until verified',async()=>{
  const h=endpoint({existing:target,pendingAccount:true});
  const response=await h.send('POST',{mode:'assign'});
  assert.equal(response.status,409);
  assert.equal((await response.json()).code,'unverified_login');
- assert.equal((await h.send()).status,409);
+ assert.equal((await h.send()).status,202);
  assert.deepEqual(h.state.invites,[]);
+ assert.deepEqual(h.state.signupResends,[{type:'signup',email:'staff@gmail.com',options:{emailRedirectTo:'https://staff.garyhome.vn/auth/invite'}}]);
  assert.deepEqual(h.state.confirms,[]);
  assert.equal(h.state.storedPassword,'Existing private password');
  const missing=endpoint();
  assert.equal((await missing.send('POST',{mode:'assign'})).status,404);
  assert.deepEqual(missing.state.invites,[]);
- const race=endpoint({createError:true,createErrorCode:'email_exists',accountCreatedDuringInvite:'existing_login'});
- const conflict=await race.send();
+ const existing=endpoint({existing:target});
+ const conflict=await existing.send();
  assert.equal(conflict.status,409);
  assert.equal((await conflict.json()).code,'existing_login');
- assert.equal(race.state.rpc.some(c=>c.name==='assign_staff_account'),false);
- assert.deepEqual(race.state.rpc.map(c=>c.args.reserve),[true,false]);
+ assert.equal(existing.state.rpc.some(c=>c.name==='assign_staff_account'),false);
+ assert.deepEqual(existing.state.invites,[]);
 });
 
-test('an ambiguous delivery result is reconciled against the pending Auth invitation',async()=>{
- const h=endpoint({createError:true,accountCreatedDuringInvite:'invitation_pending'});
- for(let attempt=0;attempt<2;attempt++){
-  const response=await h.send();
-  assert.equal(response.status,409);assert.equal((await response.json()).code,'invitation_pending');
- }
- assert.deepEqual(h.state.rpc.map(c=>c.args.reserve),[true,false,true]);
+test('an ambiguous delivery leaves a record and a repeated initial request sends no email',async()=>{
+ const h=endpoint({createError:true});
+ assert.equal((await h.send()).status,503);
+ assert.equal((await h.send()).status,409);
+ assert.deepEqual(h.state.rpc.map(c=>c.name),['manage_home_staff_invitations','finish_home_staff_invitation_mail','manage_home_staff_invitations']);
+ assert.equal(h.state.rpc[1].args.p_ok,false);
  assert.equal(h.state.invites.length,1);
 });
 
@@ -178,7 +184,8 @@ test('invalid email syntax is distinguished from policy and the provider’s sen
  ]){
   const h=endpoint({createError:true,createErrorCode:code}),response=await h.send();
   assert.equal(response.status,status);assert.match((await response.json()).error,message);
-  assert.deepEqual(h.state.rpc.map(c=>c.args.reserve),[true,false]);
+  assert.deepEqual(h.state.rpc.map(c=>c.name),['manage_home_staff_invitations','finish_home_staff_invitation_mail']);
+  assert.equal(h.state.rpc[1].args.p_ok,false);
  }
 });
 

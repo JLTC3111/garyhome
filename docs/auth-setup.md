@@ -16,7 +16,7 @@ Use project **`duyiihsmaqfgwezmsnjs`**. Confirm the project ID before editing it
 2. In [Authentication → Sign In / Providers](https://supabase.com/dashboard/project/duyiihsmaqfgwezmsnjs/auth/providers), enable **Email**, email/password signup and email confirmation. Keep other sign-in methods disabled. Hosted settings are managed in the dashboard; changing the repository's local configuration does not update the hosted project.
 3. Configure production email delivery/SMTP for confirmations, password recovery and staff invitations. Use the prepared Gary Home invitation and recovery templates described below. Other email types can retain their normal Supabase confirmation links.
 4. In [URL Configuration](https://supabase.com/dashboard/project/duyiihsmaqfgwezmsnjs/auth/url-configuration), set **Site URL** to `https://www.garyhome.vn`. The local preview uses `http://127.0.0.1:3000`. Customer sign-in and customer password recovery stay on the www origin. Do not change Site URL to the staff host.
-5. Add these exact local **Redirect URLs** for the origins you use:
+5. For a separate development Auth project, add these exact local **Redirect URLs** for the origins you use:
 
    ```text
    http://127.0.0.1:3000/account
@@ -39,7 +39,9 @@ Use project **`duyiihsmaqfgwezmsnjs`**. Confirm the project ID before editing it
    https://staff.garyhome.vn/auth/callback
    ```
 
-   The routes handle signup confirmation, password recovery and staff password setup respectively. Remove obsolete application redirect entries from the hosted allow list. Customer recovery links stay on www.
+   The routes handle signup confirmation, password recovery and staff password setup respectively. Keep the redirects required by the other applications on the shared project. Customer recovery links stay on www.
+
+   Home signups using the hosted Auth project always request `https://www.garyhome.vn/account`, including signups made from a local or preview frontend. If the verification URL in a new signup email still carries a loopback destination, check the hosted Site URL, the exact account redirect, and the Confirm signup template. The default `{{ .ConfirmationURL }}` includes the Auth redirect. Local `supabase/config.toml` applies to the local stack.
 6. Set the app's existing `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the ignored `.env` file and the production runtime. For new staff invitations, also set the server-only `SUPABASE_SECRET_KEY`. The legacy `SUPABASE_SERVICE_ROLE_KEY` is supported as a server-only fallback. Never prefix a secret with `NEXT_PUBLIC_` or `VITE_`, commit it, or share it in chat. Restart the development server after environment changes.
 
 Hosting audience and platform access controls are separate from these application accounts.

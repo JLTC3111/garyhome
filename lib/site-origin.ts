@@ -4,6 +4,14 @@ export const CANONICAL_SITE_ORIGIN = "https://www.garyhome.vn";
 export const STAFF_PORTAL_ORIGIN = "https://staff.garyhome.vn";
 export const LOCAL_STAFF_HOST = "staff.localhost";
 export const HOME_PORTAL_ORIGINS = { public: CANONICAL_SITE_ORIGIN, staff: STAFF_PORTAL_ORIGIN };
+const HOME_HOSTED_AUTH_ORIGIN = "https://duyiihsmaqfgwezmsnjs.supabase.co";
+
+export function customerConfirmationUrl(pageOrigin: string, authUrl?: string) {
+  // A local or preview frontend can share the same Auth backend as production.
+  const origin = authUrl && new URL(authUrl).origin === HOME_HOSTED_AUTH_ORIGIN
+    ? CANONICAL_SITE_ORIGIN : pageOrigin;
+  return new URL("/account", origin).href;
+}
 
 export function localHomePortalOrigins(host: string | null) {
   if (process.env.NODE_ENV !== "development") return null;

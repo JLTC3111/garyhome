@@ -211,7 +211,7 @@ async function harness(t, options={}){
    if(id==='next/link')return {__esModule:true,default:({href,children,...props})=>React.createElement('a',{...props,href},children)};
    if(id==='next/navigation')return {usePathname:()=>pathname,useSearchParams:()=>browser.location.searchParams,useRouter:()=>({back(){},push(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);},replace(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);}})};
    if(id==='@supabase/supabase-js')return {createClient:(_url,_key,options)=>({storage:{from:bucket=>({upload:async(path,file,uploadOptions)=>{backend.imageUploads??=[];backend.imageUploads.push({bucket,path,file,options:uploadOptions,clientOptions:options});return backend.upload.promise;},getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),uploadToSignedUrl:async(path,token,file)=>{backend.privateUploads??=[];backend.privateUploads.push({path,token,name:file.name});return {error:backend.privateUploadError===file.name?{statusCode:'503'}:null};}})}})};
-   if(id==='@/lib/browser-client'||id==='./browser-client')return {browserClient:()=>{if(options.clearHashOnClient)browser.location.hash='';return client;},publicBrowserClient:()=>publicClient,browserBackendConfig:()=>({url:'https://unit-test.invalid',publishableKey:'sb_publishable_fake'})};
+   if(id==='@/lib/browser-client'||id==='./browser-client')return {browserClient:()=>{if(options.clearHashOnClient)browser.location.hash='';return client;},publicBrowserClient:()=>publicClient,browserBackendConfig:()=>({url:options.authApiUrl??'https://unit-test.invalid',publishableKey:'sb_publishable_fake'})};
    if(id.startsWith('.')||id.startsWith('@/')){
     const target=id.startsWith('@/')?path.join(base,id.slice(2)):path.resolve(path.dirname(file),id);
     const resolved=[target,target+'.tsx',target+'.ts',target+'.json'].find(x=>fs.existsSync(x)&&fs.statSync(x).isFile());
@@ -675,8 +675,8 @@ test('password recovery returns existing staff to Studio',async t=>{
  assert.ok(h.backend.rpcCalls.some(call=>call.name==='acknowledge_staff_password_reminder'));
 });
 
-test('personal email signup confirms the mailbox without staff access',async t=>{
- const h=await harness(t,{customer:true,guest:true});
+test('personal email signup on a local frontend uses the hosted Home confirmation URL without granting staff access',async t=>{
+ const h=await harness(t,{customer:true,guest:true,url:'http://127.0.0.1:3000/account',authApiUrl:'https://duyiihsmaqfgwezmsnjs.supabase.co'});
  const button=label=>h.renderer.root.findAllByType('button').find(node=>node.children.includes(label));
  const labels=()=>h.renderer.root.findAllByType('button').map(node=>node.children.filter(child=>typeof child==='string').join('').trim()).filter(Boolean);
  assert.deepEqual(labels(),['Sign in','Create an account','Forgot password?']);
@@ -701,9 +701,17 @@ test('personal email signup confirms the mailbox without staff access',async t=>
  await act(async()=>{await submit(fields.password);});
  const signup=h.backend.authCalls[0];assert.equal(signup.method,'signup');assert.equal(signup.input.email,'personal@gmail.com');
  assert.equal(h.backend.authCalls.length,1);assert.equal(signup.input.password,fields.password);
- assert.equal(signup.input.options.emailRedirectTo,'https://gary.example/account');
+ assert.equal(signup.input.options.emailRedirectTo,'https://www.garyhome.vn/account');
  assert.deepEqual(signup.input.options.data,{full_name:'New Customer'});assert.equal(h.site.user,null);assert.equal(h.site.staffRole,null);
  assert.match(JSON.stringify(h.renderer.toJSON()),/Check your inbox to confirm your email/);
+});
+
+test('signup against an isolated development Auth project uses the local confirmation URL',async t=>{
+ const h=await harness(t,{customer:true,guest:true,url:'http://127.0.0.1:3000/account',authApiUrl:'http://127.0.0.1:54321'});
+ await act(async()=>{h.renderer.root.findAllByType('button').find(button=>button.children.includes('Create an account')).props.onClick();});
+ const password='A long personal password';
+ await act(async()=>{await h.renderer.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{fields:{email:'customer@example.invalid',password,confirm_password:password,full_name:'Test Customer'}}});});
+ assert.equal(h.backend.authCalls[0].input.options.emailRedirectTo,'http://127.0.0.1:3000/account');
 });
 
 test('personal email password login opens the customer account and never grants staff membership',async t=>{

@@ -15,6 +15,8 @@ import Counter from "./react-bits/counter";
 import { PortalSwitcher } from "./portal-access";
 import { PropertyCard } from "./property-card";
 import { request } from "@/lib/requests";
+import { browserBackendConfig } from "@/lib/browser-client";
+import { customerConfirmationUrl } from "@/lib/site-origin";
 import { appointmentLabel, customerError, ENQUIRY_FIELDS, enquiryLabel } from "@/lib/customer-data";
 import type { CustomerEnquiry, CustomerProfile } from "@/lib/types";
 import { AvatarImage } from "./staff-avatar-image";
@@ -62,7 +64,7 @@ function CustomerAuth() {
       } else if (mode === "signup") {
         const { data, error } = await request(() => client.auth.signUp({
           email, password,
-          options: { data: { full_name: String(form.get("full_name")).trim() }, emailRedirectTo: window.location.origin + "/account" },
+          options: { data: { full_name: String(form.get("full_name")).trim() }, emailRedirectTo: customerConfirmationUrl(window.location.origin, browserBackendConfig(client)?.url) },
         }));
         if (error) throw error;
         if (data.session) await reconnect();

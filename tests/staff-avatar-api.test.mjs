@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import ts from 'typescript';import * as requests from '../lib/requests.ts';
 const base=path.resolve(import.meta.dirname,'..');
-function endpoint(avatar,bucket){
- const state={calls:[],filters:[],downloads:[]};const db={from(table){state.calls.push(table);const query={};for(const fn of ['select','abortSignal','maybeSingle'])query[fn]=()=>query;query.eq=(key,value)=>{state.filters.push({key,value});return query;};query.then=(resolve,reject)=>Promise.resolve({data:avatar?{avatar_path:avatar,avatar_bucket:bucket}:null,error:null}).then(resolve,reject);return query;},storage:{from(bucket){return {async download(path){state.downloads.push({bucket,path});return {data:new Blob(['webp'])};},getPublicUrl:path=>({data:{publicUrl:'https://project.supabase.co/storage/v1/object/public/'+bucket+'/'+path}})};}}};
+function endpoint(avatar,bucket,downloadError){
+ const state={calls:[],filters:[],downloads:[]};const db={from(table){state.calls.push(table);const query={};for(const fn of ['abortSignal','maybeSingle'])query[fn]=()=>query;query.select=(fields='*')=>{assert.equal(fields,'*');return query;};query.eq=(key,value)=>{state.filters.push({key,value});return query;};query.then=(resolve,reject)=>Promise.resolve({data:avatar?{avatar_path:avatar,...(bucket?{avatar_bucket:bucket}:{})}:null,error:null}).then(resolve,reject);return query;},storage:{from(bucket){return {async download(path){state.downloads.push({bucket,path});return downloadError?{data:null,error:downloadError}:{data:new Blob(['webp'])};},getPublicUrl:path=>({data:{publicUrl:'https://project.supabase.co/storage/v1/object/public/'+bucket+'/'+path}})};}}};
  const file=base+'/app/api/staff-avatar/[userId]/route.ts',exports={};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  vm.runInThisContext('(function(exports,require){'+code+'\n})',{filename:file})(exports,id=>id==='@/lib/server'?{publicSupabase:token=>{assert.equal(token,undefined);return db;}}:requests);
  return {state,async get(userId){return exports.GET(new Request('https://gary.example/api/staff-avatar/'+userId),{params:Promise.resolve({userId})});}};
@@ -26,4 +26,7 @@ test('the existing anonymous publication gate serves only the active managed por
  const unpublished=endpoint(null,bucket);
  assert.equal((await unpublished.get(uid)).status,404);
  assert.deepEqual(unpublished.state.downloads,[]);
+ const unavailable=await endpoint(path,bucket,{statusCode:'404'}).get(uid);
+ assert.equal(unavailable.status,404);
+ assert.equal(unavailable.headers.get('location'),null);
 });

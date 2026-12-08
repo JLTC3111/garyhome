@@ -70,7 +70,10 @@ function StaffProfileDialog({close}:{close:()=>void}){
    root:controls.current,t:translate,maxInputBytes:2*1024*1024,allowAvif:true,
    read:(owner:string)=>editorTask(async(db,signal)=>{
     const [references,profile]=await Promise.all([
-     readAvatarReferences(db,"home",[owner]),db.rpc("get_staff_profile").abortSignal(signal),
+     readAvatarReferences(db,"home",[owner]).catch(error=>{
+      if(error?.code==="42P01"||error?.code==="PGRST205")return new Map();
+      throw error;
+     }),db.rpc("get_staff_profile").abortSignal(signal),
     ]);
     if(profile.error||profile.data?.user_id!==owner)throw new Error("Staff profile unavailable");
     const reference=references.get(owner);
@@ -79,6 +82,7 @@ function StaffProfileDialog({close}:{close:()=>void}){
      const {data}=await db.storage.from(managedAvatarBucket("home")).download(reference.path);
      return {...reference,blob:data};
     }
+    if(profile.data.avatar_bucket==="gary-home-profile-photos")throw new Error("Staff photo reference unavailable");
     const path=profile.data.avatar_path||null;
     return {version:null,path,url:path?db.storage.from("staff-avatars").getPublicUrl(path).data.publicUrl:""};
    }),

@@ -6,14 +6,26 @@ const require=createRequire(import.meta.url),base=path.resolve(import.meta.dirna
 const owner='00000000-0000-4000-8000-000000000001',target='00000000-0000-4000-8000-000000000002',password='A private temporary password';
 const rank=role=>({owner:4,admin:3,manager:2,editor:1}[role]||0);
 function endpoint(options={}){
- const state={role:'owner',valid:true,existing:null,secret:true,members:[],profiles:[],rpc:[],creates:[],invites:[],confirms:[],resets:[],reads:[],trace:[],storedPassword:'Existing private password',secretReads:0,...options};
+ const state={role:'owner',valid:true,existing:null,secret:true,members:[],tableReads:[],rpc:[],creates:[],invites:[],confirms:[],resets:[],reads:[],trace:[],storedPassword:'Existing private password',secretReads:0,...options};
  const user={id:owner,email:'owner@protonmail.com',email_confirmed_at:'2026-10-01',user_metadata:{role:'owner'}};
  const client={auth:{getUser:async token=>({data:{user:state.valid&&token==='valid-token'?user:null},error:null}),resetPasswordForEmail:async(email,options)=>{state.resets.push({email,options});return {error:state.resetError||null};}},from(table){
   const q={};for(const name of ['select','eq','in','abortSignal','single','maybeSingle'])q[name]=()=>q;
-  q.then=(resolve,reject)=>Promise.resolve({data:table==='team_members'?(state.role?{role:state.role}:null):table==='staff_profiles'?state.profiles:{email_domains:['garyhome.com','icue.vn','gmail.com']},error:null}).then(resolve,reject);return q;
+  q.then=(resolve,reject)=>{
+   state.tableReads.push(table);
+   const value=table==='team_members'?{data:state.role?{role:state.role}:null,error:null}:table==='staff_settings'?{data:{email_domains:['garyhome.com','icue.vn','gmail.com']},error:state.settingsError||null}:{data:null,error:{code:'42703'}};
+   return Promise.resolve(value).then(resolve,reject);
+  };return q;
  },rpc(name,args){const q={abortSignal:()=>q,then(resolve,reject){
   state.rpc.push({name,args});state.trace.push(name);let value={data:null,error:null};
   if(name==='find_staff_account')value=state.protected?{data:null,error:{code:'42501'}}:['garyhome.com','icue.vn','gmail.com'].includes(args.target_email.split('@')[1])?{data:state.existing,error:null}:{data:null,error:{code:'23514'}};
+  if(name==='prepare_home_staff_invitation'){
+   if(state.protected)value={data:null,error:{code:'42501'}};
+   else if(!['garyhome.com','icue.vn','gmail.com'].includes(args.target_email.split('@')[1]))value={data:null,error:{code:'23514'}};
+   else if(state.existing)value.data=state.existingState||(state.pendingAccount?'unverified_login':'existing_login');
+   else if(!args.reserve)value.data='missing';
+   else if(state.reserved)value.data='invitation_in_progress';
+   else {state.reserved=true;value.data='send';}
+  }
   if(name==='assign_staff_account'){
    value=rank(state.role)<=rank(args.assigned_role)?{data:null,error:{code:'42501'}}
     :state.pendingAccount?{data:null,error:{code:'23514',message:'The existing login must confirm its email before staff access can be assigned'}}
@@ -23,11 +35,12 @@ function endpoint(options={}){
   if(name==='remove_staff_access')value=state.protected||!['owner','admin'].includes(state.role)?{data:null,error:{code:'42501'}}:{data:state.unconfirmedDelete?null:true,error:null};
   if(name==='staff_temporary_password_request')value={data:state.resetTarget||'assigned@gmail.com',error:state.passwordTargetError||(!['owner','admin','manager'].includes(state.role)?{code:'42501'}:null)};
   if(name==='staff_reset_email')value={data:state.resetTarget||'assigned@gmail.com',error:state.resetTargetError||null};
-  if(name==='list_staff_accounts')value={data:state.members,error:null};
+  if(name==='list_staff_accounts')value={data:state.members,error:state.directoryError||null};
   return Promise.resolve(value).then(resolve,reject);
  }};return q;}};
  const admin={auth:{admin:{inviteUserByEmail:async(email,options)=>{
   state.invites.push({email,options});
+  if(state.accountCreatedDuringInvite){state.existing=target;state.existingState=state.accountCreatedDuringInvite;}
   if(state.createError)return {data:{user:null},error:{code:state.createErrorCode||'unexpected_failure'}};
   if(state.revokeDuringCreate)state.role=null;
   return {data:{user:{id:target,email}},error:null};
@@ -89,7 +102,7 @@ test('an email invitation grants no Home role even if the inviter loses access d
  const response=await h.send('POST',{email:'  STAFF@GMAIL.COM  ',role:'manager'});
  assert.equal(response.status,202);
  assert.deepEqual(h.state.invites,[{email:'staff@gmail.com',options:{data:{full_name:'Team Staff'},redirectTo:'https://gary.example/auth/invite'}}]);
- assert.deepEqual(h.state.rpc.map(c=>c.name),['find_staff_account']);
+ assert.deepEqual(h.state.rpc.map(c=>c.name),['prepare_home_staff_invitation']);
  assert.deepEqual(await response.json(),{invited:true});
  assert.equal((await h.send('POST',{mode:'assign'})).status,403);
 });
@@ -119,24 +132,53 @@ test('pending signups cannot receive Home membership and already registered logi
  const missing=endpoint();
  assert.equal((await missing.send('POST',{mode:'assign'})).status,404);
  assert.deepEqual(missing.state.invites,[]);
- const race=endpoint({createError:true,createErrorCode:'email_exists'});
+ const race=endpoint({createError:true,createErrorCode:'email_exists',accountCreatedDuringInvite:'existing_login'});
  const conflict=await race.send();
  assert.equal(conflict.status,409);
  assert.equal((await conflict.json()).code,'existing_login');
  assert.equal(race.state.rpc.some(c=>c.name==='assign_staff_account'),false);
+ assert.deepEqual(race.state.rpc.map(c=>c.args.reserve),[true,false]);
+});
+
+test('an ambiguous delivery result is reconciled against the pending Auth invitation',async()=>{
+ const h=endpoint({createError:true,accountCreatedDuringInvite:'invitation_pending'});
+ for(let attempt=0;attempt<2;attempt++){
+  const response=await h.send();
+  assert.equal(response.status,409);assert.equal((await response.json()).code,'invitation_pending');
+ }
+ assert.deepEqual(h.state.rpc.map(c=>c.args.reserve),[true,false,true]);
+ assert.equal(h.state.invites.length,1);
 });
 
 test('disallowed email domains, protected targets and invite delivery failures are handled before granting access',async()=>{
  const bad=endpoint();
- assert.equal((await bad.send('POST',{email:'staff@example.invalid'})).status,400);
- assert.equal(bad.state.secretReads,0);
+ const invalidDomain=await bad.send('POST',{email:'staff@example.invalid'});
+ assert.equal(invalidDomain.status,400);assert.equal((await invalidDomain.json()).code,'invalid_email_domain');
+ assert.equal(bad.state.invites.length,0);
  const protectedAccount=endpoint({existing:target,protected:true});
  assert.equal((await protectedAccount.send('POST',{mode:'assign'})).status,403);
- assert.equal(protectedAccount.state.secretReads,0);
+ assert.equal(protectedAccount.state.invites.length,0);
  for(const options of [{secret:false},{createError:true}]){
   const h=endpoint(options);
   assert.equal((await h.send()).status,503);
   assert.equal(h.state.rpc.some(c=>c.name==='assign_staff_account'),false);
+ }
+});
+
+test('invalid email syntax is distinguished from policy and the provider’s sending errors',async()=>{
+ for(const email of ['@gmail.com','staff@gmail.com@','staff..member@gmail.com','a'.repeat(65)+'@gmail.com']){
+  const h=endpoint(),response=await h.send('POST',{email});
+  assert.equal(response.status,400);assert.equal((await response.json()).code,'invalid_email');
+  assert.equal(h.state.rpc.length,0);
+ }
+ for(const [code,status,message] of [
+  ['over_email_send_rate_limit',429,/sending limit reached/],
+  ['email_address_not_authorized',503,/restricted to approved recipients/],
+  ['email_address_invalid',400,/valid staff email/],
+ ]){
+  const h=endpoint({createError:true,createErrorCode:code}),response=await h.send();
+  assert.equal(response.status,status);assert.match((await response.json()).error,message);
+  assert.deepEqual(h.state.rpc.map(c=>c.args.reserve),[true,false]);
  }
 });
 
@@ -146,9 +188,13 @@ test('role updates are checked both by hierarchy and protected database targets'
  const blocked=endpoint({protected:true});assert.equal((await blocked.send('PATCH',{user_id:target,role:'editor',active:false})).status,403);
 });
 
-test('directory responses include current photos, paginate and never expose credentials',async()=>{
+test('directory responses paginate without querying photos or exposing credentials',async()=>{
  const members=Array.from({length:51},(_,i)=>({user_id:String(i),role:'editor',email:String(i).padStart(3,'0')+'@garyhome.com'}));
- const h=endpoint({members,profiles:[{user_id:'0',avatar_path:'portrait.jpg'}]}),response=await h.send('GET');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');const body=await response.json();assert.equal(body.members.length,50);assert.equal(body.next,members[49].email);assert.equal(body.directCreationEnabled,true);assert.equal(body.members[0].avatar_path,'portrait.jpg');assert.ok(!('secret'in body));assert.ok(!('password'in body));
+ const h=endpoint({members}),response=await h.send('GET');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');const body=await response.json();assert.equal(body.members.length,50);assert.equal(body.next,members[49].email);assert.equal(body.directCreationEnabled,true);assert.equal(body.members[0].avatar_path,undefined);assert.deepEqual(h.state.tableReads,['team_members','staff_settings']);assert.ok(!('secret'in body));assert.ok(!('password'in body));
+ const settings=endpoint({members,settingsError:{code:'42P01'}}),settingsResponse=await settings.send('GET');
+ assert.equal(settingsResponse.status,200);assert.equal((await settingsResponse.json()).members.length,50);
+ const directory=endpoint({directoryError:{code:'PGRST202'}}),directoryResponse=await directory.send('GET');
+ assert.equal(directoryResponse.status,503);assert.match((await directoryResponse.json()).error,/load the team/);
 });
 
 test('only owners and admins can delete lower staff assignments; Auth identities are retained',async()=>{

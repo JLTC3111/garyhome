@@ -6,7 +6,7 @@ export const supabasePlatform = `
   create schema auth;
   create schema storage;
   create table auth.users(
-    id uuid primary key, email text, email_confirmed_at timestamptz,
+    id uuid primary key, email text, email_confirmed_at timestamptz, invited_at timestamptz,
     deleted_at timestamptz, banned_until timestamptz, is_anonymous boolean default false,
     raw_user_meta_data jsonb default '{}'
   );

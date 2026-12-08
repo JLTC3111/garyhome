@@ -1,14 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
+import {supabasePlatform} from './supabase-platform.fixture.mjs';
 
 test('direct staff roles, profile photos and persistent activity obey fresh database permissions',async t=>{
  const db=new PGlite();t.after(()=>db.close());
- await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema storage;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
- create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,created_at timestamptz default now());alter table storage.objects enable row level security;
- grant usage on schema auth,public,storage to anon,authenticated,service_role;alter default privileges in schema public grant all on tables to anon,authenticated;`);
- await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
+ await db.exec(supabasePlatform);
+ // These upload assertions describe the legacy bucket before browser writes were frozen.
+ const avatarMigration=await readFile(new URL('../supabase/migrations/20261126100206_gary_home_website_profile_photos.sql',import.meta.url),'utf8');
+ const credentialBoundary=await readFile(new URL('../supabase/migrations/20261124063907_home_staff_credential_boundary.sql',import.meta.url),'utf8');
+ const setup=await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8');
+ await db.exec(setup.replace(avatarMigration,'').replace(credentialBoundary,''));
  const ids={},emails={};let next=0;
  for(const name of ['owner','admin','admin2','manager','manager2','staff','customer','pending','unassigned']){
   const id='30000000-0000-4000-8000-'+String(++next).padStart(12,'0');ids[name]=id;emails[name]=name==='owner'?'owner@protonmail.com':name+'@gmail.com';
@@ -115,5 +115,10 @@ test('direct staff roles, profile photos and persistent activity obey fresh data
   await as('staff');assert.equal((await one('select public.get_staff_profile() as data')).data.password_change_reminder,false,'Recording failure alone must not re-enable the reminder');
   await as('anon');await denied(db.query('select public.staff_temporary_password_request($1,false)',[ids.staff]));
  });
-
+ await t.test('the Home credential boundary retires temporary-password requests for every actor',async()=>{
+  await as('root');await db.exec(credentialBoundary);
+  for(const actor of ['owner','admin','manager','staff','anon','service_role']){
+   await as(actor);await denied(db.query('select public.staff_temporary_password_request($1,false)',[ids.staff]));
+  }
+ });
 });

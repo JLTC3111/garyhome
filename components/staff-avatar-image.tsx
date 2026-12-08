@@ -14,5 +14,5 @@ export function AvatarImage({url, fallback}: {url: string; fallback: ReactNode})
 export function StaffAvatarImage({path, bucket, fallback}: {path?: string; bucket?: string | null; fallback: ReactNode}) {
   const {client, user} = useSite();
   const url = useStaffAvatarUrl(client, user?.id, path, bucket);
-  return <AvatarImage url={url} fallback={fallback}/>;
+  return <AvatarImage key={url} url={url} fallback={fallback}/>;
 }

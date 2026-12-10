@@ -1,0 +1,1 @@
+export const HOME_FESTIVE_LIGHTS_ENABLED = process.env.NEXT_PUBLIC_HOME_FESTIVE_LIGHTS !== "0";

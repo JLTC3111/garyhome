@@ -1,0 +1,75 @@
+.hero.hero-with-string-lights {
+  --hero-string-lights-height: clamp(216px, calc(136px + 12vw), 470px);
+  --hero-lights-top-padding: clamp(48px, 4vw, 72px);
+  --hero-lights-copy-start: clamp(180px, calc(134px + 6.8vw), 320px);
+  --hero-lights-copy-padding: calc(var(--hero-lights-copy-start) - var(--hero-lights-top-padding));
+  position: relative;
+  isolation: isolate;
+  padding-top: var(--hero-lights-top-padding);
+  touch-action: pan-y pinch-zoom;
+}
+
+.hero-with-string-lights > .hero-string-lights {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  width: 100%;
+  height: var(--hero-string-lights-height);
+  overflow: hidden;
+  pointer-events: none;
+  /* Let a moving bulb recede behind the copy while keeping the photographic side visible. */
+  mask-image: linear-gradient(#000 calc(var(--hero-lights-copy-start) - 10px), transparent var(--hero-lights-copy-start)),
+              linear-gradient(90deg, transparent 49%, #000 54%);
+}
+
+.hero-with-string-lights .hero-copy {
+  z-index: 2;
+  padding-block: var(--hero-lights-copy-padding) 0;
+}
+
+.hero-with-string-lights :is(.hero-photo-label, .hero-note) { z-index: 2; }
+.hero-with-string-lights[data-lights-cursor="grab"] { cursor: grab; }
+.hero-with-string-lights[data-lights-cursor="grabbing"] { cursor: grabbing; }
+
+.hero-string-lights-fallback {
+  --fallback-lights-dip: clamp(44px, 6vw, 108px);
+  --fallback-bulb-height: 21px;
+  --fallback-bulb-shadow: 0 0 5px color-mix(in srgb, var(--fallback-bulb-color), transparent 62%);
+}
+
+.hero-string-lights-fallback::before {
+  position: absolute;
+  content: "";
+  inset: -28px 0 auto;
+  height: calc(34px + var(--fallback-lights-dip));
+  border-radius: 0 0 50% 50%;
+  border-bottom: 2px solid var(--home-muted, #56634d);
+}
+
+.hero-string-lights-fallback span {
+  position: absolute;
+  inline-size: calc(var(--fallback-bulb-height) * .52);
+  block-size: var(--fallback-bulb-height);
+  transform: translateX(-50%);
+  border-block-start: 4px solid var(--home-muted, #56634d);
+  border-radius: 18% 18% 50% 50% / 12% 12% 70% 70%;
+  background: radial-gradient(ellipse at 37% 32%, #fff9, transparent 52%), var(--fallback-bulb-color);
+  box-shadow: var(--fallback-bulb-shadow);
+}
+
+[data-home-theme="dark"] .hero-string-lights-fallback {
+  --fallback-bulb-shadow: 0 0 13px var(--fallback-bulb-color);
+}
+
+@media (max-width: 680px) {
+  .hero.hero-with-string-lights {
+    --hero-string-lights-height: clamp(150px, calc(111px + 10vw), 184px);
+    --hero-lights-top-padding: clamp(112px, calc(82px + 7.5vw), 134px);
+    --hero-lights-copy-start: var(--hero-lights-top-padding);
+    --hero-lights-copy-padding: 0px;
+  }
+  .hero-with-string-lights > .hero-string-lights {
+    mask-image: linear-gradient(#000 calc(var(--hero-lights-copy-start) - 10px), transparent var(--hero-lights-copy-start));
+  }
+  .hero-string-lights-fallback { --fallback-lights-dip: clamp(32px, 9vw, 58px); --fallback-bulb-height: 16px; }
+}

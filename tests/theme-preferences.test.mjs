@@ -6,13 +6,14 @@ import { createRequire } from 'node:module';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
+import { unlocalizedPath } from '../lib/localized-routes.ts';
 
 const require = createRequire(import.meta.url);
 const source = ts.transpileModule(fs.readFileSync(new URL('../components/site-preferences.tsx', import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true }
 }).outputText;
 
-async function controls(t, { language = 'en', pathname = '/en', studio = false } = {}) {
+async function controls(t, { language = 'en', pathname = '/en', studio = false, seasonal = true } = {}) {
   const previous = new Map();
   for (const [name, value] of Object.entries({
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -21,24 +22,29 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false }
     previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   }
-  const selections = [], localeChanges = [], focus = [];
-  const module = { exports: {} };
+  const selections = [], localeChanges = [], focus = [], festiveChanges = [];
+  const preferencesModule = { exports: {} };
   const Segment = props => React.createElement('div', { 'data-choice-group': props['aria-label'] },
     props.items.map(item => React.createElement('button', { key: item.value, 'data-value': item.value,
       'aria-checked': props.value === item.value, onClick: () => props.onChange(item.value) }, item.label))
   );
-  vm.runInThisContext('(function(exports,require,module){' + source + '\n})')(module.exports, id => {
+  vm.runInThisContext('(function(exports,require,module){' + source + '\n})')(preferencesModule.exports, id => {
     if (id === './site-context') return { useSite: () => ({ language, currency: 'USD', setLanguage: value => localeChanges.push(value), t: (en, vi) => language === 'vi' ? vi : en }) };
     if (id === './public-theme-provider') return { useHomeAppearance: () => ({ preference: 'dark', setTheme: value => selections.push(value) }) };
     if (id === 'next/navigation') return { usePathname: () => pathname };
-    if (id === '@/lib/localized-routes') return { isPublicPagePath: value => !['/account', '/auth/reset', '/admin'].includes(value) };
+    if (id === '@/lib/localized-routes') return { unlocalizedPath };
+    if (id === '@/lib/home-festive-lights') return { HOME_FESTIVE_LIGHTS_ENABLED: seasonal };
     if (id === '@/lib/public-theme') return { isHomeTheme: value => ['light', 'dark', 'automatic'].includes(value), isHomeThemePath: value => !value.startsWith('/admin') };
     if (id === './currency-switcher') return { CurrencySwitcher: () => React.createElement('span', null, 'USD / VND') };
     if (id === './react-bits/rubber-segment') return { __esModule: true, default: Segment };
+    if (id === './react-bits/squish-switch') return { __esModule: true, default: ({ checked, label, onChange }) => (
+      React.createElement('button', { role: 'switch', 'aria-checked': checked, 'aria-label': label, onClick: () => onChange(!checked) })
+    ) };
+    if (id === './use-festive-motion') return { useFestiveMotion: () => ({ enabled: true, setEnabled: value => festiveChanges.push(value) }) };
     return require(id);
-  }, module);
+  }, preferencesModule);
   let renderer;
-  await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.SitePreferences, { studio }), {
+  await act(async () => { renderer = TestRenderer.create(React.createElement(preferencesModule.exports.SitePreferences, { studio }), {
     createNodeMock: node => ({ contains: () => false, closest: () => null, querySelector: () => null, focus() { focus.push(node.props.className); } })
   }); });
   await act(async () => renderer.root.findByProps({ 'aria-haspopup': 'dialog' }).props.onClick());
@@ -49,7 +55,7 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false }
       else delete globalThis[name];
     }
   });
-  return { renderer, selections, localeChanges, focus };
+  return { renderer, selections, localeChanges, focus, festiveChanges };
 }
 
 for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark and Auto without changing ${language} language or currency`, async t => {
@@ -61,6 +67,16 @@ for (const language of ['en', 'vi']) test(`header preference choices dispatch Li
   assert.deepEqual(ui.selections, ['light', 'dark', 'automatic']);
   assert.deepEqual(ui.localeChanges, []);
   assert.ok(ui.renderer.root.findAllByType('span').some(span => span.children.includes('USD / VND')));
+  const appearance = ui.renderer.root.findByProps({ className: 'home-theme-preferences' });
+  const festive = appearance.findByProps({ role: 'switch' });
+  assert.equal(festive.props['aria-label'], language === 'en' ? 'Crhistmas' : 'Giáng Sinh');
+  await act(async () => festive.props.onClick());
+  assert.deepEqual(ui.festiveChanges, [false]);
+});
+
+test('the homepage preference hides festive animations when the season is disabled', async t => {
+  const ui = await controls(t, { seasonal: false });
+  assert.equal(ui.renderer.root.findAllByProps({ role: 'switch' }).length, 0);
 });
 
 test('staff preferences group language and appearance and return focus on Escape', async t => {
@@ -87,5 +103,6 @@ test('staff preferences group language and appearance and return focus on Escape
 test('customer portal header retains language, currency and the shared appearance choice', async t => {
   const ui = await controls(t, { pathname: '/account' });
   assert.equal(ui.renderer.root.findAll(node => node.props['data-choice-group'] === 'Color theme').length, 1);
+  assert.equal(ui.renderer.root.findAllByProps({ role: 'switch' }).length, 0);
   assert.deepEqual(ui.selections, []);
 });

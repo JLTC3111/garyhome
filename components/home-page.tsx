@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { ContentImage } from "./content-image";
 import Link from "./localized-link";
 import { ArrowRight, ArrowUpRight, Home, MapPin, PlaneTakeoff } from "lucide-react";
@@ -18,12 +19,20 @@ import { VinhomesCollection } from "./vinhomes-collection";
 import { ServiceAppsSection } from "./service-apps";
 import { filterProperties } from "@/lib/property-search";
 import type { PublicFeedback } from "@/lib/submissions";
+import { HOME_FESTIVE_LIGHTS_ENABLED } from "@/lib/home-festive-lights";
+import "./home-festive-lights.css";
+
+const FestiveLights = HOME_FESTIVE_LIGHTS_ENABLED
+  ? dynamic(() => import("./home-festive-lights").catch(() => ({ default: () => null })), { ssr: false })
+  : null;
+
 export function HomePage({reviews=[],feedbackUnavailable=false}:{reviews?:PublicFeedback[];feedbackUnavailable?:boolean}){
  const {content,t,language}=useSite();const rentals=filterProperties(content.properties,{}),featured=applyPropertyOrder(rentals,content.propertyOrders?.home).slice(0,6);
  const published=rentals;
  const heading=(language==="vi"?content.settings.hero_title_vi:content.settings.hero_title_en).split("\n");
  return <>
-  <section className="hero restored-hero">
+  <section className={`hero restored-hero${FestiveLights ? " hero-with-string-lights" : ""}`}>
+      {FestiveLights && <FestiveLights/>}
       <div className="container hero-grid">
         <div className="hero-copy">
           <div className="eyebrow"><span/>{t("GOOD PLACES. BETTER BEGINNINGS.", "MỘT NƠI TỐT. KHỞI ĐẦU ĐẸP.")}</div>

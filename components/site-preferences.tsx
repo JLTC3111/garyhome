@@ -4,11 +4,25 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { SlidersHorizontal, X, Sun, Moon, Clock } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { isHomeTheme, isHomeThemePath } from "@/lib/public-theme";
+import { HOME_FESTIVE_LIGHTS_ENABLED } from "@/lib/home-festive-lights";
+import { unlocalizedPath } from "@/lib/localized-routes";
 import { useHomeAppearance } from "./public-theme-provider";
 import { useSite } from "./site-context";
 import { CurrencySwitcher } from "./currency-switcher";
 import RubberSegment from "./react-bits/rubber-segment";
+import SquishSwitch from "./react-bits/squish-switch";
+import { useFestiveMotion } from "./use-festive-motion";
 import type { StudioNotificationControls } from "./studio-notifications";
+
+function FestiveAnimations({ label }: { label: string }) {
+  const { enabled, setEnabled } = useFestiveMotion();
+  return <div className="site-preferences-festive">
+    <span>{label}</span>
+    <SquishSwitch label={label} checked={enabled} onChange={setEnabled} offLabel="" onLabel=""
+      width={42} height={24} speed={85} stretch={0} hoverScale={1}
+      trackColor="var(--home-input-fill)" trackOnColor="var(--home-input-fill-hover)"/>
+  </div>;
+}
 
 export function SitePreferences({ onOpen, studio = false, triggerText, notifications }: {
   onOpen?: () => void; studio?: boolean; triggerText?: string; notifications?: StudioNotificationControls;
@@ -17,6 +31,7 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
   const { preference, setTheme } = useHomeAppearance();
   const pathname = usePathname();
   const showTheme = studio || isHomeThemePath(pathname);
+  const showFestive = HOME_FESTIVE_LIGHTS_ENABLED && !studio && unlocalizedPath(pathname).replace(/\/+$/, "") === "";
   const [visibility, setVisibility] = useState<"closed" | "open" | "return-focus">("closed");
   const open = visibility === "open";
   const id = useId();
@@ -73,7 +88,10 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
       ]} value={preference} onChange={value => {
         if (!isHomeTheme(value)) return;
         setTheme(value);
-      }} aria-label={t("Color theme","Chế độ giao diện")}/>{!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}</fieldset>}
+      }} aria-label={t("Color theme","Chế độ giao diện")}/>
+        {open && showFestive && <FestiveAnimations label={t("Festive animations", "Hiệu ứng lễ hội")}/>}
+        {!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}
+      </fieldset>}
       {notifications?.render(close)}
     </div>
   </div>;

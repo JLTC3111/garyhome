@@ -69,7 +69,7 @@ for (const language of ['en', 'vi']) test(`header preference choices dispatch Li
   assert.ok(ui.renderer.root.findAllByType('span').some(span => span.children.includes('USD / VND')));
   const appearance = ui.renderer.root.findByProps({ className: 'home-theme-preferences' });
   const festive = appearance.findByProps({ role: 'switch' });
-  assert.equal(festive.props['aria-label'], language === 'en' ? 'Crhistmas' : 'Giáng Sinh');
+  assert.equal(festive.props['aria-label'], language === 'en' ? 'Xmas' : 'Giáng Sinh');
   await act(async () => festive.props.onClick());
   assert.deepEqual(ui.festiveChanges, [false]);
 });

@@ -89,7 +89,7 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
         if (!isHomeTheme(value)) return;
         setTheme(value);
       }} aria-label={t("Color theme","Chế độ giao diện")}/>
-        {open && showFestive && <FestiveAnimations label={t("Festive animations", "Hiệu ứng lễ hội")}/>}
+        {open && showFestive && <FestiveAnimations label={t("Xmas", "Giáng Sinh")}/>}
         {!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}
       </fieldset>}
       {notifications?.render(close)}

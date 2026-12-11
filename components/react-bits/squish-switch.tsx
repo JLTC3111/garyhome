@@ -1,7 +1,7 @@
 "use client";
 
 // Adapted from the React Bits Squish Switch interaction. See THIRD_PARTY_NOTICES.md.
-import { useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useMotionPreference } from "../use-motion-preference";
 
 type SquishSwitchProps = {
@@ -26,12 +26,27 @@ type SquishSwitchProps = {
 
 export default function SquishSwitch({
   checked, onChange, label, offLabel = "EN", onLabel = "VN", className = "", title,
-  disabled = false, trackColor = "#edf0e5", trackOnColor = "#e4ecdc",
+  disabled = false, trackColor = "#edf0e5", trackOnColor,
   width = 76, height = 38, radius = 19, speed = 50, stretch = 36,
   hoverScale = 1.035, colorDuration = 320,
 }: SquishSwitchProps) {
   const reduced = useMotionPreference();
   const [interacted, setInteracted] = useState(false);
+  const blobRef = useRef<HTMLSpanElement>(null);
+  const active = interacted && !reduced;
+
+  useLayoutEffect(() => {
+    const blob = blobRef.current;
+    if (!blob) return;
+    if (!active) {
+      delete blob.dataset.squishDirection;
+      return;
+    }
+    // Read the current deformation before switching to the next set of keyframes.
+    blob.style.setProperty("--switch-squish-from", getComputedStyle(blob).transform);
+    blob.dataset.squishDirection = checked ? "on" : "off";
+  }, [active, checked]);
+
   const change = (value: boolean) => {
     if (disabled || value === checked) return;
     setInteracted(true);
@@ -49,7 +64,7 @@ export default function SquishSwitch({
   } as CSSProperties;
   return <button type="button" role="switch" aria-checked={checked} aria-label={label}
     title={title} disabled={disabled} className={className} style={style}
-    data-squish-switch="" data-squish-active={interacted && !reduced}
+    data-squish-switch="" data-squish-active={active}
     data-reduced-motion={reduced}
     onClick={() => change(!checked)} onKeyDown={event => {
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -58,7 +73,7 @@ export default function SquishSwitch({
     }}>
     <span className="squish-switch-track" aria-hidden="true">
       <span className="squish-switch-options"><span>{offLabel}</span><span>{onLabel}</span></span>
-      <span className="squish-switch-thumb"><span className="squish-switch-blob"/>
+      <span className="squish-switch-thumb"><span className="squish-switch-blob" ref={blobRef}/>
         <span className="squish-switch-current">{checked ? onLabel : offLabel}</span>
       </span>
     </span>

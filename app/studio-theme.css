@@ -157,12 +157,14 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     .icon-button:hover, .notification-toolbar button:hover) { background-color: var(--warm); }
   & :is(.admin-sidebar-bottom strong, .admin-sidebar-bottom .admin-sidebar-signout) { color: var(--ink); }
   & .admin-sidebar-bottom .admin-sidebar-signout::after { background-color: var(--warm); color: var(--ink); }
-  & [data-squish-switch] .squish-switch-track { background-color: var(--paper); box-shadow: inset 0 0 0 1px var(--studio-control-border); }
-  & [data-squish-switch][aria-checked="true"] .squish-switch-track { background-color: var(--warm); }
+  & [data-squish-switch] {
+    --switch-track-off: var(--paper);
+    --switch-track-border: var(--studio-control-border);
+    --switch-thumb-off: var(--studio-action);
+    --switch-options-off-ink: var(--muted);
+    --switch-label-off: var(--studio-on-action);
+  }
   & [data-squish-switch]:focus-visible { outline-color: var(--studio-focus); }
-  & .squish-switch-options { color: var(--muted); }
-  & .squish-switch-blob { background-color: var(--studio-action); }
-  & .squish-switch-current { color: var(--studio-on-action); }
   & .studio-preferences .site-preferences-options {
     --segment-track: var(--paper);
     --segment-thumb: var(--warm);

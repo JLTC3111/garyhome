@@ -20,7 +20,7 @@ function FestiveAnimations({ label }: { label: string }) {
     <span>{label}</span>
     <SquishSwitch label={label} checked={enabled} onChange={setEnabled} offLabel="" onLabel=""
       width={42} height={24} speed={85} stretch={0} hoverScale={1}
-      trackColor="var(--home-input-fill)" trackOnColor="var(--home-input-fill-hover)"/>
+      trackColor="var(--home-input-fill)"/>
   </div>;
 }
 

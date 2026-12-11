@@ -15,7 +15,7 @@ export function LanguageSwitcher({ light = false, className = "" }: { light?: bo
       label={label}
       title={t("Switch to Tiếng Việt", "Chuyển sang tiếng Anh")}
       width={76} height={38} radius={19} speed={50} stretch={36}
-      hoverScale={1.035} colorDuration={320}
+      hoverScale={1.035}
     />
   );
 }

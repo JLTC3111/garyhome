@@ -33,11 +33,22 @@ export function StudioNotifications({navigate,embedded,children}:{
   if(!client||!userId)return;
   void read();
   const refresh=()=>void load();
-  const restore=(event:PageTransitionEvent)=>{if(event.persisted)refresh();};
+  const refreshTeam=()=>window.dispatchEvent(new Event("gary-staff-directory-changed"));
+  const restore=(event:PageTransitionEvent)=>{if(event.persisted){refresh();refreshTeam();}};
   // The Realtime transport reconnects on restore. Read activity missed while cached.
   window.addEventListener("pageshow",restore);
   window.addEventListener("gary-team-access-changed",refresh);
-  const channel=typeof client.channel==="function"?client.channel("gary-studio-notifications-"+userId).on("postgres_changes",{event:"INSERT",schema:"public",table:"studio_notifications"},refresh).subscribe():null;
+  let subscribed=false;
+  const channel=typeof client.channel==="function"?client.channel("gary-studio-notifications-"+userId)
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"studio_notifications"},({new:row})=>{
+      refresh();
+      // Accepting an invitation inserts the authorized membership in the same transaction.
+      if(row.category==="team"&&(row.action==="team.created"||typeof row.action==="string"&&row.action.startsWith("team.invitation_")))refreshTeam();
+    }).subscribe(status=>{
+      if(status!=="SUBSCRIBED")return;
+      if(subscribed){refresh();refreshTeam();}
+      subscribed=true;
+    }):null;
   return()=>{
    window.removeEventListener("pageshow",restore);
    window.removeEventListener("gary-team-access-changed",refresh);

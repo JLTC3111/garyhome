@@ -158,11 +158,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   & :is(.admin-sidebar-bottom strong, .admin-sidebar-bottom .admin-sidebar-signout) { color: var(--ink); }
   & .admin-sidebar-bottom .admin-sidebar-signout::after { background-color: var(--warm); color: var(--ink); }
   & [data-squish-switch] {
-    --switch-track-off: var(--paper);
-    --switch-track-border: var(--studio-control-border);
-    --switch-thumb-off: var(--studio-action);
     --switch-options-off-ink: var(--muted);
-    --switch-label-off: var(--studio-on-action);
   }
   & [data-squish-switch]:focus-visible { outline-color: var(--studio-focus); }
   & .studio-preferences .site-preferences-options {

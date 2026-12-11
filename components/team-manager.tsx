@@ -56,7 +56,7 @@ export function TeamManager({draft,setDraft}:{draft:TeamDraft;setDraft:(draft:Te
   finally{if(active.current&&read===sequence.current)setLoading(false);}
  },[call,client,user?.id]);
  useEffect(()=>{let cancelled=false;if(sessionPhase==="ready")queueMicrotask(()=>{if(!cancelled)void load();});return()=>{cancelled=true;};},[sessionPhase,load]);
- useEffect(()=>{const refresh=()=>{if(sessionPhase==="ready"&&!busy)void load();};window.addEventListener("gary-staff-directory-changed",refresh);return()=>window.removeEventListener("gary-staff-directory-changed",refresh);},[load,sessionPhase,busy]);
+ useEffect(()=>{const refresh=()=>{if(sessionPhase==="ready")void load();};window.addEventListener("gary-staff-directory-changed",refresh);return()=>window.removeEventListener("gary-staff-directory-changed",refresh);},[load,sessionPhase]);
  const changed=()=>window.dispatchEvent(new Event("gary-team-access-changed"));
  async function update(member:StaffAccount,role:"admin"|"manager"|"editor",activeValue:boolean){
   if(busy)return;setBusy(member.user_id);setError("");version.current++;
@@ -82,7 +82,7 @@ export function TeamManager({draft,setDraft}:{draft:TeamDraft;setDraft:(draft:Te
     roles={roles} roleLabel={roleLabel} onAssigned={()=>{version.current++;changed();void load();}}/>}
   {managing&&!loading&&!domains.length&&!loadError&&<p className="form-error" role="alert">{text("Couldn’t load staff email settings. Refresh the team directory to try again.")}</p>}
   {!managing&&<p className="form-info">{text("You can view other staff members. Team access changes require a higher role.")}</p>}
-  <section id="team-directory" className="admin-panel team-directory" aria-label={text("Team directory")}><header><div><h2>{text("Your team")}</h2><p>{text("View accounts at your level or below. Manage lower-level accounts and preserve customer history.")}</p></div><div className="team-directory-tools">{loading&&<LoaderCircle className="spin" size={18}/>}<button type="button" className="button button-outline button-small" disabled={loading||!!busy} onClick={()=>void load()}><RefreshCw size={15}/>{text("Refresh")}</button></div></header>
+  <section id="team-directory" className="admin-panel team-directory" aria-label={text("Team directory")}><header><div><h2>{text("Your team")}</h2><p>{text("View accounts at your level or below. Manage lower-level accounts and preserve customer history.")}</p></div><div className="team-directory-tools">{loading&&<LoaderCircle className="spin" size={18}/>}<button type="button" className="button button-outline button-small" disabled={loading||!!busy} onClick={()=>window.dispatchEvent(new Event("gary-staff-directory-changed"))}><RefreshCw size={15}/>{text("Refresh")}</button></div></header>
    {loading&&<p role="status">{text(loaded?"Refreshing team directory…":"Loading team directory…")}</p>}
    {loadError&&<p className="form-error" role="alert">{text(loadError)}</p>}
    {error&&!removing&&<p className="form-error" role="alert">{text(error)}</p>}

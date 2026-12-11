@@ -1,55 +1,86 @@
 /* Squish Switch: only the control animates; translations update immediately. */
-/* The material accepts unitless strengths from 0 to 1 and a CSS length for --switch-glass-blur. */
 [data-squish-switch] {
-  --switch-default-track-on: #3b82f6;
-  --switch-thumb-on: #ffffff;
+  --switch-on: #3b82f6;
+  --switch-on-top: #82b5ff;
+  --switch-on-bottom: #2365df;
+  --switch-off: #e3e9e2;
+  --switch-off-thumb: #f9fff9;
+  --switch-on-thumb: #ffffff;
+  --switch-rim: rgba(255, 255, 255, 0.68);
+  --switch-shadow: rgba(29, 58, 84, 0.16);
+  --switch-highlight: rgba(255, 255, 255, 0.85);
   --switch-label-on: #172c46;
-  --switch-glass-alpha: var(--switch-glass-opacity, .94);
-  --switch-highlight-alpha: var(--switch-highlight-intensity, .32);
-  --switch-rim-alpha: var(--switch-rim-opacity, .48);
-  --switch-refraction-alpha: var(--switch-refraction-strength, .17);
-  --switch-shadow-alpha: var(--switch-shadow-intensity, .26);
 }
 html[data-home-theme="dark"] [data-squish-switch] {
-  --switch-default-track-on: #93c5fd;
-  --switch-thumb-on: #172c46;
+  --switch-on: #93c5fd;
+  --switch-on-top: #c0e1ff;
+  --switch-on-bottom: #5999ea;
+  --switch-off: #33473c;
+  --switch-off-thumb: #d4e7db;
+  --switch-on-thumb: #172c46;
+  --switch-rim: rgba(213, 234, 255, 0.33);
+  --switch-shadow: rgba(0, 0, 0, 0.30);
+  --switch-highlight: rgba(170, 207, 240, 0.75);
   --switch-label-on: #fffef8;
-  --switch-glass-alpha: var(--switch-glass-opacity, .96);
-  --switch-highlight-alpha: var(--switch-highlight-intensity, .22);
-  --switch-rim-alpha: var(--switch-rim-opacity, .32);
-  --switch-refraction-alpha: var(--switch-refraction-strength, .13);
-  --switch-shadow-alpha: var(--switch-shadow-intensity, .36);
+  --switch-options-off-ink: var(--switch-off-thumb);
 }
 [data-squish-switch][aria-checked=true] {
-  --switch-track-fill: var(--switch-track-on, var(--switch-default-track-on));
-  --switch-thumb-fill: var(--switch-thumb-on);
   --switch-current-ink: var(--switch-label-on);
   --switch-options-ink: #081426;
-  --switch-reflection-x: 66%;
 }
 button[data-squish-switch]{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-height:44px;min-width:80px;padding:3px 2px;border:0;background:transparent;color:#314f3e;line-height:1;cursor:pointer;touch-action:manipulation}
 .rental-band-contact>button[data-squish-switch]{padding:3px 2px;border:0;min-height:44px;font-size:11px}
-.squish-switch-track{position:relative;display:block;width:var(--switch-width);height:var(--switch-height);border-radius:var(--switch-radius)}
+.squish-switch-track {
+  position: relative;
+  display: block;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  border-radius: var(--switch-radius);
+  isolation: isolate;
+}
 .squish-switch-track::before,
-.squish-switch-blob::before {
+.squish-switch-track::after,
+.squish-switch-blob::after {
   content: "";
   position: absolute;
-  inset: 0;
   border-radius: inherit;
   pointer-events: none;
 }
+/* Paint the track layers without moving the thumb's positioning edge. */
+.squish-switch-track::before,
+.squish-switch-track::after {
+  z-index: -1;
+}
 .squish-switch-track::before {
-  background-color: color-mix(in srgb, var(--switch-track-fill, var(--switch-track-off, var(--switch-track))) calc(100% * var(--switch-glass-alpha)), transparent);
-  background-image:
-    linear-gradient(180deg, rgb(255 255 255 / calc(.6 * var(--switch-highlight-alpha))), transparent 43%),
-    radial-gradient(ellipse at 50% 105%, rgb(236 247 255 / var(--switch-refraction-alpha)), transparent 57%);
+  inset: 0;
+  border: 1px solid var(--switch-rim);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.125), transparent 65%),
+    var(--switch-track, var(--switch-off));
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--switch-track-border, #8c9e7b50), white calc(60% * var(--switch-rim-alpha))),
-    inset 0 2px 4px rgb(12 24 36 / calc(.65 * var(--switch-shadow-alpha))),
-    inset 0 -1px 2px rgb(255 255 255 / calc(.5 * var(--switch-rim-alpha)));
-  -webkit-backdrop-filter: blur(var(--switch-glass-blur, 1px));
-  backdrop-filter: blur(var(--switch-glass-blur, 1px));
-  transition: background-color var(--switch-color-duration) ease;
+    inset 0 1px 3px rgba(0, 0, 0, 0.12),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.25);
+  transition:
+    background-color var(--switch-color-duration) ease,
+    box-shadow var(--switch-color-duration) ease,
+    border-color var(--switch-color-duration) ease;
+}
+:where([data-squish-switch][aria-checked=true]) .squish-switch-track::before {
+  background: linear-gradient(
+    165deg,
+    var(--switch-on-top) 0%,
+    var(--switch-track-on, var(--switch-on)) 43%,
+    var(--switch-on-bottom) 100%
+  );
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.50),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.07),
+    0 2px 7px var(--switch-shadow);
+}
+.squish-switch-track::after {
+  inset: 1px;
+  border-top: 1px solid rgba(255, 255, 255, 0.52);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.13);
 }
 .squish-switch-options{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;place-items:center;font-size:11px;font-weight:600;color:var(--switch-options-ink,var(--switch-options-off-ink,#53674b))}
 .squish-switch-thumb{position:absolute;top:4px;left:4px;width:calc(var(--switch-height) - 8px);height:calc(var(--switch-height) - 8px);display:grid;place-items:center;transform:translateX(0);transition:transform var(--switch-duration) cubic-bezier(.22,1.35,.36,1)}
@@ -58,51 +89,69 @@ button[data-squish-switch]{display:inline-flex;align-items:center;justify-conten
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background-color: color-mix(in srgb, var(--switch-thumb-fill, var(--switch-thumb-off, var(--navy-blue))) calc(100% * var(--switch-glass-alpha)), transparent);
-  background-image:
-    radial-gradient(ellipse at 78% 98%, rgb(169 211 255 / var(--switch-refraction-alpha)), transparent 64%),
-    linear-gradient(145deg, transparent 34%, rgb(14 31 52 / calc(.4 * var(--switch-shadow-alpha))));
-  background-size: 135% 100%, 100% 100%;
-  background-position: var(--switch-reflection-x, 46%) 0, 0 0;
-  background-repeat: no-repeat;
+  border: 1px solid rgba(255, 255, 255, 0.53);
+  background:
+    radial-gradient(ellipse at 28% 10%, rgba(255, 255, 255, 0.93), transparent 56%),
+    var(--switch-off-thumb);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / var(--switch-rim-alpha)),
-    inset 0 -1px 2px rgb(12 24 36 / calc(.65 * var(--switch-shadow-alpha))),
-    0 1px 2px rgb(12 24 36 / var(--switch-shadow-alpha)),
-    0 2px 4px rgb(12 24 36 / calc(.45 * var(--switch-shadow-alpha)));
-  transition: background-color var(--switch-color-duration) ease, background-position var(--switch-duration) ease, scale var(--switch-duration) ease;
+    0 2px 5px var(--switch-shadow),
+    inset 0 -3px 5px rgba(86, 124, 130, 0.10);
+  transition: background-color var(--switch-color-duration) ease, scale var(--switch-duration) ease;
 }
-.squish-switch-blob::before {
-  background-image: radial-gradient(ellipse at 30% 10%, white, transparent 57%);
-  opacity: var(--switch-highlight-alpha);
-  transition: opacity 120ms ease;
+:where([data-squish-switch][aria-checked=true]) .squish-switch-blob {
+  background:
+    radial-gradient(ellipse at 28% 8%, rgba(255, 255, 255, 0.71), transparent 48%),
+    var(--switch-on-thumb);
 }
-.squish-switch-current{position:relative;font-size:10px;font-weight:700;color:var(--switch-current-ink,var(--switch-label-off,#fffef8));z-index:1}
+:where(html[data-home-theme="dark"] [data-squish-switch][aria-checked=true]) .squish-switch-blob {
+  background:
+    radial-gradient(ellipse at 28% 10%, rgba(163, 211, 255, 0.53), transparent 55%),
+    linear-gradient(150deg, #345b83 0%, var(--switch-on-thumb) 72%);
+  border-color: rgba(138, 185, 235, 0.67);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.25),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.20);
+}
+.squish-switch-blob::after {
+  inset: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.79);
+  border-left: 1px solid rgba(255, 255, 255, 0.33);
+  transition: opacity 120ms ease, border-top-color 120ms ease;
+}
+:where(html[data-home-theme="dark"] [data-squish-switch][aria-checked=true]) .squish-switch-blob::after {
+  border-top-color: rgba(205, 232, 255, 0.70);
+  border-left-color: rgba(170, 207, 240, 0.30);
+}
+.squish-switch-current{position:relative;font-size:10px;font-weight:700;color:var(--switch-current-ink,#172c46);z-index:1}
 .squish-switch-blob[data-squish-direction=on]{animation:squish-switch-on var(--switch-duration) both}
 .squish-switch-blob[data-squish-direction=off]{animation:squish-switch-off var(--switch-duration) both}
 [data-squish-switch]:focus-visible{outline:2px solid #b7603c;outline-offset:3px;border-radius:24px}
 [data-squish-switch]:disabled{opacity:.45;cursor:default}
 button.language-toggle-light[data-squish-switch]{color:#fffef8}
 .mobile-nav-language>button[data-squish-switch]{padding:3px 2px;border:0;border-radius:24px;min-height:44px}
-.language-toggle-light[data-squish-switch]{--switch-track-border:#bdcbb89c}
 @keyframes squish-switch-on{0%{transform:var(--switch-squish-from,scale(1))}35%{transform:scaleX(var(--switch-stretch)) scaleY(.86)}70%{transform:scaleX(.88) scaleY(1.1)}100%{transform:scale(1)}}
 @keyframes squish-switch-off{0%{transform:var(--switch-squish-from,scale(1))}35%{transform:scaleX(var(--switch-stretch)) scaleY(.86)}70%{transform:scaleX(.88) scaleY(1.1)}100%{transform:scale(1)}}
 @media(hover:hover) and (pointer:fine){
   button[data-squish-switch]:hover{background:transparent}
   [data-squish-switch]:not(:disabled) .squish-switch-track:hover .squish-switch-blob{scale:var(--switch-hover-scale)}
 }
-[data-squish-switch]:active:not(:disabled) .squish-switch-blob::before{opacity:calc(.72 * var(--switch-highlight-alpha))}
+[data-squish-switch]:active:not(:disabled) .squish-switch-blob::after {
+  border-top-color: var(--switch-highlight);
+  opacity: .72;
+}
 @media(forced-colors:active){
-  .squish-switch-track::before{border:1px solid ButtonText;background:ButtonFace;backdrop-filter:none}
-  .squish-switch-blob{forced-color-adjust:none;background:ButtonText;box-shadow:none}
-  .squish-switch-blob::before{display:none}
+  .squish-switch-track::before{border-color:ButtonText;background:ButtonFace;box-shadow:none}
+  .squish-switch-blob{forced-color-adjust:none;border-color:ButtonText;background:ButtonText;box-shadow:none}
+  .squish-switch-track::after,.squish-switch-blob::after{display:none}
   .squish-switch-current{forced-color-adjust:none;color:ButtonFace}
 }
 @media(prefers-reduced-motion:reduce){
-  [data-squish-switch] *,[data-squish-switch] *::before{transition:none!important;animation:none!important}
+  [data-squish-switch] *,[data-squish-switch] *::before,[data-squish-switch] *::after{transition:none!important;animation:none!important}
   .squish-switch-blob{scale:1!important}
 }
-[data-squish-switch][data-reduced-motion=true] *,[data-squish-switch][data-reduced-motion=true] *::before{transition:none!important;animation:none!important}
+[data-squish-switch][data-reduced-motion=true] *,
+[data-squish-switch][data-reduced-motion=true] *::before,
+[data-squish-switch][data-reduced-motion=true] *::after{transition:none!important;animation:none!important}
 [data-squish-switch][data-reduced-motion=true] .squish-switch-blob{scale:1!important}
 .about-navigation>button>svg{transition:transform 320ms cubic-bezier(.22,.8,.25,1);transform:rotate(0)}
 .about-navigation>button[aria-expanded=true]>svg{transform:rotate(-180deg)}

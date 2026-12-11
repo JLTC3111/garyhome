@@ -26,9 +26,9 @@ type SquishSwitchProps = {
 
 export default function SquishSwitch({
   checked, onChange, label, offLabel = "EN", onLabel = "VN", className = "", title,
-  disabled = false, trackColor = "#edf0e5", trackOnColor,
+  disabled = false, trackColor, trackOnColor,
   width = 76, height = 38, radius = 19, speed = 50, stretch = 36,
-  hoverScale = 1.035, colorDuration = 320,
+  hoverScale = 1.035, colorDuration = 260,
 }: SquishSwitchProps) {
   const reduced = useMotionPreference();
   const [interacted, setInteracted] = useState(false);

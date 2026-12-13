@@ -4,9 +4,11 @@ const NODES_PER_BULB = 4;
 const ITERATIONS = 24;
 const GRAVITY = -2600;
 const TILT = Math.cos(1.1);
+const SCROLL_AXES = [[0, 0.5], [2, 1]] as const;
 export const STEP = 1 / 120;
+export const MAX_SCROLL_IMPULSE = 0.28;
 
-export function createRope(count: number, reach: number) {
+export function createRope(count: number, initialReach: number) {
   const total = (count + 1) * NODES_PER_BULB + 1;
   const pos = new Float32Array(total * 3);
   const prev = new Float32Array(total * 3);
@@ -16,6 +18,7 @@ export function createRope(count: number, reach: number) {
   const left = new Vector3();
   const right = new Vector3();
   let segment = 1;
+  let reach = initialReach;
 
   const bulbNode = (i: number) => (i + 1) * NODES_PER_BULB;
 
@@ -24,7 +27,8 @@ export function createRope(count: number, reach: number) {
     tipsPrev.set(tips);
   }
 
-  function place(falling: boolean, slack: number) {
+  function place(falling: boolean, slack: number, nextReach = reach) {
+    reach = nextReach;
     const span = left.distanceTo(right);
     segment = (span * (1 + slack)) / (total - 1);
     const length = segment * (total - 1);
@@ -43,6 +47,43 @@ export function createRope(count: number, reach: number) {
       tips[i * 3 + 2] = pos[k + 2];
     }
     freeze();
+  }
+
+  function moveAnchors(nextLeft: Vector3, nextRight: Vector3, slack: number, nextReach: number) {
+    // Carry current and previous positions together so resizing keeps Verlet velocity.
+    for (let axis = 0; axis < 3; axis++) {
+      const start = nextLeft.getComponent(axis) - left.getComponent(axis);
+      const change = nextRight.getComponent(axis) - right.getComponent(axis) - start;
+      for (let i = 0; i < total; i++) {
+        const k = i * 3 + axis;
+        const displacement = start + change * i / (total - 1);
+        pos[k] += displacement;
+        prev[k] += displacement;
+      }
+      for (let i = 0; i < count; i++) {
+        const t = i * 3 + axis;
+        const displacement = start + change * bulbNode(i) / (total - 1);
+        tips[t] += displacement;
+        tipsPrev[t] += displacement;
+      }
+    }
+    left.copy(nextLeft);
+    right.copy(nextRight);
+    segment = left.distanceTo(right) * (1 + slack) / (total - 1);
+    reach = nextReach;
+  }
+
+  function pushByScroll(impulse: number) {
+    for (let i = 0; i < count; i++) {
+      const k = i * 3;
+      const weight = Math.sin(Math.PI * (i + 1) / (count + 1));
+      for (const [axis, strength] of SCROLL_AXES) {
+        const velocity = tips[k + axis] - tipsPrev[k + axis];
+        const room = Math.max(0, MAX_SCROLL_IMPULSE - Math.abs(velocity));
+        const kick = impulse * weight * strength;
+        tipsPrev[k + axis] -= Math.max(-room, Math.min(room, kick));
+      }
+    }
   }
 
   function constrainPin() {
@@ -159,5 +200,5 @@ export function createRope(count: number, reach: number) {
     return sum;
   }
 
-  return { total, pos, tips, left, right, pinned, bulbNode, place, step, energy, freeze };
+  return { total, pos, tips, left, right, pinned, bulbNode, place, moveAnchors, pushByScroll, step, energy, freeze };
 }

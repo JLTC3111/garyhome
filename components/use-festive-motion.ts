@@ -5,23 +5,21 @@ import { useMotionPreference } from "./use-motion-preference";
 
 const storageKey = "gary-home-festive-motion";
 const changeEvent = "gary-home:festive-motion";
-type MotionPreference = "off" | "on" | "explicit";
+type MotionPreference = "off" | "on";
 let storageFallback: MotionPreference | undefined;
-let explicitMotion = false;
 
 function read(): MotionPreference {
   if (storageFallback !== undefined) return storageFallback;
   try {
     if (localStorage.getItem(storageKey) === "off") return "off";
   } catch { /* Fall back to the default for this document. */ }
-  return explicitMotion ? "explicit" : "on";
+  return "on";
 }
 
 function subscribe(notify: () => void) {
   function onStorage(event: StorageEvent) {
     if (event.key !== storageKey && event.key !== null) return;
     storageFallback = undefined;
-    explicitMotion = false;
     notify();
   }
   window.addEventListener(changeEvent, notify);
@@ -39,15 +37,14 @@ export function useFestiveMotion() {
   const preference = useSyncExternalStore(subscribe, read, serverPreference);
 
   function setEnabled(enabled: boolean) {
-    explicitMotion = enabled && reduced;
     try {
       localStorage.setItem(storageKey, enabled ? "on" : "off");
       storageFallback = undefined;
     } catch {
-      storageFallback = enabled ? (explicitMotion ? "explicit" : "on") : "off";
+      storageFallback = enabled ? "on" : "off";
     }
     window.dispatchEvent(new Event(changeEvent));
   }
 
-  return { enabled: preference !== "off" && (!reduced || preference === "explicit"), reduced, setEnabled };
+  return { enabled: preference === "on", reduced, setEnabled };
 }

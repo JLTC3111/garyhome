@@ -99,6 +99,7 @@ void main() {
 const GLASS_PARS = /* glsl */ `
 uniform float uSize;
 uniform float uBright;
+uniform float uPower;
 uniform float uClear;
 uniform float uDay;
 uniform float uLobe;
@@ -149,13 +150,15 @@ void main() {
     alpha = mix(0.02, 0.08, rim) * mix(0.5, 1.0, uDay);
     col += tint * alpha * uDay;
   }
-  gl_FragColor = vec4(col, alpha);
+  float clearAlpha = mix(0.006, 0.06, rim);
+  gl_FragColor = mix(vec4(vec3(clearAlpha * 0.14), clearAlpha), vec4(col, alpha), uPower);
 }
 `;
 
 export const GLASS_FRONT_FRAG = /* glsl */ `
 ${GLASS_PARS}
 uniform float uTip;
+uniform float uLocalSize;
 varying vec3 vLocal;
 void main() {
   vec3 N = normalize(vN);
@@ -178,7 +181,7 @@ void main() {
     vec3 absorb = pow(max(c, vec3(0.001)), vec3(1.0 + mix(1.3, 2.2, uDay) * rim));
     float k = mix(mix(0.1, 0.3, uDay), mix(0.72, 0.9, uDay), rim) * mix(0.35, 1.0, uDay);
     col = absorb * k * mix(0.18, mix(0.95, 0.7, rim), uDay);
-    float tip = exp(-pow((vLocal.y - uTip) / uSize, 2.0) * 9.0);
+    float tip = exp(-pow((vLocal.y - uTip) / uLocalSize, 2.0) * 9.0);
     vec3 emit = c * halo * 0.7 + mix(c, vec3(1.0), 0.7) * core * 1.6;
     emit += c * irr * rim * 1.5 + c * tip * 0.55 * (0.4 + rim);
     col += emit * lvl;
@@ -192,12 +195,15 @@ void main() {
     col += env * fres * 2.2;
     alpha = clamp(k + fres, 0.0, 1.0);
   }
-  gl_FragColor = vec4(col, alpha);
+  float clearAlpha = mix(0.016, 0.22, fres);
+  vec3 reflection = vec3(dot(env, vec3(0.2126, 0.7152, 0.0722))) * fres;
+  gl_FragColor = mix(vec4(reflection, clearAlpha), vec4(col, alpha), uPower);
 }
 `;
 
 export const FILAMENT_FRAG = /* glsl */ `
 uniform float uBright;
+uniform float uPower;
 uniform float uClear;
 varying vec3 vW;
 varying vec3 vN;
@@ -207,7 +213,7 @@ varying float vLevel;
 void main() {
   vec3 hot = mix(vec3(1.0, 0.55, 0.22), vColor, uClear > 0.5 ? 0.25 : 0.5);
   float lvl = vLevel * uBright;
-  vec3 col = vec3(0.05, 0.045, 0.04) + hot * lvl * mix(6.0, 9.0, uClear);
+  vec3 col = mix(vec3(0.025), vec3(0.05, 0.045, 0.04), uPower) + hot * lvl * uPower * mix(6.0, 9.0, uClear);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -261,7 +267,8 @@ vec3 toSrgb(vec3 c) {
 }
 void main() {
   vec4 sc = texture2D(tScene, vUv);
-  vec3 col = sc.rgb + texture2D(tBloom, vUv).rgb * uBloom;
+  vec3 col = sc.rgb;
+  if (uBloom > 0.0) col += texture2D(tBloom, vUv).rgb * uBloom;
   float m = max(col.r, max(col.g, col.b));
   float t = min(1.0, m * (1.0 + m / 9.0) / (1.0 + m));
   vec3 hue = col / max(m, 1e-5);

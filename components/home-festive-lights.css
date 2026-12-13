@@ -53,9 +53,22 @@
   transform: translateX(-50%);
   border-block-start: 4px solid var(--home-muted, #56634d);
   border-radius: 18% 18% 50% 50% / 12% 12% 70% 70%;
+  background: radial-gradient(ellipse at 32% 36%, #fff7, transparent 55%), linear-gradient(85deg, #0f172a29, transparent 35% 65%, #ffffff24);
+  box-shadow: inset 0 0 0 1px #ffffff38;
+}
+
+.hero-string-lights-fallback span::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: radial-gradient(ellipse at 37% 32%, #fff9, transparent 52%), var(--fallback-bulb-color);
   box-shadow: var(--fallback-bulb-shadow);
+  transition: opacity 500ms ease;
 }
+
+.hero-string-lights-fallback[data-lit="false"] span::before { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .hero-string-lights-fallback span::before { transition: none; } }
 
 [data-home-theme="dark"] .hero-string-lights-fallback {
   --fallback-bulb-shadow: 0 0 13px var(--fallback-bulb-color);

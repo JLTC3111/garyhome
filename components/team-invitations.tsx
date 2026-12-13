@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useIsPresent } from "motion/react";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { LoaderCircle, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { DeleteConfirmation } from "./delete-confirmation";
 import { SelectField } from "./select-field";
@@ -18,6 +18,7 @@ export type TeamRequest = (method:string,signal:AbortSignal,body?:unknown,cursor
 
 const endpoint = "/api/admin/team/invitations";
 const pageSize = 50;
+const lookupPurpose = "Check whether this email needs an invitation, verification, or a staff role.";
 const statusLabels:Record<InvitationStatus,string> = {
   awaiting_verification:"Awaiting verification",
   sent:"Verification email sent",
@@ -40,7 +41,7 @@ type InvitationPage = {invitations:HomeStaffInvitation[];next:string|null};
 const slideInstructions = {
   "Send invitation": "Slide to send invitation",
   "Resend invitation": "Slide to resend invitation",
-  "Resend verification email": "Slide to resend verification email",
+  "Resend verification email": "Slide to resend verification",
   "Renew invitation": "Slide to renew invitation",
 } as const;
 
@@ -81,24 +82,29 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
 }) {
   const {editorTask,notice,sessionPhase,language}=useSite(),text=useStudioText();
   const [lookup,setLookup]=useState<Lookup|null>(null);
+  const [lookupError,setLookupError]=useState("");
   const [checking,setChecking]=useState(false),[formError,setFormError]=useState("");
   const [rows,setRows]=useState<HomeStaffInvitation[]>([]),[visibleCount,setVisibleCount]=useState(pageSize);
   const [loading,setLoading]=useState(false),[loaded,setLoaded]=useState(false),[listError,setListError]=useState("");
   const [busy,setBusy]=useState(""),[rowError,setRowError]=useState<{id:string;message:string}|null>(null);
   const [revoking,setRevoking]=useState<HomeStaffInvitation|null>(null);
   const [now,setNow]=useState(()=>Date.now()),[retryByEmail,setRetryByEmail]=useState(()=>new Map<string,string>());
-  const sendIds=useRef(new Map<string,string>()),lookupSequence=useRef(0),mutationInFlight=useRef(false);
+  const sendIds=useRef(new Map<string,string>()),mutationInFlight=useRef(false);
   const listRequest=useRef<AbortController|null>(null),refreshQueued=useRef(false);
+  const lookupRequest=useRef<AbortController|null>(null);
   const lookupDelay=useRef<number|undefined>(undefined);
   const updatesDuringList=useRef(new Map<string,HomeStaffInvitation>());
   const alive=useRef(true);
+  const actionSlot=useRef<HTMLDivElement>(null),restoreActionFocus=useRef(false);
+  const contextId=useId();
   const parsedEmail=staffEmail.safeParse(draft.email);
   const email=parsedEmail.success?parsedEmail.data:"";
   const allowedEmail=!!email&&domains.includes(email.split("@")[1]);
+  const formValid=allowedEmail&&staffName.safeParse(draft.full_name).success&&roles.includes(draft.role);
   const account=lookup?.email===email&&lookup.role===draft.role?lookup.result:null;
   const pending=account?.invitation&&isOutstanding(account.invitation)?account.invitation:undefined;
   const pendingStatus=pending&&statusAt(pending,now);
-  const canRenew=account?.state==="record"&&pendingStatus==="expired";
+  const canRenew=(account?.state==="record"||account?.state==="expired")&&pendingStatus==="expired";
   const renewWithoutMail=canRenew&&pending?.verified;
   const formMailLabel=account?.state==="new"?"Send invitation":account?.state==="unverified"?"Resend verification email":
     canRenew&&!renewWithoutMail?"Renew invitation":account?.state==="record"&&pending&&!pending.verified&&!canRenew?"Resend invitation":null;
@@ -107,7 +113,14 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
     ...[...rows,...(pending?[pending]:[])].map(row=>Date.parse(row.expires_at)).filter(expiry=>expiry>now)
   );
 
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;lookupRequest.current?.abort();lookupRequest.current=null;};},[]);
+
+  useLayoutEffect(()=>{
+    if(!restoreActionFocus.current)return;
+    restoreActionFocus.current=false;
+    const target=actionSlot.current?.querySelector<HTMLElement>("button:not(:disabled),a[href],[tabindex='-1']");
+    target?.focus({preventScroll:true});
+  },[account]);
   useEffect(()=>{
     if(!Number.isFinite(tickAt))return;
     const timer=window.setTimeout(()=>setNow(Date.now()),Math.min(2_147_483_647,Math.max(1,tickAt-Date.now())));
@@ -169,22 +182,29 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
   const inspect=useCallback(async(email:string,role:HomeStaffRole,signal:AbortSignal)=>{
     return await call("POST",signal,{action:"inspect",email,role},undefined,endpoint) as InvitationResult;
   },[call]);
-  useEffect(()=>{
-    if(!allowedEmail||sessionPhase!=="ready")return;
+  const checkAccount=useCallback(async(address:string,role:HomeStaffRole)=>{
+    if(lookupRequest.current||mutationInFlight.current)return;
     const controller=new AbortController();
-    const timer=window.setTimeout(()=>{
-      if(mutationInFlight.current)return;
-      const read=++lookupSequence.current;
-      setChecking(true);
-      void request(signal=>inspect(email,draft.role,AbortSignal.any([controller.signal,signal]))).then(result=>{
-        if(!controller.signal.aborted&&read===lookupSequence.current&&!mutationInFlight.current){setLookup({email,role:draft.role,result});setNow(Date.now());}
-      }).catch(error=>{
-        if(!controller.signal.aborted&&read===lookupSequence.current&&!mutationInFlight.current)setFormError(error instanceof Error?error.message:"Couldn’t check the staff account. Reconnect and try again.");
-      }).finally(()=>{if(!controller.signal.aborted&&read===lookupSequence.current)setChecking(false);});
-    },300);
+    lookupRequest.current=controller;
+    setChecking(true);setLookupError("");
+    const current=()=>alive.current&&lookupRequest.current===controller&&!controller.signal.aborted;
+    try {
+      const result=await request(signal=>inspect(address,role,AbortSignal.any([controller.signal,signal])));
+      if(!current())return;
+      restoreActionFocus.current=!!actionSlot.current?.contains(document.activeElement);
+      setLookup({email:address,role,result});setNow(Date.now());
+    } catch(error) {
+      if(current())setLookupError(error instanceof Error?error.message:"Couldn’t check the staff account. Reconnect and try again.");
+    } finally {
+      if(current()){lookupRequest.current=null;setChecking(false);}
+    }
+  },[inspect]);
+  useEffect(()=>{
+    if(!formValid||account||lookupError||sessionPhase!=="ready"||busy)return;
+    const timer=window.setTimeout(()=>void checkAccount(email,draft.role),300);
     lookupDelay.current=timer;
-    return()=>{window.clearTimeout(timer);controller.abort();};
-  },[allowedEmail,draft.role,email,inspect,sessionPhase]);
+    return()=>window.clearTimeout(timer);
+  },[account,busy,checkAccount,draft.email,draft.role,email,formValid,lookupError,sessionPhase]);
 
   function merge(record:HomeStaffInvitation) {
     updatesDuringList.current.set(record.id,record);
@@ -206,7 +226,8 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
     const key=action+":"+(record?.id??originalEmail);
     const requestId=mail?(sendIds.current.get(key)??crypto.randomUUID()):undefined;
     if(requestId)sendIds.current.set(key,requestId);
-    mutationInFlight.current=true;lookupSequence.current++;setChecking(false);
+    mutationInFlight.current=true;
+    lookupRequest.current?.abort();lookupRequest.current=null;setChecking(false);
     setBusy(fromForm?"form":record?.id??"form");setFormError("");setRowError(null);
     function report(message:string) {
       if(record&&!fromForm)setRowError({id:record.id,message});
@@ -263,32 +284,26 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
   }
 
   async function sendFromForm() {
-    if(!formMailLabel||checking||swapping||formCooldown||!validateEmail()||(!pending&&!validateName()))return false;
+    if(!formMailLabel||checking||swapping||formCooldown||!formValid)return false;
     return mutate(canRenew?"renew":"send",pending,undefined,true);
   }
 
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if(mutationInFlight.current||sessionPhase!=="ready"||checking)return;
+    if(mutationInFlight.current||lookupRequest.current||sessionPhase!=="ready"||checking||!roles.includes(draft.role))return;
     setFormError("");
-    if(!validateEmail())return;
+    if(!validateEmail()||!validateName())return;
     if(!account){
       window.clearTimeout(lookupDelay.current);
-      const read=++lookupSequence.current;
-      setChecking(true);
-      try {
-        const result=await request(signal=>inspect(email,draft.role,signal));
-        if(alive.current&&read===lookupSequence.current){setLookup({email,role:draft.role,result});setNow(Date.now());}
-      } catch(error) { if(alive.current&&read===lookupSequence.current)setFormError(error instanceof Error?error.message:"Couldn’t check the staff account. Reconnect and try again."); }
-      finally { if(alive.current&&read===lookupSequence.current)setChecking(false); }
+      await checkAccount(email,draft.role);
       return;
     }
     if(renewWithoutMail){
       await mutate("renew",pending,undefined,true);
       return;
     }
-    if(account.state!=="verified"||!validateName())return;
-    mutationInFlight.current=true;lookupSequence.current++;setChecking(false);setBusy("form");
+    if(account.state!=="verified")return;
+    mutationInFlight.current=true;setBusy("form");
     try {
       const result=await editorTask((_db,signal)=>call("POST",signal,{
         full_name:draft.full_name.trim(),email,role:draft.role,mode:"assign",
@@ -303,13 +318,29 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
   }
 
   function edit(value:TeamDraft) {
-    if(value.email!==draft.email||value.role!==draft.role){lookupSequence.current++;setLookup(null);setChecking(false);}
+    if(value.email!==draft.email||value.role!==draft.role){
+      lookupRequest.current?.abort();lookupRequest.current=null;
+      setLookup(null);setLookupError("");setChecking(false);
+    }
     setDraft(value);setFormError("");
   }
   const swapping=!!busy||sessionPhase!=="ready";
   const refreshing=loading&&sessionPhase==="ready";
-  const primaryLabel=!account?"Check account":account.state==="verified"?"Assign role":renewWithoutMail?"Renew invitation":null;
+  const primaryLabel=!account?(checking?"Checking account…":lookupError?"Retry account check":"Check account"):
+    account.state==="verified"?"Assign staff role":renewWithoutMail?"Renew invitation":null;
   const redirectToMember=account?.state==="member";
+  const inviteSent=pendingStatus==="sent"&&formCooldown>0;
+  const reviewNeeded=account?.state!=="record"||!pending?.verified;
+  const context=checking?"Checking staff account…":lookupError?"Account lookup failed. Your form details are preserved.":
+    account&&stateMessages[account.state]?stateMessages[account.state]:
+    canRenew?"This invitation has expired. Renew it to continue.":
+    pending?.verified?"Email verified. The invitee still needs to accept the invitation.":
+    pendingStatus==="send_failed"?"Email dispatch failed. Retry when sending is available.":
+    pendingStatus==="sent"||pendingStatus==="awaiting_verification"?"The invitee needs to verify their email and accept the invitation.":
+    account?.state==="unverified"?"This login is awaiting email verification.":
+    account?.state==="verified"?"This verified account is eligible for the selected staff role.":
+    account?.state==="new"?"No existing account found. The invitee must verify their email and accept the invitation.":
+    lookupPurpose;
   const emailError=formError==="Enter a valid staff email address."||formError==="Use an allowed company or Gmail address.";
   const nameError=formError==="Enter a staff name between 2 and 120 characters.";
   const verificationTime=(value:string)=>new Date(value).toLocaleString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"medium",timeStyle:"short"});
@@ -328,24 +359,35 @@ export function TeamInvitations({call,draft,setDraft,domains,mailEnabled,roles,r
           onValueChange={role=>edit({...draft,role:role as HomeStaffRole})}>
           {roles.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}
         </SelectField></label>
-        {checking&&<p role="status">{text("Checking staff account…")}</p>}
-        {account?.state==="unverified"&&<p className="form-info" role="status">{text("This login is awaiting email verification.")}</p>}
-        {account?.state==="unverified"&&account.last_sent_at&&<small>{text("Last sent")} <time dateTime={account.last_sent_at}>{verificationTime(account.last_sent_at)}</time></small>}
-        {account&&stateMessages[account.state]&&!redirectToMember&&<p className="form-error" role="alert">{text(stateMessages[account.state]!)}</p>}
-        {pending&&<p className="form-info" role="status">{text(statusLabels[statusAt(pending,now)])} · {roleLabel(pending.role)}</p>}
-        {formCooldown>0&&<p>{text("Resend available in {seconds}s.",{seconds:formCooldown})}</p>}
-        {(formMailLabel||renewWithoutMail)&&!mailEnabled&&<p className="form-error">{text("Staff invitations require the server-only Supabase key.")}</p>}
-        {formError&&<p id="team-onboarding-error" className="form-error" role="alert">{text(formError)}</p>}
-        {redirectToMember&&<a className="button button-outline" href="#team-directory">{text("Manage access")}</a>}
-        {primaryLabel&&<button className="button" type="submit" data-button-variant="confirm" aria-busy={checking||busy==="form"||undefined}
-          disabled={swapping||checking||!domains.length||(renewWithoutMail&&(!mailEnabled||formCooldown>0))}>
-          {checking||busy==="form"?<LoaderCircle className="spin" size={17} aria-hidden="true"/>
-            :primaryLabel==="Check account"?<Search size={17} aria-hidden="true"/>
-            :renewWithoutMail?<RefreshCw size={17} aria-hidden="true"/>:<ShieldCheck size={17} aria-hidden="true"/>}
-          {text(busy==="form"?(renewWithoutMail?"Renewing invitation…":"Assigning access…"):primaryLabel)}
-        </button>}
-        {formMailLabel&&<SlideToSend key={`${email}:${draft.role}`} label={text(formMailLabel)} instruction={text(slideInstructions[formMailLabel])}
-          disabled={swapping||checking||!mailEnabled||formCooldown>0} onSend={sendFromForm}/>}
+        <div className="invitation-action-area">
+          <div className="invitation-action-slot" ref={actionSlot}>
+            {redirectToMember?<a className="button button-outline invitation-action" href="#team-directory" aria-describedby={contextId}>
+              <span className="invitation-action-label">{text("Manage access")}</span>
+            </a>:primaryLabel?<button className="button invitation-action" type="submit" data-button-variant="confirm" aria-describedby={contextId}
+              aria-busy={checking||busy==="form"||undefined} aria-disabled={checking||undefined}
+              disabled={!formValid||swapping||(renewWithoutMail&&(!mailEnabled||formCooldown>0))}>
+              {checking||busy==="form"?<LoaderCircle className="spin" size={17} aria-hidden="true"/>
+                :!account?<Search size={17} aria-hidden="true"/>
+                :renewWithoutMail?<RefreshCw size={17} aria-hidden="true"/>:<ShieldCheck size={17} aria-hidden="true"/>}
+              <span className="invitation-action-label" key={primaryLabel}>{text(busy==="form"?(renewWithoutMail?"Renewing invitation…":"Assigning access…"):primaryLabel)}</span>
+            </button>:formMailLabel?<SlideToSend key={`${email}:${draft.role}`} className="invitation-action" contextId={contextId}
+              label={text(inviteSent?"Invitation sent":formMailLabel)} sentLabel={text("Invitation sent")}
+              instruction={text(inviteSent?"Invitation sent":slideInstructions[formMailLabel])}
+              disabled={!formValid||swapping||checking||!mailEnabled||formCooldown>0} onSend={sendFromForm}/>
+              :<span className="invitation-action invitation-action-status" aria-describedby={contextId} tabIndex={-1}>
+                {text(reviewNeeded?"Invitation needs review":pending?.last_sent_at?"Invitation sent":"Awaiting acceptance")}
+              </span>}
+          </div>
+          <div className="invitation-action-context">
+            <div id={contextId} role="status"><p className="invitation-action-label" key={context}>{text(context??lookupPurpose)}</p></div>
+            {pending&&pendingStatus&&<small>{text(statusLabels[pendingStatus])} · {roleLabel(pending.role)}</small>}
+            {account?.state==="unverified"&&account.last_sent_at&&<small>{text("Last sent")} <time dateTime={account.last_sent_at}>{verificationTime(account.last_sent_at)}</time></small>}
+            {formCooldown>0&&<small>{text("Resend available in {seconds}s.",{seconds:formCooldown})}</small>}
+            {(formMailLabel||renewWithoutMail)&&!mailEnabled&&<p className="form-error">{text("Staff invitations require the server-only Supabase key.")}</p>}
+            {lookupError&&<p className="form-error" role="alert">{text(lookupError)}</p>}
+            {formError&&<p id="team-onboarding-error" className="form-error" role="alert">{text(formError)}</p>}
+          </div>
+        </div>
       </form>
       <aside className="admin-panel team-permissions-guide">
         <ShieldCheck size={25}/><h2>{text("Which roles can you assign?")}</h2>

@@ -23,8 +23,8 @@ function subscribeMobile(listener: () => void) {
 const readMobile = () => window.matchMedia(mobileQuery).matches;
 const serverFalse = () => false;
 
-function StaticLights({ count }: { count: number }) {
-  return <div className="hero-string-lights hero-string-lights-fallback" aria-hidden="true">
+function StaticLights({ count, lit }: { count: number; lit: boolean }) {
+  return <div className="hero-string-lights hero-string-lights-fallback" data-lit={lit} aria-hidden="true">
     {Array.from({ length: count }, (_, i) => {
       const position = (i + 1) / (count + 1);
       const dip = Math.sqrt(1 - (2 * position - 1) ** 2);
@@ -42,14 +42,16 @@ export default function HomeFestiveLights() {
   const mobile = useSyncExternalStore(subscribeMobile, readMobile, serverFalse);
   const { reduced, enabled } = useFestiveMotion();
   const [status, setStatus] = useState<StringLightsStatus | "loading">("loading");
-  const [Lights, setLights] = useState<typeof import("./string-lights/string-lights").default>();
+  const [strand, setStrand] = useState<{ Lights: typeof import("./string-lights/string-lights").default; count: number }>();
 
   useEffect(() => {
     let cancelled = false;
     let cancelIdle: (() => void) | undefined;
     function load() {
       void import("./string-lights/string-lights").then(
-        ({ default: Component }) => { if (!cancelled) setLights(() => Component); },
+        ({ default: Lights }) => {
+          if (!cancelled) setStrand({ Lights, count: readMobile() ? HOME_LIGHTS.mobile.count : STRING_LIGHTS_DEFAULTS.count });
+        },
         () => { if (!cancelled) setStatus("unavailable"); },
       );
     }
@@ -72,7 +74,8 @@ export default function HomeFestiveLights() {
   }, []);
 
   const profile = mobile ? HOME_LIGHTS.mobile : undefined;
-  const count = profile?.count ?? STRING_LIGHTS_DEFAULTS.count;
+  const count = strand?.count ?? profile?.count ?? STRING_LIGHTS_DEFAULTS.count;
+  const Lights = strand?.Lights;
   return <>
     {Lights && status !== "unavailable" && <Lights
       colors={HOME_LIGHTS.colors}
@@ -82,12 +85,13 @@ export default function HomeFestiveLights() {
       intro={reduced ? false : undefined}
       theme={resolved}
       className="hero-string-lights"
-      animationEnabled={enabled}
+      lit={enabled}
+      animationEnabled={!reduced}
       animationSeconds={HOME_LIGHTS.animationSeconds}
       landing
       mobile={mobile}
       onStatus={setStatus}
     />}
-    {(status === "lost" || status === "unavailable") && <StaticLights count={count}/>}
+    {(status === "lost" || status === "unavailable") && <StaticLights count={count} lit={enabled}/>}
   </>;
 }

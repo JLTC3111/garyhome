@@ -8,9 +8,12 @@ type Drag = { pointerId: number; startX: number; travel: number };
 type Phase = "idle" | "sending" | "sent";
 const sparks = [[21, -5], [30, -17], [39, -8], [37, 5], [27, 16], [16, 11]];
 
-export function SlideToSend({ label, instruction, disabled, onSend }: {
+export function SlideToSend({ label, instruction, sentLabel, contextId, className = "", disabled, onSend }: {
   label: string;
   instruction: string;
+  sentLabel?: string;
+  contextId?: string;
+  className?: string;
   disabled?: boolean;
   onSend: () => Promise<boolean>;
 }) {
@@ -24,7 +27,7 @@ export function SlideToSend({ label, instruction, disabled, onSend }: {
   const locked = useRef(false);
   const mounted = useRef(false);
   const unavailable = disabled || phase !== "idle";
-  const status = phase === "sending" ? text("Sending email…") : phase === "sent" ? text("Email dispatch confirmed.") : "";
+  const status = phase === "sending" ? text("Sending email…") : phase === "sent" ? sentLabel ?? text("Email dispatch confirmed.") : "";
 
   const cancelDrag = useCallback(() => {
     const current = drag.current;
@@ -87,8 +90,8 @@ export function SlideToSend({ label, instruction, disabled, onSend }: {
   }
 
   return <div className="slide-to-send-control">
-    <button ref={button} type="button" className="slide-to-send" data-phase={phase}
-      aria-label={label} aria-describedby={hintId}
+    <button ref={button} type="button" className={`slide-to-send ${className}`.trim()} data-phase={phase}
+      aria-label={status || label} aria-describedby={contextId ? `${hintId} ${contextId}` : hintId}
       aria-busy={phase === "sending" || undefined} aria-disabled={unavailable || undefined} disabled={disabled && phase === "idle"}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancelDrag}
       onLostPointerCapture={cancelDrag} onBlur={cancelDrag}
@@ -97,9 +100,9 @@ export function SlideToSend({ label, instruction, disabled, onSend }: {
         if (event.key === "Escape" && drag.current) { event.preventDefault(); cancelDrag(); }
         if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
       }}>
-      <span className="slide-to-send-label" aria-hidden="true">{status || instruction}</span>
+      <span className="slide-to-send-label" key={status || instruction} aria-hidden="true">{status || instruction}</span>
       <span className="slide-to-send-travel" ref={travelArea} aria-hidden="true">
-        <span className="slide-to-send-handle" ref={handle}>
+        <span className="slide-to-send__handle" ref={handle}>
           {phase === "sending" ? <LoaderCircle className="spin" size={18}/> : phase === "sent" ? <Check size={19}/> : <ArrowRight size={20} strokeWidth={1.4}/>}
           {phase === "sent" && sparks.map(([x, y], index) => <i key={index} className="slide-to-send-spark"
             style={{ "--spark-x": `${x}px`, "--spark-y": `${y}px` } as CSSProperties}/>)}

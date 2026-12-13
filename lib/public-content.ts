@@ -10,7 +10,7 @@ const cataloguePaths = new Set(["/","/homes","/vinhomes","/neighbourhoods","/sav
 
 export function publicContentPath(pathname: string) {
   const path = unlocalizedPath(pathname).replace(/\/+$/, "") || "/";
-  return cataloguePaths.has(path) || path === "/activities" || path === "/tips-and-news"
+  return cataloguePaths.has(path) || path === "/feedback" || path === "/activities" || path === "/tips-and-news"
     || /^\/(homes|tips-and-news)\/[a-z0-9-]+$/.test(path) ? path : "/shell";
 }
 
@@ -55,6 +55,9 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
     const propertySlug = path?.startsWith("/homes/") ? path.slice("/homes/".length) : "";
     const articleSlug = path?.startsWith("/tips-and-news/") ? path.slice("/tips-and-news/".length) : "";
     const sitemap = path === "/sitemap.xml";
+    const feedback = path === "/feedback";
+    const propertyColumns = feedback ? "id,slug,listing_code,address,status,listing_type,availability"
+      : sitemap ? "id,slug,status,listing_type,availability,images,sort_order" : "*";
     const catalogue = !path || cataloguePaths.has(path);
     const activitiesNeeded = !path || path === "/" || path === "/activities";
     const articlesNeeded = !path || sitemap || path === "/tips-and-news" || !!articleSlug;
@@ -77,8 +80,8 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
       return {data:[property,...(related.data ?? [])],error:null};
     }
     const [properties, neighbourhoods, settings, authors, activities, orders, articles] = await Promise.all([
-      propertySlug ? detailProperties() : catalogue
-        ? list("properties", (from,to) => publicProperties(db,sitemap?"id,slug,status,listing_type,availability,images,sort_order":"*",from).range(from,to).abortSignal(signal)) : empty,
+      propertySlug ? detailProperties() : catalogue || feedback
+        ? list("properties", (from,to) => publicProperties(db,propertyColumns,from).range(from,to).abortSignal(signal)) : empty,
       list("neighbourhoods", (from,to) => db.from("neighbourhoods").select("*",firstPageCount(from)).order("sort_order").order("slug").range(from,to).abortSignal(signal)),
       db.from("site_settings").select("*").eq("id", "main").abortSignal(signal).single(),
       (!path || catalogue && !sitemap || propertySlug) ? list("listing_authors", (from,to) => db.from("listing_authors").select("*",firstPageCount(from)).eq("published",true).order("sort_order").order("id").range(from,to).abortSignal(signal)) : empty,
@@ -94,6 +97,8 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
     if (!Array.isArray(properties.data) || !Array.isArray(neighbourhoods.data) || !settings.data) {
       throw new ContentReadError("response", 200, "INVALID_CONTENT");
     }
-    return contentAssets({ editorial:articles.data||[], properties: properties.data, neighbourhoods: neighbourhoods.data, settings: settings.data, authors: authors.data||[], activities: activities.data||[],propertyOrders:propertyOrders(orders.data) } as Content);
+    // A feedback option has no gallery or pricing. Keep it out of full rental cards on navigation.
+    const listings = feedback ? {properties:[], feedbackProperties:properties.data} : {properties:properties.data};
+    return contentAssets({ editorial:articles.data||[], ...listings, neighbourhoods: neighbourhoods.data, settings: settings.data, authors: authors.data||[], activities: activities.data||[],propertyOrders:propertyOrders(orders.data) } as Content);
   }, 12000);
 }

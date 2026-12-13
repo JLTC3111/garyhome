@@ -77,3 +77,17 @@ test('an ambiguous timeout leaves the form available and never automatically rep
  await act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{name:'A Customer',email:'customer@example.invalid',consent:'on',message:'A helpful experience.'}}));
  assert.equal(h.calls.length,1);assert.match(r.root.findByProps({role:'alert'}).children.join(''),/could not be confirmed/);assert.equal(r.root.findAllByType('button').find(n=>n.props.type==='submit').props.disabled,false);await h.language('vi');assert.equal(h.calls.length,1);assert.ok(r.root.findByType('form'));
 });
+
+test('feedback offers the published rental from the lightweight property index in both languages',async t=>{
+ const h=await harness(t);
+ h.site.content.properties=[];
+ h.site.content.feedbackProperties=[h.property,{...h.property,id:'draft',status:'draft'},{...h.property,id:'let',availability:'rented'}];
+ const r=await h.render('CustomerSubmissionForm',{kind:'feedback'});
+ for(const language of ['en','vi']){
+  await h.language(language);
+  const field=r.root.find(node=>node.type.name==='SelectField'&&node.props.name==='property_id');
+  const options=React.Children.toArray(field.props.children);
+  assert.deepEqual(options.map(option=>option.props.value),['',h.property.id]);
+  assert.match(options[1].props.children.join(''),/GH-000001.*Hanoi/);
+ }
+});

@@ -108,3 +108,9 @@ test('visible ID search accepts padded, short, unhyphenated and pasted GH codes 
  assert.equal(filterProperties([{...p,status:'draft'}],{id:'GH-000005'}).length,0);
  assert.equal(filterProperties([p],{id:'5',district:'ba-dinh'}).length,0);
 });
+
+test('campaign parameters never become rental filters or remove repeated amenities',()=>{
+ const params=new URLSearchParams('utm_source=mail&utm_campaign=holiday&gclid=sample&beds=2&sort=newest&currency=VND&listing=rent&amenity=Balcony&amenity=Wi-Fi');
+ assert.deepEqual(readFilters(params),{beds:'2',sort:'newest',currency:'VND',listing:'rent',amenity:'Balcony,Wi-Fi'});
+ assert.equal(params.get('utm_source'),'mail');
+});

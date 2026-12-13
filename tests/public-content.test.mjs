@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { createClient } from '@supabase/supabase-js';
 import { ContentReadError, readPublishedContent } from '../lib/public-content.ts';
 import { fetchWithDeadline } from '../lib/requests.ts';
+import { serializeRealtimeReconnect } from '../lib/realtime-lifecycle.ts';
 
 const listingImages=['cover.jpg','floorplan.png','kitchen.webp'].map(name=>'https://public-content-test.invalid/storage/v1/object/public/property-media/'+name);
 const content={editorial:[],properties:[{id:'published-home',status:'published',images:listingImages}],neighbourhoods:[{slug:'tay-ho',image:''}],settings:{id:'main',hero_title_en:'Live data',hero_image:''},authors:[],activities:[],propertyOrders:{}};
@@ -71,7 +72,7 @@ test('browser public recovery ignores stored staff tokens and login callback URL
  const source=fs.readFileSync(new URL('../lib/browser-client.ts',import.meta.url),'utf8');
  const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const loaded={exports:{}};
- vm.runInThisContext('(function(exports,require,module){'+compiled+'\n})')(loaded.exports,id=>id==='@supabase/supabase-js'?{createClient}:id==='./requests'?{fetchWithDeadline}:null,loaded);
+ vm.runInThisContext('(function(exports,require,module){'+compiled+'\n})')(loaded.exports,id=>id==='@supabase/supabase-js'?{createClient}:id==='./requests'?{fetchWithDeadline}:id==='./realtime-lifecycle'?{serializeRealtimeReconnect}:null,loaded);
  const db=loaded.exports.publicBrowserClient('https://public-content-test.invalid','sb_publishable_test');
  assert.equal((await db.auth.getSession()).data.session,null);
  assert.deepEqual(await readPublishedContent(db),content);
@@ -143,4 +144,26 @@ test('a missing production backend leaves sample listings out of the published r
  const preview=await result.exports.loadContent();
  assert.equal(preview.error,false);
  assert.equal(preview.content,seed);
+});
+
+test('feedback routes load only the public fields needed by property choices and review links',async()=>{
+ const listing={id:'published-home',slug:'hanoi-home',listing_code:'GH-000001',address:'Hanoi',status:'published',listing_type:'rent',availability:'on_request'};
+ const calls=[];
+ const db=database(async input=>{
+  const url=new URL(input);
+  if(!url.pathname.endsWith('/home_public_properties'))return responseFor(input);
+  const query=url.searchParams;calls.push(query);
+  return Response.json([listing],{headers:{'Content-Range':'0-0/1'}});
+ });
+ for(const path of ['/feedback','/vi/feedback','/en/feedback']){
+  const result=await readPublishedContent(db,undefined,path);
+  assert.deepEqual(result.feedbackProperties,[listing]);
+  assert.deepEqual(result.properties,[],'a feedback option is not a full property card');
+  const query=calls.at(-1);
+  assert.equal(query.get('status'),'eq.published');
+  assert.equal(query.get('listing_type'),'eq.rent');
+  assert.equal(query.get('availability'),'in.(available,on_request)');
+  assert.deepEqual(query.get('select').split(',').sort(),Object.keys(listing).sort());
+ }
+ assert.equal(calls.length,3);
 });

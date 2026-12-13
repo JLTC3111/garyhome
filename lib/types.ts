@@ -64,4 +64,5 @@ export type SiteActivity = {
 };
 export type PropertyOrderScope="home"|"listings";
 export type PropertyOrders=Partial<Record<PropertyOrderScope,string[]>>;
-export type Content = { editorial?:EditorialArticle[]; propertyOrders?:PropertyOrders; properties: Property[]; neighbourhoods: Neighbourhood[]; settings: Settings; authors?: ListingAuthor[]; activities?: SiteActivity[] };
+export type FeedbackProperty = Pick<Property,"id"|"slug"|"listing_code"|"address"|"status"|"listing_type"|"availability">;
+export type Content = { feedbackProperties?:FeedbackProperty[]; editorial?:EditorialArticle[]; propertyOrders?:PropertyOrders; properties: Property[]; neighbourhoods: Neighbourhood[]; settings: Settings; authors?: ListingAuthor[]; activities?: SiteActivity[] };

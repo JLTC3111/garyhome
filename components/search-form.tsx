@@ -7,15 +7,13 @@ import { useSite } from "./site-context";
 import { SelectField } from "./select-field";
 import { Disclosure } from "./motion-primitives/disclosure";
 import { AMENITIES, amenityLabel, canonicalAmenity, propertyTitle, RENTAL_TYPES, typeLabel } from "@/lib/rentals";
-import { budgetForCurrency, filterProperties, propertyMatchExcerpt, propertySearchTerms, type Filters, type SearchBudget } from "@/lib/property-search";
+import { budgetForCurrency, filterProperties, propertyMatchExcerpt, propertySearchTerms, searchFilters, type Filters, type SearchBudget } from "@/lib/property-search";
 import type { Property } from "@/lib/types";
 import { currencyValue } from "@/lib/currency";
 import { localizedPath } from "@/lib/localized-routes";
 import { CurrencySwitcher } from "./currency-switcher";
 import { KeywordHighlight } from "./keyword-highlight";
 import Link from "./localized-link";
-
-const searchFilters = ["q", "district", "type", "beds", "baths", "id", "min", "max", "amenity"] as const;
 
 function BudgetField({ budget, onChange }: { budget: SearchBudget; onChange: (next: SearchBudget) => void }) {
   const {t,language,currency}=useSite();

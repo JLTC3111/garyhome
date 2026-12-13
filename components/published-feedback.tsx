@@ -11,7 +11,7 @@ export function PublishedFeedback({initialReviews=[],unavailable=false,compact=f
   {failed&&<div className="form-info" role="status"><p>{t("Reviews could not be refreshed. Please try again.","Chưa thể cập nhật đánh giá. Vui lòng thử lại.")}</p><button className="text-link" type="button" onClick={refresh}><RefreshCw size={15}/>{t("Refresh reviews","Tải lại đánh giá")}</button></div>}
   {!reviews.length&&!failed&&<div className="feedback-empty"><MessageSquare size={28}/><Heading>{t("Your voice belongs here.","Chúng tôi mong nghe ý kiến của bạn.")}</Heading><p>{t("Approved customer reviews will appear here.","Đánh giá đã được duyệt sẽ xuất hiện tại đây.")}</p></div>}
   <div className="published-feedback-list">{reviews.map(review=>{
-    const property=content.properties.find(item=>item.id===review.property_id&&isPublicRental(item));
+    const property=(content.feedbackProperties??content.properties).find(item=>item.id===review.property_id&&isPublicRental(item));
     return <article className="feedback-review" key={review.id}>
       <header className="feedback-review-heading">
         <div className="feedback-review-byline"><strong>{review.name}</strong><time dateTime={review.published_at}>{new Date(review.published_at).toLocaleDateString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})}</time></div>

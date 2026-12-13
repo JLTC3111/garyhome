@@ -46,9 +46,13 @@ export function normalizePropertyId(value: string) {
   const id = value.trim().toUpperCase().replace(/[\u2010-\u2015\u2212]/g, "-");
   return normalizeListingId(id) ?? id;
 }
+export const searchFilters = ["q", "district", "type", "beds", "baths", "id", "min", "max", "amenity"] as const;
+const filterKeys = new Set<string>([...searchFilters, "currency", "listing", "sort"]);
 export function readFilters(params:Pick<URLSearchParams,"entries"|"getAll">):Filters {
-  const result=Object.fromEntries(params.entries());delete result.term;delete result.period;const amenities=params.getAll("amenity");
-  if(amenities.length)result.amenity=amenities.join(",");return result;
+  const result = Object.fromEntries([...params.entries()].filter(([key]) => filterKeys.has(key)));
+  const amenities = params.getAll("amenity");
+  if (amenities.length) result.amenity = amenities.join(",");
+  return result;
 }
 export function filterProperties(properties: Property[], filters: Filters, options: {
   currency?: PriceCurrency; exchangeRate?: ExchangeRate | null;

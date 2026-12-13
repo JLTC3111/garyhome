@@ -21,6 +21,10 @@ async function harness(t,{url='/en/homes',storedLanguage='en',serverLanguage='en
  const page=Object.assign(new EventTarget(),{visibilityState:'visible',cookie:'gary-language='+storedLanguage,documentElement:{lang:serverLanguage,dataset:{languagePending:''}}});
  const storage=new Map([['gary-language',storedLanguage]]),navigation=[],network=[];
  let pathname=browser.location.pathname,site,renderer;
+ browser.history={replaceState(_state,_title,href){
+  navigation.push({method:'replaceState',href});
+  browser.location=new URL(href,browser.location);pathname=browser.location.pathname;
+ }};
  const router={push:(href,options)=>navigation.push({method:'push',href,options}),replace:(href,options)=>navigation.push({method:'replace',href,options})};
  install('window',browser);install('document',page);install('navigator',{onLine:true,language:storedLanguage==='vi'?'vi-VN':'en-US'});
  install('localStorage',{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)});
@@ -78,7 +82,7 @@ test('explicit URL language wins over stale server and browser preferences durin
  const h=await harness(t,{url:'/vi/homes?district=tay-ho#results',serverLanguage:'en',storedLanguage:'en'});
  assert.equal(h.site.language,'vi');assert.equal(h.site.publicPath,'/vi/homes');
  assert.equal(h.page.documentElement.lang,'vi');assert.equal(h.page.documentElement.dataset.languagePending,undefined);
- assert.equal(h.storage.get('gary-language'),'vi');assert.equal(h.site.t('Find a home','Tìm nhà'),'Tìm nhà');
+ assert.equal(h.storage.get('gary-language'),'en','a shared URL does not overwrite the saved preference');assert.equal(h.site.t('Find a home','Tìm nhà'),'Tìm nhà');
  assert.deepEqual(h.navigation,[]);assert.deepEqual(h.network,['/api/config']);
 });
 
@@ -86,11 +90,12 @@ test('persistent provider follows back/forward pathname changes without fresh se
  const h=await harness(t,{url:'/en/homes?district=tay-ho&sort=price#results'});
  const visits=['/vi/homes?district=tay-ho&sort=price#results','/en/homes?district=tay-ho&sort=price#results','/vi/homes?district=tay-ho&sort=price#results'];
  for(const href of visits){
-  h.storage.set('gary-language',href.startsWith('/vi')?'en':'vi');
+  const saved=href.startsWith('/vi')?'en':'vi';
+  h.storage.set('gary-language',saved);
   await h.navigate(href);
   const language=href.startsWith('/vi')?'vi':'en';
   assert.equal(h.site.language,language);assert.equal(h.page.documentElement.lang,language);
-  assert.equal(h.site.publicPath,'/'+language+'/homes');assert.equal(h.storage.get('gary-language'),language);
+  assert.equal(h.site.publicPath,'/'+language+'/homes');assert.equal(h.storage.get('gary-language'),saved);
   assert.equal(h.site.t('Find a home','Tìm nhà'),language==='vi'?'Tìm nhà':'Find a home');
   assert.equal(h.browser.location.pathname+h.browser.location.search+h.browser.location.hash,href);
  }
@@ -98,14 +103,16 @@ test('persistent provider follows back/forward pathname changes without fresh se
  assert.deepEqual(h.network,['/api/config'],'Language history must not reconnect or refetch private data');
 });
 
-test('language switch retains detail context, repeated query values and fragment in router navigation',async t=>{
+test('language switch replaces the listing URL in place and keeps repeated query values and fragment',async t=>{
  const h=await harness(t,{url:'/en/homes/can-ho-tay-ho?amenity=Balcony&amenity=Lake+view&currency=VND#availability'});
  await act(async()=>h.site.setLanguage('vi'));
  assert.equal(h.site.language,'vi');assert.equal(h.page.documentElement.lang,'vi');
- assert.deepEqual(h.navigation,[{method:'push',href:'/vi/homes/can-ho-tay-ho?amenity=Balcony&amenity=Lake+view&currency=VND#availability',options:{scroll:false}}]);
+ assert.deepEqual(h.navigation,[{method:'replaceState',href:'/vi/homes/can-ho-tay-ho?amenity=Balcony&amenity=Lake+view&currency=VND#availability'}]);
+ assert.equal(h.storage.get('gary-language'),'vi');
  await h.navigate(h.navigation[0].href);
  await act(async()=>h.site.setLanguage('en'));
- assert.deepEqual(h.navigation[1],{method:'push',href:'/en/homes/can-ho-tay-ho?amenity=Balcony&amenity=Lake+view&currency=VND#availability',options:{scroll:false}});
+ assert.deepEqual(h.navigation[1],{method:'replaceState',href:'/en/homes/can-ho-tay-ho?amenity=Balcony&amenity=Lake+view&currency=VND#availability'});
+ assert.equal(h.storage.get('gary-language'),'en');
  assert.deepEqual(h.network,['/api/config']);
 });
 
@@ -113,7 +120,7 @@ test('cross-tab language storage updates cannot override an explicit locale URL'
  const h=await harness(t,{url:'/vi/tips-and-news/hanoi-update?ref=newsletter#sources',serverLanguage:'vi',storedLanguage:'vi'});
  const before=h.browser.location.href;
  await h.storageLanguage('en');
- assert.equal(h.site.language,'vi');assert.equal(h.storage.get('gary-language'),'vi');assert.equal(h.page.documentElement.lang,'vi');
+ assert.equal(h.site.language,'vi');assert.equal(h.storage.get('gary-language'),'en','the other tab owns its preference change');assert.equal(h.page.documentElement.lang,'vi');
  assert.equal(h.browser.location.href,before);assert.deepEqual(h.navigation,[]);
 });
 
@@ -126,5 +133,18 @@ test('private portal and auth language preferences do not prefix or navigate the
  await act(async()=>h.site.setLanguage('vi'));
  assert.equal(h.site.language,'vi');assert.deepEqual(h.navigation,[]);
  assert.equal(h.browser.location.pathname+h.browser.location.search+h.browser.location.hash,'/auth/reset?mode=password#form');
+ assert.deepEqual(h.network,['/api/config']);
+});
+
+test('explicit language selection pushes translated catalogue and feedback routes without losing filters',async t=>{
+ const suffix='?amenity=Balcony&amenity=Lake+view&currency=VND#results';
+ const h=await harness(t,{url:'/en/homes'+suffix});
+ await act(async()=>h.site.setLanguage('vi'));
+ assert.deepEqual(h.navigation,[{method:'push',href:'/vi/homes'+suffix,options:{scroll:false}}]);
+ assert.equal(h.storage.get('gary-language'),'vi');
+ await h.navigate('/vi/feedback');
+ await act(async()=>h.site.setLanguage('en'));
+ assert.deepEqual(h.navigation[1],{method:'push',href:'/en/feedback',options:{scroll:false}});
+ assert.equal(h.storage.get('gary-language'),'en');
  assert.deepEqual(h.network,['/api/config']);
 });

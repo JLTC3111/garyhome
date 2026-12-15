@@ -42,15 +42,15 @@ export default function HomeFestiveLights() {
   const mobile = useSyncExternalStore(subscribeMobile, readMobile, serverFalse);
   const { reduced, enabled } = useFestiveMotion();
   const [status, setStatus] = useState<StringLightsStatus | "loading">("loading");
-  const [strand, setStrand] = useState<{ Lights: typeof import("./string-lights/string-lights").default; count: number }>();
+  const [Lights, setLights] = useState<typeof import("./string-lights/string-lights").default>();
 
   useEffect(() => {
     let cancelled = false;
     let cancelIdle: (() => void) | undefined;
     function load() {
       void import("./string-lights/string-lights").then(
-        ({ default: Lights }) => {
-          if (!cancelled) setStrand({ Lights, count: readMobile() ? HOME_LIGHTS.mobile.count : STRING_LIGHTS_DEFAULTS.count });
+        ({ default: StringLights }) => {
+          if (!cancelled) setLights(() => StringLights);
         },
         () => { if (!cancelled) setStatus("unavailable"); },
       );
@@ -74,8 +74,7 @@ export default function HomeFestiveLights() {
   }, []);
 
   const profile = mobile ? HOME_LIGHTS.mobile : undefined;
-  const count = strand?.count ?? profile?.count ?? STRING_LIGHTS_DEFAULTS.count;
-  const Lights = strand?.Lights;
+  const count = profile?.count ?? STRING_LIGHTS_DEFAULTS.count;
   return <>
     {Lights && status !== "unavailable" && <Lights
       colors={HOME_LIGHTS.colors}

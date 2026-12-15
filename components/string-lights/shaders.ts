@@ -197,7 +197,11 @@ void main() {
   }
   float clearAlpha = mix(0.016, 0.22, fres);
   vec3 reflection = vec3(dot(env, vec3(0.2126, 0.7152, 0.0722))) * fres;
-  gl_FragColor = mix(vec4(reflection, clearAlpha), vec4(col, alpha), uPower);
+  // Daylight needs a darker glass rim against the cream hero. Keep the highlight inside it.
+  float dayAlpha = mix(0.86, 0.34, ndv);
+  vec3 dayGlass = vec3(0.05, 0.075, 0.068) * dayAlpha + reflection * (0.6 * ndv);
+  vec4 unlit = mix(vec4(reflection, clearAlpha), vec4(dayGlass, dayAlpha), uDay);
+  gl_FragColor = mix(unlit, vec4(col, alpha), uPower);
 }
 `;
 

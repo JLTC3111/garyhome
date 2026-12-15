@@ -6,12 +6,15 @@ import { request } from "@/lib/requests";
 import type { PublicFeedback } from "@/lib/submissions";
 export function usePublicFeedback(initial:PublicFeedback[]=[],unavailable=false,limit=50){
  const {publicClient}=useSite(),id=useId();const [reviews,setReviews]=useState(initial),[failed,setFailed]=useState(unavailable);const refreshRef=useRef<()=>void>(()=>{});
+ const [ratingsVersion,setRatingsVersion]=useState<number|null>(null);
  const refresh=useCallback(()=>refreshRef.current(),[]);
  useEffect(()=>{
   if(!publicClient)return;const db=publicClient,abort=new AbortController();let active=true,flight=false,queued=false;
   let channel:ReturnType<typeof db.channel>|null=null,timer:ReturnType<typeof setInterval>|undefined,debounce:ReturnType<typeof setTimeout>|undefined;
   const visible=()=>document.visibilityState!=="hidden"&&navigator.onLine!==false;
   async function read(){if(!active||!visible())return;if(flight){queued=true;return;}flight=true;
+   // Start one summary refresh alongside each visible review read, including reconnects.
+   setRatingsVersion(previous=>(previous??0)+1);
    try{const data=await request(signal=>readPublicFeedback(db,limit,AbortSignal.any([signal,abort.signal])),15000);if(active){setReviews(data);setFailed(false);}}
    catch{if(active)setFailed(true);}finally{flight=false;if(active&&queued){queued=false;schedule();}}
   }
@@ -24,5 +27,5 @@ export function usePublicFeedback(initial:PublicFeedback[]=[],unavailable=false,
   refreshRef.current=schedule;recover();window.addEventListener(PUBLIC_FEEDBACK_EVENT,schedule);window.addEventListener("focus",recover);window.addEventListener("online",recover);window.addEventListener("offline",recover);window.addEventListener("storage",storage);document.addEventListener("visibilitychange",recover);
   return()=>{active=false;abort.abort();stop();refreshRef.current=()=>{};window.removeEventListener(PUBLIC_FEEDBACK_EVENT,schedule);window.removeEventListener("focus",recover);window.removeEventListener("online",recover);window.removeEventListener("offline",recover);window.removeEventListener("storage",storage);document.removeEventListener("visibilitychange",recover);};
  },[publicClient,id,limit]);
- return {reviews,failed,refresh};
+ return {reviews,failed,refresh,ratingsVersion:publicClient?ratingsVersion:0};
 }

@@ -1,7 +1,8 @@
 .hero.hero-with-string-lights {
-  --hero-string-lights-height: clamp(216px, calc(136px + 12vw), 470px);
+  /* Reserve the first downward swing above the copy, including the glass tips. */
+  --hero-string-lights-height: clamp(252px, calc(159px + 14vw), 550px);
   --hero-lights-top-padding: clamp(48px, 4vw, 72px);
-  --hero-lights-copy-start: clamp(180px, calc(134px + 6.8vw), 320px);
+  --hero-lights-copy-start: clamp(220px, calc(165px + 9vw), 500px);
   --hero-lights-copy-padding: calc(var(--hero-lights-copy-start) - var(--hero-lights-top-padding));
   position: relative;
   isolation: isolate;
@@ -68,6 +69,10 @@
 }
 
 .hero-string-lights-fallback[data-lit="false"] span::before { opacity: 0; }
+[data-home-theme="light"] .hero-string-lights-fallback[data-lit="false"] span {
+  background-color: color-mix(in srgb, var(--ink) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 64%, transparent);
+}
 @media (prefers-reduced-motion: reduce) { .hero-string-lights-fallback span::before { transition: none; } }
 
 [data-home-theme="dark"] .hero-string-lights-fallback {
@@ -76,8 +81,8 @@
 
 @media (max-width: 680px) {
   .hero.hero-with-string-lights {
-    --hero-string-lights-height: clamp(150px, calc(111px + 10vw), 184px);
-    --hero-lights-top-padding: clamp(112px, calc(82px + 7.5vw), 134px);
+    --hero-string-lights-height: clamp(175px, calc(130px + 11.67vw), 215px);
+    --hero-lights-top-padding: clamp(132px, calc(105px + 9vw), 168px);
     --hero-lights-copy-start: var(--hero-lights-top-padding);
     --hero-lights-copy-padding: 0px;
   }

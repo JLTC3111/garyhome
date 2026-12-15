@@ -11,6 +11,12 @@ The Feedback navigation link opens `/feedback`. The Team Activities link has bee
 - Signed-in customers can review or withdraw their own feedback in **Customer Portal → Feedback & help** or at the bottom of `/feedback`. Withdrawal also deletes the published copy. Guest submissions do not attach to a future account by matching email; correction/deletion requests go through the team.
 - No sample reviews or ratings are seeded. The public review list is empty until real submissions are approved.
 
+### Rating count and average
+
+The homepage feedback tab, Activities, Feedback and Studio show the same totals. Gary Home counts all published reviews, including those beyond the first 6 or 50 cards. Connect contributes each 1–5 star rating submitted for Housing once, including submissions that also selected another service. Help-only requests are excluded. The average is the sum of all stars divided by the combined count. With no ratings, the average is omitted.
+
+`GET /api/feedback/ratings` reads public Gary Home stars and requests only the count and star total from `https://connect.garyhome.vn/api/ratings/home`. If Connect is unavailable, the summary labels the published-only result. Connect submissions remain private and do not enter the moderation queue. Release the Connect endpoint first so the combined summary is available when Gary Home is released.
+
 ## Assistance and commission attribution
 
 Each property sidebar has a telephone Hotline button and a private assistance form. The customer records who helped, the channel, where, date, optional time (Hanoi), notes and their own contact information.

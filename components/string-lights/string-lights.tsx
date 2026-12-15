@@ -384,12 +384,14 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     const sagAmount = THREE.MathUtils.clamp(sag, 0, 1);
     target.slack = 0.02 + sagAmount * 0.2;
     if (landing) {
-      // Choose the actual cable length for the mounting span. Rope motion and projection share the same coordinates.
+      // Keep the original cable length as the hero gains vertical clearance for the drop.
       const span = target.left.distanceTo(target.right);
-      const dip = Math.min(width * (0.04 + sagAmount * 0.12), height * 0.28);
+      const dip = Math.min(width * (0.04 + sagAmount * 0.12), height * 0.24);
       target.slack = Math.min(target.slack, Math.hypot(span, 2 * dip) / span - 1);
     }
-    if (!placed || !animationEnabled) {
+    // A strand scaled for twice this span can fall outside the new canvas during interpolation.
+    const reframe = landing && placed && target.distance * 2 <= distance;
+    if (!placed || !animationEnabled || reframe) {
       left.copy(target.left);
       right.copy(target.right);
       slack = target.slack;
@@ -399,6 +401,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
       placed = true;
       layoutElapsed = LAYOUT_SECONDS;
       poseDirty = true;
+      if (reframe && animationEnabled) wakePhysics();
       return;
     }
     from.left.copy(left);

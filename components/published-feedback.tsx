@@ -2,12 +2,15 @@
 import Link from "./localized-link";
 import { MessageSquare,RefreshCw,Reply,Star } from "lucide-react";
 import { useSite } from "./site-context";
+import { FeedbackRatingSummary } from "./feedback-ratings";
 import { usePublicFeedback } from "./use-public-feedback";
 import { isPublicRental,listingCode } from "@/lib/rentals";
 import type { PublicFeedback } from "@/lib/submissions";
 export function PublishedFeedback({initialReviews=[],unavailable=false,compact=false}:{initialReviews?:PublicFeedback[];unavailable?:boolean;compact?:boolean}){
- const {t,language,content}=useSite(),{reviews,failed,refresh}=usePublicFeedback(initialReviews,unavailable,compact?6:50),Heading=compact?"h3":"h2";
- return <section className={`feedback-reviews ${compact?"homepage-feedback-reviews":""}`} aria-label={t("Published customer feedback","Phản hồi khách hàng đã đăng")}><Heading>{t("From our customers","Phản hồi khách hàng")}</Heading><p className="muted">{t("Published with permission, after moderation.","Được đăng với sự đồng ý của khách hàng và đã qua kiểm duyệt.")}</p>
+ const {t,language,content}=useSite(),{reviews,failed,refresh,ratingsVersion}=usePublicFeedback(initialReviews,unavailable,compact?6:50),Heading=compact?"h3":"h2";
+ return <section className={`feedback-reviews ${compact?"homepage-feedback-reviews":""}`} aria-label={t("Published customer feedback","Phản hồi khách hàng đã đăng")}><Heading>{t("From our customers","Phản hồi khách hàng")}</Heading>
+  <FeedbackRatingSummary refreshKey={ratingsVersion}/>
+  <p className="muted">{t("Written reviews are published with permission after moderation.","Nhận xét bằng văn bản được đăng sau khi kiểm duyệt và có sự đồng ý của khách hàng.")}</p>
   {failed&&<div className="form-info" role="status"><p>{t("Reviews could not be refreshed. Please try again.","Chưa thể cập nhật đánh giá. Vui lòng thử lại.")}</p><button className="text-link" type="button" onClick={refresh}><RefreshCw size={15}/>{t("Refresh reviews","Tải lại đánh giá")}</button></div>}
   {!reviews.length&&!failed&&<div className="feedback-empty"><MessageSquare size={28}/><Heading>{t("Your voice belongs here.","Chúng tôi mong nghe ý kiến của bạn.")}</Heading><p>{t("Approved customer reviews will appear here.","Đánh giá đã được duyệt sẽ xuất hiện tại đây.")}</p></div>}
   <div className="published-feedback-list">{reviews.map(review=>{

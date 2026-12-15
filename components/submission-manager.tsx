@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
+import { FeedbackRatingSummary } from "./feedback-ratings";
 import { useSite } from "./site-context";
 import { SelectField } from "./select-field";
 import { canReorderProperties } from "@/lib/staff";
@@ -40,6 +41,7 @@ function Manager({kind}:{kind:"feedback"|"assistance"}){
  }
  const propertyCode=(id:string|null,snapshot="")=>{const p=content.properties.find(p=>p.id===id);return p?listingCode(p):snapshot||id||t("General experience","Trải nghiệm chung");};
  return <section className="admin-panel submission-manager"><div className="panel-heading"><div><h2>{kind==="feedback"?t("Customer feedback","Phản hồi khách hàng"):t("Assistance & commission attribution","Hỗ trợ & ghi nhận hoa hồng")}</h2><p>{kind==="feedback"?t("Publish only with the customer’s permission. Email addresses stay private.","Chỉ đăng khi khách hàng cho phép. Email được giữ riêng tư."):t("Verify the customer’s account of who helped, where and when before assigning credit. This records attribution; payouts are handled separately.","Xác minh người hỗ trợ, địa điểm và thời gian trước khi ghi nhận hoa hồng. Việc thanh toán được xử lý riêng.")}</p></div><button className="text-link" type="button" disabled={loading||busy} onClick={()=>{setLoading(true);setSelected(null);setVersion(v=>v+1);}}><RefreshCw size={16}/>{t("Refresh","Tải lại")}</button></div>
+  {kind==="feedback"&&<FeedbackRatingSummary refreshKey={version}/>}
   {error&&<p className="form-error" role="alert">{t("Couldn’t confirm the latest data or save. Refresh before trying again.","Chưa thể xác nhận dữ liệu hoặc lưu. Tải lại trước khi thử lại.")}</p>}
   {loading?<p role="status">{t("Loading…","Đang tải…")}</p>:<>
    <label className="submission-status-filter">{t("Filter by status","Lọc theo trạng thái")}<SelectField value={status} onValueChange={setStatus}><option value="">{t("All statuses","Tất cả trạng thái")}</option>{(kind==="feedback"?["pending","approved","declined"]:["submitted","verified","needs_details","declined"]).map(s=><option key={s} value={s}>{t(...SUBMISSION_STATUS[s])}</option>)}</SelectField></label>

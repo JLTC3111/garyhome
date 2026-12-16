@@ -32,7 +32,7 @@ function loader(site){
 function platform(t){
  const previous=new Map(),callbacks=new Set(),observers=[];
  const media={matches:false,addEventListener(_type,cb){callbacks.add(cb);},removeEventListener(_type,cb){callbacks.delete(cb);}};
- const values={IS_REACT_ACT_ENVIRONMENT:true,window:{matchMedia:()=>media},ResizeObserver:class{constructor(cb){this.cb=cb;observers.push(this);}observe(element){this.element=element;}disconnect(){this.closed=true;}}};
+ const values={IS_REACT_ACT_ENVIRONMENT:true,getComputedStyle:()=>({transform:'none'}),window:{matchMedia:()=>media},ResizeObserver:class{constructor(cb){this.cb=cb;observers.push(this);}observe(element){this.element=element;}disconnect(){this.closed=true;}}};
  for(const [key,value]of Object.entries(values)){previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});}
  let renderer;
  t.after(async()=>{if(renderer)await act(async()=>renderer.unmount());for(const [key,d]of previous){if(d)Object.defineProperty(globalThis,key,d);else delete globalThis[key];}});
@@ -43,11 +43,23 @@ test('the squish language switch changes language immediately, supports arrow ke
  const p=platform(t),site={current:null},load=loader(site),{LanguageSwitcher}=load(path.join(root,'components/language-switcher.tsx'));
  let mounts=0;
  function Example(){const [language,setLanguage]=React.useState('en'),[draft,setDraft]=React.useState('');React.useEffect(()=>{mounts++;},[]);site.current={language,setLanguage,t:(en,vi)=>language==='vi'?vi:en};return React.createElement(React.Fragment,null,React.createElement(LanguageSwitcher),React.createElement('input',{value:draft,onChange:e=>setDraft(e.target.value)}),React.createElement('output',null,language==='vi'?'Tìm nhà':'Find a rental'));}
- const r=await p.mount(React.createElement(Example)),button=()=>r.root.findByType('button'),input=r.root.findByType('input');
+ const blob={dataset:{},style:{setProperty(){}}};
+ const r=await p.mount(React.createElement(Example),el=>el.props.className==='squish-switch-blob'?blob:null);
+ const button=()=>r.root.findByType('button'),input=r.root.findByType('input');
+ assert.equal(blob.dataset.squishDirection,undefined);
+ assert.equal(button().props.style['--switch-duration'],'380ms');
  assert.equal(button().props.role,'switch');assert.equal(button().props['aria-checked'],false);
  await act(async()=>input.props.onChange({target:{value:'A home near work'}}));
  await act(async()=>button().props.onClick());assert.equal(button().props['aria-checked'],true);assert.equal(r.root.findByType('output').children.join(''),'Tìm nhà');assert.equal(r.root.findByType('input'),input);assert.equal(input.props.value,'A home near work');assert.equal(mounts,1);
+ const thumb=r.root.findByProps({className:'squish-switch-blob'});
+ assert.equal(thumb.children.length,0);
+ assert.equal(blob.dataset.squishDirection,'on');
  let prevented=false;await act(async()=>button().props.onKeyDown({key:'ArrowLeft',preventDefault(){prevented=true;}}));assert.equal(prevented,true);assert.equal(button().props['aria-checked'],false);assert.equal(input.props.value,'A home near work');
+ assert.equal(blob.dataset.squishDirection,'off');
+ await act(async()=>thumb.props.onAnimationEnd({animationName:'squish-switch-on',currentTarget:blob}));
+ assert.equal(blob.dataset.squishDirection,'off');
+ await act(async()=>thumb.props.onAnimationEnd({animationName:'squish-switch-off',currentTarget:blob}));
+ assert.equal(blob.dataset.squishDirection,undefined);
  await act(async()=>{p.media.matches=true;for(const cb of p.callbacks)cb();});assert.equal(button().props['data-reduced-motion'],true);assert.equal(button().props['data-squish-active'],false);
  await p.unmount();assert.equal(p.callbacks.size,0);
 });

@@ -1,10 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { useMotionPreference } from "./use-motion-preference";
 
 const storageKey = "gary-home-festive-motion";
 const changeEvent = "gary-home:festive-motion";
+export const FESTIVE_PREPAINT = `try{if(localStorage.getItem("${storageKey}")==="off")document.documentElement.setAttribute("data-home-xmas-off","")}catch{}`;
 type MotionPreference = "off" | "on";
 let storageFallback: MotionPreference | undefined;
 
@@ -33,7 +33,6 @@ function subscribe(notify: () => void) {
 const serverPreference = (): MotionPreference => "on";
 
 export function useFestiveMotion() {
-  const reduced = useMotionPreference();
   const preference = useSyncExternalStore(subscribe, read, serverPreference);
 
   function setEnabled(enabled: boolean) {
@@ -46,5 +45,5 @@ export function useFestiveMotion() {
     window.dispatchEvent(new Event(changeEvent));
   }
 
-  return { enabled: preference === "on", reduced, setEnabled };
+  return { enabled: preference === "on", setEnabled };
 }

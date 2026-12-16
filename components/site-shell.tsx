@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { ContentImage } from "./content-image";
 import { useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import Link from "./localized-link";
@@ -13,8 +14,18 @@ import { FavouritesDropdown } from "./favourites-dropdown";
 import { HeaderAccountMenu } from "./header-account-menu";
 import { FloatingContact } from "./listing-author";
 import { ServiceAppsMenu } from "./service-apps";
+import { HOME_FESTIVE_LIGHTS_ENABLED } from "@/lib/home-festive-lights";
+import { useFestiveMotion } from "./use-festive-motion";
 
 const compactHeaderQuery = "(max-width: 1200px)";
+
+const FernFrost = dynamic(() => import("./home-seasonal-effects").then(m => m.HomeFernFrost), { ssr: false });
+
+function HomeFernBand() {
+  const { enabled } = useFestiveMotion();
+  // Reserve the row before the client-only canvases load.
+  return enabled ? <div className="home-fern-band" aria-hidden="true"><FernFrost/></div> : null;
+}
 
 // Hugeicons Menu02Icon, Stroke Rounded (MIT). See public/HUGEICONS-LICENSE.txt.
 function Menu02Icon() {
@@ -38,7 +49,7 @@ export function Brand({light=false,href="/",compact=false}:{light?:boolean;href?
 }
 export function Header(){
  const {t,content}=useSite(),pathname=usePathname(),path=unlocalizedPath(pathname);
- const [open,setOpen]=useState(false),[dropdown,setDropdown]=useState<"districts"|"about"|null>(null);
+ const [open,setOpen]=useState(false),[dropdown,setDropdown]=useState<"districts"|"about"|null>(null),[favouritesOpen,setFavouritesOpen]=useState(false),[preferencesOpen,setPreferencesOpen]=useState(false);
  const header=useRef<HTMLElement>(null),menu=useRef<HTMLButtonElement>(null),districtTrigger=useRef<HTMLButtonElement>(null),aboutTrigger=useRef<HTMLButtonElement>(null),aboutMenu=useRef<HTMLDivElement>(null);
  const close=()=>{setOpen(false);setDropdown(null);};
  useEffect(()=>{let current=true;queueMicrotask(()=>{if(current){setOpen(false);setDropdown(null);}});return()=>{current=false;};},[path]);
@@ -65,8 +76,10 @@ export function Header(){
  });
  const aboutLinks=[["/services",t("Other Services","Dịch vụ khác")],["/vinhomes",t("Vinhomes collection","Bộ sưu tập Vinhomes")],["/tips-and-news",t("Tips & News","Cẩm nang & tin tức")],["/contact",t("Contact","Liên hệ")],["/landlords",t("Landlords","Dành cho chủ nhà")]];
  return <header className="site-header rental-site-header" ref={header}>
-  <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a></div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)}/><FavouritesDropdown onOpen={close}/><HeaderAccountMenu key={pathname} onOpen={close} customerIdentity={path === "/account" || path === "/saved"}/></div></div></div>
+  {HOME_FESTIVE_LIGHTS_ENABLED && path === "/" && <HomeFernBand/>}
+  <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a></div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)}/><div className="top-strip-favourites"><FavouritesDropdown onOpen={close} onOpenChange={setFavouritesOpen} suspended={dropdown!==null||preferencesOpen}/></div><HeaderAccountMenu key={pathname} onOpen={close} customerIdentity={path === "/account" || path === "/saved"}/></div></div></div>
   <div className="header-nav"><div className="container header-inner"><Brand/><nav className={open?"main-nav nav-open":"main-nav"} id="site-navigation" aria-label={t("Main navigation","Điều hướng chính")}>
+   <div className="desktop-favourites"><FavouritesDropdown onOpen={close} onOpenChange={setFavouritesOpen} hover suspended={dropdown!==null||preferencesOpen}/></div>
    <div className="district-navigation" {...menuHover("districts")}>
     <button ref={districtTrigger} type="button" aria-expanded={dropdown==="districts"} aria-controls="apartment-districts" onClick={()=>setDropdown(dropdown==="districts"?null:"districts")}>
      <span className="public-nav-leading-icon" aria-hidden="true"><Building2 size={18}/></span>
@@ -98,7 +111,7 @@ export function Header(){
     close();
     menu.current?.focus({preventScroll:true});
    }}><ServiceAppsMenu onFollow={close} onOpen={()=>setDropdown(null)}/></div>
-  </nav><div className="header-actions"><SitePreferences onOpen={close}/><button ref={menu} className="mobile-menu icon-button" type="button" aria-label={open?t("Close menu","Đóng menu"):t("Open menu","Mở menu")} aria-controls="site-navigation" aria-expanded={open} onClick={()=>{setOpen(!open);setDropdown(null);}}><Menu02Icon/></button></div></div></div>
+  </nav><div className="header-actions"><SitePreferences onOpen={close} onOpenChange={setPreferencesOpen} hover suspended={open||dropdown!==null||favouritesOpen}/><button ref={menu} className="mobile-menu icon-button" type="button" aria-label={open?t("Close menu","Đóng menu"):t("Open menu","Mở menu")} aria-controls="site-navigation" aria-expanded={open} onClick={()=>{setOpen(!open);setDropdown(null);}}><Menu02Icon/></button></div></div></div>
  </header>;
 }
 type FooterItem={href:string;label:string;icon?:typeof Phone};

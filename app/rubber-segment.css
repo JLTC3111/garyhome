@@ -12,7 +12,7 @@
   --rs-min: 44px;
   --rs-idle: 1;
   --rs-hover: 1;
-  --rs-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --glass-ink: var(--rs-ink-active);
 
   position: relative;
   display: inline-grid;
@@ -42,6 +42,8 @@
 }
 
 .rubber-segment__item {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -64,11 +66,11 @@
   outline: none;
   transition:
     color 160ms ease,
-    opacity 160ms ease,
-    transform 160ms var(--rs-ease-out);
+    opacity 160ms ease;
 }
 
 .rubber-segment__item[aria-checked='true'] {
+  color: var(--rs-ink-active);
   cursor: default;
 }
 
@@ -79,10 +81,6 @@
 .rubber-segment[data-held],
 .rubber-segment[data-held] .rubber-segment__item {
   cursor: grabbing;
-}
-
-.rubber-segment__item[data-pressed] {
-  transform: scale(0.96);
 }
 
 .rubber-segment__item:focus-visible {
@@ -98,24 +96,14 @@
 
 .rubber-segment__thumb {
   position: absolute;
-  inset: var(--rs-inset);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: auto;
+  inset: var(--rs-inset) auto var(--rs-inset) var(--rs-inset);
+  border-radius: var(--rs-thumb-radius);
   background: var(--rs-thumb);
-  color: var(--rs-ink-active);
   pointer-events: none;
+  transition: background-color 70ms ease, border-radius 80ms ease;
 }
-
-.rubber-segment[data-equal] .rubber-segment__thumb {
-  grid-auto-columns: minmax(0, 1fr);
-}
-
-.rubber-segment__copy {
-  color: inherit;
-  opacity: 1;
-  cursor: default;
-}
+.rubber-segment[data-glass] .rubber-segment__thumb { border-radius: calc(var(--rs-h) / 2); }
+.rubber-segment[data-reduced-motion='true'] .rubber-segment__thumb { transition: none; }
 
 /* Render the correct selection on the server, before measuring the rubber thumb. */
 .rubber-segment[data-ready='false'] .rubber-segment__thumb{visibility:hidden}
@@ -123,8 +111,8 @@
 .rubber-segment[data-reduced-motion='true'] .rubber-segment__item{transform:none;transition:none}
 
 @media (prefers-reduced-motion: reduce) {
-  .rubber-segment__item {
-    transition: opacity 160ms ease;
+  .rubber-segment__thumb, .rubber-segment__item {
+    transition: none;
   }
 }
 

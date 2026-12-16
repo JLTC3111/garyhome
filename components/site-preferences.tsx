@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { SlidersHorizontal, X, Sun, Moon, Clock } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { isHomeTheme, isHomeThemePath } from "@/lib/public-theme";
@@ -19,12 +19,14 @@ function FestiveAnimations({ label }: { label: string }) {
   return <div className="site-preferences-festive">
     <span>{label}</span>
     <SquishSwitch label={label} checked={enabled} onChange={setEnabled} offLabel="" onLabel=""
-      width={42} height={24} speed={85} stretch={0} hoverScale={1}/>
+      width={42} height={24} hoverScale={1}/>
   </div>;
 }
 
-export function SitePreferences({ onOpen, studio = false, triggerText, notifications }: {
-  onOpen?: () => void; studio?: boolean; triggerText?: string; notifications?: StudioNotificationControls;
+const compactHeaderQuery = "(max-width: 1200px)";
+
+export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended = false, studio = false, triggerText, notifications }: {
+  onOpen?: () => void; onOpenChange?: (open: boolean) => void; hover?: boolean; suspended?: boolean; studio?: boolean; triggerText?: string; notifications?: StudioNotificationControls;
 }) {
   const { language, setLanguage, currency, t } = useSite();
   const { preference, setTheme } = useHomeAppearance();
@@ -35,6 +37,7 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
   const open = visibility === "open";
   const id = useId();
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  const fromHover = useRef(false), closeTimer = useRef<number | undefined>(undefined);
   const appearance = t("Appearance", "Giao diện");
   const label = notifications ? t("Language, appearance and notifications", "Ngôn ngữ, giao diện và thông báo")
     : studio ? t("Language and appearance", "Ngôn ngữ và giao diện") : showTheme ? t("Language, currency and appearance", "Ngôn ngữ, tiền tệ và giao diện") : t("Language and currency", "Ngôn ngữ và tiền tệ");
@@ -48,20 +51,42 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
     dismissNotifications?.();
   }, [dismissNotifications]);
   const close = () => dismiss(true);
+  const mouseHover = (event: ReactPointerEvent<HTMLDivElement>) => hover && event.pointerType === "mouse" && !window.matchMedia(compactHeaderQuery).matches;
+  function enter(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!mouseHover(event)) return;
+    window.clearTimeout(closeTimer.current);
+    if (!open) fromHover.current = true;
+    onOpen?.();
+    setVisibility("open");
+  }
+  function leave(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!mouseHover(event)) return;
+    const next = event.relatedTarget;
+    if (next instanceof Node && root.current?.contains(next)) return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => dismiss(), 120);
+  }
 
   useLayoutEffect(() => {
     if (visibility === "return-focus") trigger.current?.focus({ preventScroll: true });
   }, [visibility]);
+  useLayoutEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
+  useLayoutEffect(() => {
+    if (!suspended) return;
+    window.clearTimeout(closeTimer.current);
+    if (open) dismiss();
+  }, [dismiss, open, suspended]);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
   useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector<HTMLButtonElement>('button[aria-checked="true"]')?.focus({ preventScroll: true });
+    if (!open) { fromHover.current = false; return; }
+    if (!fromHover.current) panel.current?.querySelector<HTMLButtonElement>('button[aria-checked="true"]')?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) dismiss(); };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [dismiss, open]);
 
-  return <div className={studio ? "site-preferences studio-preferences" : "site-preferences"} ref={root} onBlur={event => {
+  return <div className={`${studio ? "site-preferences studio-preferences" : "site-preferences"}${hover ? " is-hoverable" : ""}`} ref={root} onPointerEnter={enter} onPointerLeave={leave} onBlur={event => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismiss();
   }} onKeyDown={event => {
     if (!open || event.key !== "Escape") return;
@@ -88,7 +113,7 @@ export function SitePreferences({ onOpen, studio = false, triggerText, notificat
         if (!isHomeTheme(value)) return;
         setTheme(value);
       }} aria-label={t("Color theme","Chế độ giao diện")}/>
-        {open && showFestive && <FestiveAnimations label={t("Xmas", "Giáng Sinh")}/>}
+        {open && showFestive && <FestiveAnimations label={t("Xmas effects", "Giáng Sinh")}/>}
         {!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}
       </fieldset>}
       {notifications?.render(close)}

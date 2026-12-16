@@ -154,3 +154,13 @@ html[data-home-theme=dark] .rental-lightbox-caption small{color:var(--home-secon
   .rental-card-photo-nav>button{transition:none}
   .rental-card-photo-nav>button:hover:not(:disabled,[aria-disabled="true"]){scale:1}
 }
+.desktop-favourites{display:none}
+.favourites-dropdown::after{content:"";position:absolute;left:0;right:0;top:100%;height:14px}
+.favourites-trigger>.is-filled{color:#d3122a}
+html[data-home-theme="dark"] .favourites-trigger>.is-filled{color:#fff}
+@media (min-width:1201px){
+  .top-strip-favourites{display:none}
+  .desktop-favourites{display:block}
+  .desktop-favourites .favourites-trigger{min-height:44px}
+  .desktop-favourites .favourites-panel{left:0;right:auto}
+}

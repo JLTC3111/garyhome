@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { buildBulbParts, buildTwistedWires } from "./geometry";
 import { createRope, MAX_SCROLL_IMPULSE, STEP } from "./rope";
 import { STRING_LIGHTS_DEFAULTS as defaults, type StringLightsProps } from "./settings";
+import { bulbOpacity, bulbPower, cableOpacity, strandTiming, type StrandSequence } from "./sequence";
 import {
   BULB_VERT, COMPOSITE_FRAG, DOWN_FRAG, FILAMENT_FRAG, FULLSCREEN_VERT, GLASS_BACK_FRAG,
   GLASS_FRONT_FRAG, MAX_BULBS, PLASTIC_FRAG, PLASTIC_VERT, UP_FRAG,
@@ -44,27 +45,44 @@ type SceneOptions = {
   count: number;
   shape: "c9" | "globe";
   landing: boolean;
+  sequence?: StrandSequence;
   read: () => LiveOptions;
   arrival: { started: boolean; remaining: number };
 };
 
-function mountScene({ host, renderer, count, shape, landing, read, arrival }: SceneOptions) {
+function mountScene({ host, renderer, count, shape, landing, sequence, read, arrival }: SceneOptions) {
   const canvas = renderer.domElement;
   const surface = landing ? host.parentElement ?? host : host;
   const copy = landing ? surface.querySelector<HTMLElement>(".hero-copy") : null;
   const n = Math.max(2, Math.min(MAX_BULBS, Math.round(count)));
+  const timing = strandTiming(n);
   const size = Math.max(8, read().bulbSize);
   const initialMobile = read().mobile;
-  const wireRadius = Math.max(1.1, size * 0.066);
+  const wireRadius = Math.max(1.1, size * 0.044);
   const parts = buildBulbParts(shape, size, wireRadius);
   const clear = shape === "globe" ? 1 : 0;
-  const rope = createRope(n, parts.reach);
+  // Shorter spans need less downward acceleration to keep the first swing
+  // inside the compact hero's copy mask, even with many rope constraints.
+  const rope = createRope(n, parts.reach, landing && initialMobile ? .26 : 1);
   const { pos, tips, total, left, right, bulbNode, pinned } = rope;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 20000);
+  const glassBlend = {
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  };
+  // Keep depth writes for the wire, sockets and filaments while the glass
+  // back and front surfaces blend in their existing order.
+  const visibleBlend = sequence ? { ...glassBlend, depthWrite: true } : {};
   const lightUniforms = {
     uCount: { value: n },
+    uCableOpacity: { value: sequence ? 0 : 1 },
     uLightPos: { value: Array.from({ length: MAX_BULBS }, () => new THREE.Vector3()) },
     uLightCol: { value: Array.from({ length: MAX_BULBS }, () => new THREE.Vector3()) },
     uFalloff: { value: 1 / (size * size * 1.6) },
@@ -77,6 +95,8 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
   };
   const plastic = new THREE.ShaderMaterial({
     vertexShader: PLASTIC_VERT, fragmentShader: PLASTIC_FRAG, uniforms: lightUniforms, side: THREE.DoubleSide,
+    ...visibleBlend,
+    forceSinglePass: true,
   });
   const bulbUniforms = {
     uFilament: { value: parts.filamentLocal },
@@ -91,30 +111,25 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     uEnvTop: lightUniforms.uEnvTop,
     uEnvBottom: lightUniforms.uEnvBottom,
   };
-  const glassBlend = {
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.OneFactor,
-    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-  };
   const glassBack = new THREE.ShaderMaterial({
     vertexShader: BULB_VERT, fragmentShader: GLASS_BACK_FRAG, uniforms: bulbUniforms, side: THREE.BackSide, ...glassBlend,
   });
   const glassFront = new THREE.ShaderMaterial({
     vertexShader: BULB_VERT, fragmentShader: GLASS_FRONT_FRAG, uniforms: bulbUniforms, side: THREE.FrontSide, ...glassBlend,
   });
-  const filament = new THREE.ShaderMaterial({ vertexShader: BULB_VERT, fragmentShader: FILAMENT_FRAG, uniforms: bulbUniforms });
+  const filament = new THREE.ShaderMaterial({ vertexShader: BULB_VERT, fragmentShader: FILAMENT_FRAG, uniforms: bulbUniforms, ...visibleBlend });
 
   const colorAttr = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-  const levelAttr = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+  const levelAttr = new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1);
+  const appearanceAttr = new THREE.InstancedBufferAttribute(new Float32Array(n * 2).fill(1), 2);
   colorAttr.setUsage(THREE.DynamicDrawUsage);
   levelAttr.setUsage(THREE.DynamicDrawUsage);
+  appearanceAttr.setUsage(THREE.DynamicDrawUsage);
+  parts.socket.setAttribute("aAppearance", appearanceAttr);
   for (const geometry of [parts.glass, parts.filament]) {
     geometry.setAttribute("aColor", colorAttr);
     geometry.setAttribute("aLevel", levelAttr);
+    geometry.setAttribute("aAppearance", appearanceAttr);
   }
   const sockets = new THREE.InstancedMesh(parts.socket, plastic, n);
   const glasses = new THREE.InstancedMesh(parts.glass, glassFront, n);
@@ -128,6 +143,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
   }
   glassBacks.renderOrder = 2;
   glasses.renderOrder = 3;
+  if (sequence) filaments.renderOrder = 1;
   const wires = buildTwistedWires(total, wireRadius, plastic, scene);
 
   const down = new THREE.ShaderMaterial({
@@ -258,7 +274,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     poseDirty = false;
   }
 
-  function updateIllumination(playing: boolean, frame: number) {
+  function updateIllumination(playing: boolean, frame: number, progress: number, interactive: boolean) {
     const { colors, twinkle, brightness, theme, wireColor, glow } = read();
     if (palette !== colors) {
       palette = colors;
@@ -272,20 +288,22 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     const day = theme === "light";
     const bright = Math.max(0, brightness);
     lightUniforms.uBase.value.set(wireColor || defaults.wireColor);
-    lightUniforms.uKey.value = day ? 0.55 : 0.035;
+    lightUniforms.uKey.value = day ? 0.55 : 0.5;
     lightUniforms.uSpec.value = day ? 0.7 : 0.55;
-    lightUniforms.uCount.value = power > 0 ? n : 0;
+    const elapsed = progress * timing.total;
+    lightUniforms.uCableOpacity.value = sequence ? cableOpacity(timing, elapsed) : 1;
     lightUniforms.uEnvTop.value.setRGB(day ? 0.85 : 0.035, day ? 0.86 : 0.034, day ? 0.88 : 0.045);
     lightUniforms.uEnvBottom.value.setRGB(day ? 0.35 : 0.006, day ? 0.35 : 0.006, day ? 0.36 : 0.009);
     bulbUniforms.uDay.value = day ? 1 : 0;
     bulbUniforms.uLobe.value = day ? 3.2 : 0.9;
     bulbUniforms.uBright.value = bright * (day ? 0.3 : 1);
     bulbUniforms.uPower.value = power;
-    composite.uniforms.uBloom.value = Math.max(0, glow) * (day ? 0.32 : 0.95) * power;
 
     const introTime = frozenIntroTime ?? (introStart === null ? 100 : clock - introStart);
     const motionWeight = playing && power > 0 ? (pinned.index > 0 ? 1 : smooth(0, 0.45, activeUntil - clock)) : 0;
     const scaledSize = bulbUniforms.uSize.value;
+    let visibleCount = 0;
+    let anyLit = false;
     for (let i = 0; i < n; i++) {
       const delay = delays[i];
       const ignition = introTime >= 100 ? 1 : smooth(delay, delay + 0.5, introTime);
@@ -301,13 +319,25 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
       }
       hover[i] *= motionWeight > 0 ? 0.92 ** (frame * 60) : 0;
       level *= 1 + hover[i] * 0.35 * motionWeight;
-      levelAttr.setX(i, level);
+      // Pause the existing interaction twinkle at its current value while
+      // the electrical sequence runs. Reversing changes only the playhead.
+      if (interactive) levelAttr.setX(i, level);
+      else level = levelAttr.getX(i);
+      const opacity = sequence ? bulbOpacity(timing, elapsed, i) : 1;
+      const powered = sequence ? bulbPower(timing, elapsed, i) : 1;
+      appearanceAttr.setXY(i, opacity, powered);
+      if (opacity > 0) visibleCount++;
+      if (powered > 0) anyLit = true;
       const color = bulbColors[i];
       const tint = clear ? tempColor.copy(warm).lerp(color, 0.45) : color;
-      const strength = level * bright * (day ? 0.55 : 1) * (clear ? 1.1 : 1.35) * scaledSize * scaledSize * 0.0042 * power;
+      const strength = level * bright * (day ? 0.55 : 1) * (clear ? 1.1 : 1.35) * scaledSize * scaledSize * 0.0042 * power * powered;
       lightUniforms.uLightCol.value[i].set(tint.r * strength, tint.g * strength, tint.b * strength);
     }
     levelAttr.needsUpdate = true;
+    appearanceAttr.needsUpdate = true;
+    for (const mesh of bulbs) mesh.count = visibleCount;
+    lightUniforms.uCount.value = power > 0 && anyLit ? visibleCount : 0;
+    composite.uniforms.uBloom.value = anyLit ? Math.max(0, glow) * (day ? 0.32 : 0.95) * power : 0;
   }
 
   function pass(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null, clearFirst: boolean) {
@@ -391,7 +421,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     }
     // A strand scaled for twice this span can fall outside the new canvas during interpolation.
     const reframe = landing && placed && target.distance * 2 <= distance;
-    if (!placed || !animationEnabled || reframe) {
+    if (!placed || !animationEnabled || reframe || sequence) {
       left.copy(target.left);
       right.copy(target.right);
       slack = target.slack;
@@ -401,7 +431,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
       placed = true;
       layoutElapsed = LAYOUT_SECONDS;
       poseDirty = true;
-      if (reframe && animationEnabled) wakePhysics();
+      if (reframe && animationEnabled && !sequence) wakePhysics();
       return;
     }
     from.left.copy(left);
@@ -462,7 +492,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     let mw = canvas.width;
     let mh = canvas.height;
     mipCount = 0;
-    const levels = bufferMobile ? 4 : mipLevels;
+    const levels = bufferMobile ? (landing && size <= 16 ? 3 : 4) : mipLevels;
     for (let i = 0; i < levels; i++) {
       const divisor = i === 0 && bufferMobile ? 3 : 2;
       mw = Math.max(1, Math.floor(mw / divisor));
@@ -474,6 +504,10 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
 
   function canRender() {
     return !failed && !contextLost && intersecting && !document.hidden && width > 0 && height > 0;
+  }
+
+  function canMoveStrand(now = performance.now()) {
+    return !sequence || (sequence.target === 1 && sequence.progress(now) === 1);
   }
 
   function stopFrames() {
@@ -510,13 +544,15 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
       }
       const { animationEnabled, swing } = read();
       const frame = last === null ? 1 / 60 : Math.max(0, (now - last) / 1000);
+      const progress = sequence?.progress(now) ?? 1;
+      const interactive = canMoveStrand(now);
       last = now;
       if (buffersDirty) resizeBuffers();
       if (power !== powerTarget) {
         powerElapsed = Math.min(LIGHT_SECONDS, powerElapsed + frame);
         power = powerElapsed === LIGHT_SECONDS ? powerTarget : THREE.MathUtils.lerp(powerFrom, powerTarget, smooth(0, LIGHT_SECONDS, powerElapsed));
       }
-      if (animationEnabled && (pinned.index > 0 || clock < activeUntil || (!resting && clock < settleUntil))) {
+      if (interactive && animationEnabled && (pinned.index > 0 || clock < activeUntil || (!resting && clock < settleUntil))) {
         clock += frame;
         arrival.remaining = Math.max(0, arrivalUntil - clock);
         if (layoutElapsed < LAYOUT_SECONDS) stepLayout(frame);
@@ -538,9 +574,9 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
           }
         }
       }
-      const playing = animationEnabled && (pinned.index > 0 || clock < activeUntil);
-      const settling = animationEnabled && !resting && clock < settleUntil;
-      if (!playing && !settling) {
+      const playing = interactive && animationEnabled && (pinned.index > 0 || clock < activeUntil);
+      const settling = interactive && animationEnabled && !resting && clock < settleUntil;
+      if (interactive && !playing && !settling) {
         resting = true;
         if (power === powerTarget) {
           introStart = null;
@@ -549,7 +585,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
         rope.freeze();
       }
       if (poseDirty) updatePose();
-      updateIllumination(playing, frame);
+      updateIllumination(playing, frame, progress, interactive);
       render();
       if (gl.isContextLost()) {
         onContextLost();
@@ -557,10 +593,12 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
       }
       if (!presented) {
         presented = true;
+        host.dataset.lightsReady = "";
         canvas.style.visibility = "";
         read().onStatus?.("ready");
       }
-      if (playing || settling || power !== powerTarget) raf = requestAnimationFrame(loop);
+      const outstanding = sequence && (sequence.remaining(now) > 0 || sequence.progress(now) !== progress);
+      if (playing || settling || power !== powerTarget || outstanding) start();
       else stopFrames();
     } catch {
       if (gl.isContextLost()) onContextLost();
@@ -568,6 +606,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
         failed = true;
         stopFrames();
         finishGesture();
+        delete host.dataset.lightsReady;
         canvas.style.visibility = "hidden";
         read().onStatus?.("unavailable");
       }
@@ -588,7 +627,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
   const inLights = (event: PointerEvent, x: number, y: number) => (
-    presented && canRender() && read().animationEnabled && x >= 0 && x < width && y >= 0 && y < height
+    presented && canRender() && canMoveStrand() && read().animationEnabled && x >= 0 && x < width && y >= 0 && y < height
     && (y < copyStart || (!read().mobile && x > width * 0.49))
     && !(event.target instanceof Element && event.target.closest("a, button, input, select, textarea, label, [contenteditable], [role='button'], .hero-copy > *, .hero-search, .hero-note, .hero-photo-label"))
   );
@@ -746,7 +785,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     const next = window.scrollY;
     const delta = next - lastScroll;
     lastScroll = next;
-    if (!delta || !presented || !canRender() || pinned.index >= 0 || !read().animationEnabled) return;
+    if (!delta || !presented || !canRender() || !canMoveStrand() || pinned.index >= 0 || !read().animationEnabled) return;
     scrollImpulse = THREE.MathUtils.clamp(scrollImpulse + delta * 0.018, -MAX_SCROLL_IMPULSE, MAX_SCROLL_IMPULSE);
     wakePhysics();
   }
@@ -765,6 +804,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     event?.preventDefault();
     contextLost = true;
     presented = false;
+    delete host.dataset.lightsReady;
     canvas.style.visibility = "hidden";
     updateVisibility();
     read().onStatus?.("lost");
@@ -795,6 +835,14 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
   canvas.addEventListener("lostpointercapture", onUp);
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
+  const unsubscribe = sequence?.subscribe(() => {
+    if (sequence.target === 0) {
+      finishGesture();
+      scrollImpulse = 0;
+      rope.freeze();
+    }
+    start();
+  });
   resize();
 
   return {
@@ -835,6 +883,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
     },
     dispose() {
       stopFrames();
+      unsubscribe?.();
       finishGesture();
       observer.disconnect();
       intersection.disconnect();
@@ -864,6 +913,7 @@ function mountScene({ host, renderer, count, shape, landing, read, arrival }: Sc
 type StringLightsOptions = StringLightsProps & Partial<Pick<LiveOptions, "lit" | "animationEnabled" | "animationSeconds" | "onStatus">> & {
   landing?: boolean;
   mobile?: boolean;
+  sequence?: StrandSequence;
 };
 
 export default function StringLights({
@@ -881,7 +931,7 @@ export default function StringLights({
   intro = defaults.intro,
   theme = defaults.theme,
   className = defaults.className,
-  lit = true, animationEnabled = true, animationSeconds = 10, landing = false, mobile = false, onStatus,
+  lit = true, animationEnabled = true, animationSeconds = 10, landing = false, mobile = false, sequence, onStatus,
 }: StringLightsOptions) {
   const hostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -898,6 +948,10 @@ export default function StringLights({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    if (typeof ResizeObserver === "undefined" || typeof IntersectionObserver === "undefined") {
+      live.current.onStatus?.("unavailable");
+      return;
+    }
     let renderer: THREE.WebGLRenderer | undefined;
     try {
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "default" });
@@ -918,6 +972,7 @@ export default function StringLights({
     host.appendChild(canvas);
 
     return () => {
+      delete host.dataset.lightsReady;
       sceneRef.current?.dispose();
       sceneRef.current = null;
       rendererRef.current = null;
@@ -933,7 +988,7 @@ export default function StringLights({
     if (!host || !renderer) return;
     let scene: ReturnType<typeof mountScene>;
     try {
-      scene = mountScene({ host, renderer, count, shape, landing, read: () => live.current, arrival: arrival.current });
+      scene = mountScene({ host, renderer, count, shape, landing, sequence, read: () => live.current, arrival: arrival.current });
     } catch {
       live.current.onStatus?.("unavailable");
       return;
@@ -945,7 +1000,7 @@ export default function StringLights({
         sceneRef.current = null;
       }
     };
-  }, [count, shape, landing]);
+  }, [count, shape, landing, sequence]);
 
   return <div aria-hidden="true" ref={hostRef} className={`relative h-full w-full overflow-hidden ${className}`.trim()}/>;
 }

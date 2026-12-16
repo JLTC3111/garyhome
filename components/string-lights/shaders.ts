@@ -52,12 +52,20 @@ vec3 shadePlastic(vec3 base) {
 `;
 
 export const PLASTIC_VERT = /* glsl */ `
+uniform float uCableOpacity;
 varying vec3 vW;
 varying vec3 vN;
+varying float vOpacity;
+#ifdef USE_INSTANCING
+attribute vec2 aAppearance;
+#endif
 void main() {
   mat4 m = modelMatrix;
   #ifdef USE_INSTANCING
   m = m * instanceMatrix;
+  vOpacity = aAppearance.x;
+  #else
+  vOpacity = uCableOpacity;
   #endif
   vec4 w = m * vec4(position, 1.0);
   vW = w.xyz;
@@ -68,8 +76,10 @@ void main() {
 
 export const PLASTIC_FRAG = /* glsl */ `
 ${LIGHTS_PARS}
+varying float vOpacity;
 void main() {
-  gl_FragColor = vec4(shadePlastic(uBase), 1.0);
+  if (vOpacity <= 0.0) discard;
+  gl_FragColor = vec4(shadePlastic(uBase) * vOpacity, vOpacity);
 }
 `;
 
@@ -77,12 +87,14 @@ export const BULB_VERT = /* glsl */ `
 uniform vec3 uFilament;
 attribute vec3 aColor;
 attribute float aLevel;
+attribute vec2 aAppearance;
 varying vec3 vW;
 varying vec3 vN;
 varying vec3 vFil;
 varying vec3 vColor;
 varying float vLevel;
 varying vec3 vLocal;
+varying vec2 vAppearance;
 void main() {
   vLocal = position;
   mat4 m = modelMatrix * instanceMatrix;
@@ -92,6 +104,7 @@ void main() {
   vFil = (m * vec4(uFilament, 1.0)).xyz;
   vColor = aColor;
   vLevel = aLevel;
+  vAppearance = aAppearance;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
@@ -110,6 +123,7 @@ varying vec3 vN;
 varying vec3 vFil;
 varying vec3 vColor;
 varying float vLevel;
+varying vec2 vAppearance;
 
 vec3 envAt(vec3 R) {
   vec3 base = mix(uEnvBottom, uEnvTop, smoothstep(-0.5, 0.85, R.y)) * mix(1.0, 0.28, uDay);
@@ -151,7 +165,7 @@ void main() {
     col += tint * alpha * uDay;
   }
   float clearAlpha = mix(0.006, 0.06, rim);
-  gl_FragColor = mix(vec4(vec3(clearAlpha * 0.14), clearAlpha), vec4(col, alpha), uPower);
+  gl_FragColor = mix(vec4(vec3(clearAlpha * 0.14), clearAlpha), vec4(col, alpha), uPower * vAppearance.y) * vAppearance.x;
 }
 `;
 
@@ -197,11 +211,13 @@ void main() {
   }
   float clearAlpha = mix(0.016, 0.22, fres);
   vec3 reflection = vec3(dot(env, vec3(0.2126, 0.7152, 0.0722))) * fres;
-  // Daylight needs a darker glass rim against the cream hero. Keep the highlight inside it.
-  float dayAlpha = mix(0.86, 0.34, ndv);
-  vec3 dayGlass = vec3(0.05, 0.075, 0.068) * dayAlpha + reflection * (0.6 * ndv);
+  // Unpowered daylight glass has a pale blue centre and a denser blue rim.
+  float iceEdge = mix(1.0 - ndv, rim, 0.5);
+  float dayAlpha = mix(0.48, 0.9, iceEdge);
+  vec3 dayTint = mix(vec3(0.23, 0.40, 0.59), vec3(0.075, 0.35, 1.05), iceEdge);
+  vec3 dayGlass = dayTint * dayAlpha + reflection * (0.6 * ndv);
   vec4 unlit = mix(vec4(reflection, clearAlpha), vec4(dayGlass, dayAlpha), uDay);
-  gl_FragColor = mix(unlit, vec4(col, alpha), uPower);
+  gl_FragColor = mix(unlit, vec4(col, alpha), uPower * vAppearance.y) * vAppearance.x;
 }
 `;
 
@@ -214,11 +230,13 @@ varying vec3 vN;
 varying vec3 vFil;
 varying vec3 vColor;
 varying float vLevel;
+varying vec2 vAppearance;
 void main() {
   vec3 hot = mix(vec3(1.0, 0.55, 0.22), vColor, uClear > 0.5 ? 0.25 : 0.5);
   float lvl = vLevel * uBright;
-  vec3 col = mix(vec3(0.025), vec3(0.05, 0.045, 0.04), uPower) + hot * lvl * uPower * mix(6.0, 9.0, uClear);
-  gl_FragColor = vec4(col, 1.0);
+  float power = uPower * vAppearance.y;
+  vec3 col = mix(vec3(0.025), vec3(0.05, 0.045, 0.04), power) + hot * lvl * power * mix(6.0, 9.0, uClear);
+  gl_FragColor = vec4(col * vAppearance.x, vAppearance.x);
 }
 `;
 

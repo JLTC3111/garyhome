@@ -8,7 +8,7 @@ const SCROLL_AXES = [[0, 0.5], [2, 1]] as const;
 export const STEP = 1 / 120;
 export const MAX_SCROLL_IMPULSE = 0.28;
 
-export function createRope(count: number, initialReach: number) {
+export function createRope(count: number, initialReach: number, gravityScale = 1) {
   const total = (count + 1) * NODES_PER_BULB + 1;
   const pos = new Float32Array(total * 3);
   const prev = new Float32Array(total * 3);
@@ -116,7 +116,7 @@ export function createRope(count: number, initialReach: number) {
   function step(swing: number) {
     const clampedSwing = Math.max(0, Math.min(1, swing));
     const damp = 0.9965 - (1 - clampedSwing) * 0.012;
-    const g = GRAVITY * STEP * STEP;
+    const g = GRAVITY * gravityScale * STEP * STEP;
     for (let i = 1; i < total - 1; i++) {
       const k = i * 3;
       const vx = (pos[k] - prev[k]) * damp;

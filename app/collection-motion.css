@@ -82,8 +82,8 @@ button[data-squish-switch]{display:inline-flex;align-items:center;justify-conten
   border-top: 1px solid rgba(255, 255, 255, 0.52);
   border-bottom: 1px solid rgba(255, 255, 255, 0.13);
 }
-.squish-switch-options{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;place-items:center;font-size:11px;font-weight:600;color:var(--switch-options-ink,var(--switch-options-off-ink,#53674b))}
-.squish-switch-thumb{position:absolute;top:4px;left:4px;width:calc(var(--switch-height) - 8px);height:calc(var(--switch-height) - 8px);display:grid;place-items:center;transform:translateX(0);transition:transform var(--switch-duration) cubic-bezier(.22,1.35,.36,1)}
+.squish-switch-options{position:absolute;inset:0;z-index:1;display:grid;grid-template-columns:1fr 1fr;place-items:center;font-size:11px;font-weight:600;color:var(--switch-options-ink,var(--switch-options-off-ink,#53674b))}
+.squish-switch-thumb{position:absolute;top:4px;left:4px;width:calc(var(--switch-height) - 8px);height:calc(var(--switch-height) - 8px);display:grid;place-items:center;transform:translateX(0);transition:transform var(--switch-duration) cubic-bezier(.38,.04,.24,1.09)}
 [data-squish-switch][aria-checked=true] .squish-switch-thumb{transform:translateX(var(--switch-travel))}
 .squish-switch-blob {
   position: absolute;
@@ -96,7 +96,7 @@ button[data-squish-switch]{display:inline-flex;align-items:center;justify-conten
   box-shadow:
     0 2px 5px var(--switch-shadow),
     inset 0 -3px 5px rgba(86, 124, 130, 0.10);
-  transition: background-color var(--switch-color-duration) ease, scale var(--switch-duration) ease;
+  transition: background-color 50ms ease, scale var(--switch-duration) ease;
 }
 :where([data-squish-switch][aria-checked=true]) .squish-switch-blob {
   background:
@@ -122,22 +122,69 @@ button[data-squish-switch]{display:inline-flex;align-items:center;justify-conten
   border-top-color: rgba(205, 232, 255, 0.70);
   border-left-color: rgba(170, 207, 240, 0.30);
 }
-.squish-switch-current{position:relative;font-size:10px;font-weight:700;color:var(--switch-current-ink,#172c46);z-index:1}
-.squish-switch-blob[data-squish-direction=on]{animation:squish-switch-on var(--switch-duration) both}
-.squish-switch-blob[data-squish-direction=off]{animation:squish-switch-off var(--switch-duration) both}
+.squish-switch-current{color:var(--switch-current-ink,#172c46)}
+.squish-switch-track:has([data-squish-direction]) .squish-switch-current{color:inherit}
+.squish-switch-blob[data-squish-direction=on]{transform-origin:40% 50%;animation:squish-switch-on var(--switch-duration) both}
+.squish-switch-blob[data-squish-direction=off]{transform-origin:60% 50%;animation:squish-switch-off var(--switch-duration) both}
 [data-squish-switch]:focus-visible{outline:2px solid #b7603c;outline-offset:3px;border-radius:24px}
 [data-squish-switch]:disabled{opacity:.45;cursor:default}
 button.language-toggle-light[data-squish-switch]{color:#fffef8}
 .mobile-nav-language>button[data-squish-switch]{padding:3px 2px;border:0;border-radius:24px;min-height:44px}
-@keyframes squish-switch-on{0%{transform:var(--switch-squish-from,scale(1))}35%{transform:scaleX(var(--switch-stretch)) scaleY(.86)}70%{transform:scaleX(.88) scaleY(1.1)}100%{transform:scale(1)}}
-@keyframes squish-switch-off{0%{transform:var(--switch-squish-from,scale(1))}35%{transform:scaleX(var(--switch-stretch)) scaleY(.86)}70%{transform:scaleX(.88) scaleY(1.1)}100%{transform:scale(1)}}
+@keyframes squish-switch-on {
+  0% { transform: var(--switch-squish-from, scale(1)); }
+  36% { transform: scale(var(--switch-stretch), var(--switch-flatten)); }
+  78% { transform: scale(.96, 1.025); }
+  100% { transform: scale(1); }
+}
+@keyframes squish-switch-off {
+  0% { transform: var(--switch-squish-from, scale(1)); }
+  36% { transform: scale(var(--switch-stretch), var(--switch-flatten)); }
+  78% { transform: scale(.96, 1.025); }
+  100% { transform: scale(1); }
+}
 @media(hover:hover) and (pointer:fine){
   button[data-squish-switch]:hover{background:transparent}
-  [data-squish-switch]:not(:disabled) .squish-switch-track:hover .squish-switch-blob{scale:var(--switch-hover-scale)}
+  [data-squish-switch]:not(:disabled) .squish-switch-track:hover .squish-switch-blob:not([data-squish-direction]){scale:var(--switch-hover-scale)}
 }
 [data-squish-switch]:active:not(:disabled) .squish-switch-blob::after {
   border-top-color: var(--switch-highlight);
   opacity: .72;
+}
+
+/* The only glossy surface is the moving thumb. Mirror the two glints
+   independently of the spring transform and the stationary labels. */
+@media not (forced-colors: active) {
+  .rubber-segment[data-glass="left"], .squish-switch-blob[data-squish-direction="off"] { --glass-direction: -1; }
+  :is(.rubber-segment[data-glass] .rubber-segment__thumb, .squish-switch-blob[data-squish-direction]) {
+    --glass-tone: var(--glass-ink, var(--ink));
+    --glass-rim: color-mix(in srgb, var(--glass-tone) 58%, #c7f9eb);
+    background: rgb(222 248 241 / 3%);
+    border-color: transparent;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--glass-rim) 43%, transparent),
+      inset 0 -1.5px 2.5px rgb(211 255 249 / 18%),
+      inset 0 1px 2.5px rgb(255 255 255 / 9%),
+      0 1px 3px color-mix(in srgb, var(--glass-tone) 8%, transparent);
+    transition: background-color 55ms ease, border-radius 80ms ease;
+  }
+  @supports (mask-composite: exclude) {
+    :is(.rubber-segment[data-glass] .rubber-segment__thumb, .squish-switch-blob[data-squish-direction])::after {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      padding: .85px;
+      border: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      transform: scaleX(var(--glass-direction, 1));
+      background: linear-gradient(130deg,
+        transparent 1%, rgb(241 255 255 / 38%) 12%, transparent 27% 86%,
+        rgb(236 255 250 / 39%) 93%, transparent 100%);
+      backdrop-filter: blur(.5px) saturate(1.06) brightness(1.06);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+  }
 }
 @media(forced-colors:active){
   .squish-switch-track::before{border-color:ButtonText;background:ButtonFace;box-shadow:none}

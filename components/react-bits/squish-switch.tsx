@@ -33,12 +33,17 @@ export default function SquishSwitch({
   const reduced = useMotionPreference();
   const [interacted, setInteracted] = useState(false);
   const blobRef = useRef<HTMLSpanElement>(null);
-  const active = interacted && !reduced;
+  const previous = useRef(checked);
+  const active = interacted && !reduced && !disabled;
+  const travel = Math.max(0, width - height);
+  const elongation = Math.min(0.35, Math.max(0, stretch) / 180 * Math.max(1, travel / 30));
 
   useLayoutEffect(() => {
     const blob = blobRef.current;
     if (!blob) return;
-    if (!active) {
+    const moved = previous.current !== checked;
+    previous.current = checked;
+    if (!active || !moved) {
       delete blob.dataset.squishDirection;
       return;
     }
@@ -49,17 +54,17 @@ export default function SquishSwitch({
 
   const change = (value: boolean) => {
     if (disabled || value === checked) return;
-    setInteracted(true);
+    setInteracted(!reduced);
     onChange(value);
   };
   const style = {
     "--switch-width": `${width}px`, "--switch-height": `${height}px`,
     "--switch-radius": `${Math.min(radius, height / 2)}px`,
-    "--switch-travel": `${width - height}px`,
+    "--switch-travel": `${travel}px`,
     "--switch-track": trackColor, "--switch-track-on": trackOnColor,
     "--switch-duration": `${Math.round(560 - Math.min(100, Math.max(0, speed)) * 3.6)}ms`,
     "--switch-color-duration": `${Math.max(0, colorDuration)}ms`,
-    "--switch-stretch": 1 + Math.min(100, Math.max(0, stretch)) / 180,
+    "--switch-stretch": 1 + elongation, "--switch-flatten": 1 - elongation * 0.42,
     "--switch-hover-scale": hoverScale,
   } as CSSProperties;
   return <button type="button" role="switch" aria-checked={checked} aria-label={label}
@@ -72,9 +77,14 @@ export default function SquishSwitch({
       }
     }}>
     <span className="squish-switch-track" aria-hidden="true">
-      <span className="squish-switch-options"><span>{offLabel}</span><span>{onLabel}</span></span>
-      <span className="squish-switch-thumb"><span className="squish-switch-blob" ref={blobRef}/>
-        <span className="squish-switch-current">{checked ? onLabel : offLabel}</span>
+      <span className="squish-switch-options">
+        <span className={!checked ? "squish-switch-current" : undefined}>{offLabel}</span>
+        <span className={checked ? "squish-switch-current" : undefined}>{onLabel}</span>
+      </span>
+      <span className="squish-switch-thumb">
+        <span className="squish-switch-blob" ref={blobRef} onAnimationEnd={event => {
+          if (event.animationName === `squish-switch-${event.currentTarget.dataset.squishDirection}`) setInteracted(false);
+        }}/>
       </span>
     </span>
   </button>;

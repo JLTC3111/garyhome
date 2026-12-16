@@ -1,8 +1,146 @@
-.hero.hero-with-string-lights {
-  /* Reserve the first downward swing above the copy, including the glass tips. */
+/* The header row and the viewport edge share a depth, even across the portal. */
+:root { --home-fern-depth: min(12svh, clamp(76px, 5.8vw, 88px)); }
+@media (max-width: 1100px) {
+  :root { --home-fern-depth: min(12svh, 52px); }
+}
+@media (max-width: 680px) {
+  :root { --home-fern-depth: min(12svh, 46px); }
+}
+.home-fern-band {
+  height: var(--home-fern-depth);
+  background: var(--paper);
+  pointer-events: none;
+}
+:root[data-home-xmas-off] { --home-fern-depth: 0px; }
+/* The utility band's inset highlight reads as a seam under the upper frost. */
+:root:not([data-home-xmas-off]) .home-fern-band + .top-strip {
+  box-shadow: none;
+}
+/* Let the frost tips sit on the utility band. Paper stays behind the upper ice only. */
+:root:not([data-home-xmas-off]) .home-fern-band {
+  --fern-overlap: min(4.5vh, var(--home-fern-depth));
+  position: relative;
+  z-index: 1;
+  margin-bottom: calc(-1 * var(--fern-overlap));
+  background: linear-gradient(var(--paper) calc(100% - var(--fern-overlap)), transparent calc(100% - var(--fern-overlap)));
+}
+.home-fern-band + .top-strip .header-account-panel {
+  max-height: min(34rem, calc(100dvh - 64px - var(--home-fern-depth)));
+}
+.home-fern-band ~ .header-nav :is(.main-nav.nav-open, .site-preferences-panel) {
+  max-height: calc(100dvh - 160px - var(--home-fern-depth));
+}
+/* Allow the last links to scroll above the fixed ice. */
+.rental-site-header:has(> .home-fern-band) ~ .rental-footer {
+  padding-bottom: var(--home-fern-depth);
+}
+.home-fern-frost {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.home-fern-frost[data-edge="lower"] {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--home-fern-depth);
+  z-index: 3;
+}
+
+.hero-photo-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  pointer-events: none;
+  user-select: none;
+}
+.hero-photo-snow::before,
+.hero-photo-snow canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-photo-snow::before {
+  content: "";
+  background: radial-gradient(ellipse 48% 19%, #2a1b1196 28%, transparent);
+}
+[data-home-theme="dark"] .hero-photo-snow::before {
+  background: radial-gradient(ellipse 48% 20%, #0a131977 25%, transparent);
+}
+
+.hero-neon-message {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6em;
+  aspect-ratio: 958 / 282;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 100%;
+  font-size: clamp(26px, 10cqi, 68px);
+  filter: drop-shadow(0 2px 6px #231909b3);
+}
+/* Screen readers keep the text. The supplied lettering replaces it on screen. */
+.hero-neon-message::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  mask: var(--greeting-art) center / contain no-repeat;
+  print-color-adjust: exact;
+  forced-color-adjust: none;
+}
+
+/* The DOM greeting is the fallback and the only accessible copy. */
+.hero-photo-snow[data-ready][data-lettering] .hero-neon-message { opacity: 0; }
+/* Manual light stays available as a still effect without WebGL or motion. */
+.hero-photo-snow[data-neon="on"]:not([data-ready][data-lettering]) .hero-neon-message {
+  --greeting-color: #fff;
+  filter: drop-shadow(0 1px 2px #0006) drop-shadow(0 0 .08em #fff) drop-shadow(0 0 .25em #ffffffb3);
+}
+.hero-photo-snow:not([data-ready]) canvas { visibility: hidden; }
+
+.hero-neon-toggle {
+  position: absolute;
+  right: clamp(12px, 4cqi, 22px);
+  bottom: clamp(20px, 6cqi, 35px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 12px #122b4133;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Give the SVG its own contrast. The public dark theme also colors buttons. */
+.hero-neon-toggle svg { color: var(--ink); }
+.hero-neon-toggle[aria-pressed="true"] { background: #ffe9ba; border-color: #edb65f; }
+.hero-neon-toggle[aria-pressed="true"] svg { color: #694123; fill: #ffd58c; }
+.hero-neon-toggle:hover { box-shadow: 0 0 0 2px var(--ink), 0 3px 12px #122b4133; }
+.hero-photo-snow button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 4px var(--paper); }
+@container (max-width: 290px) { .hero-neon-toggle { bottom: 83px; } }
+@media print, (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  :root { --home-fern-depth: 0px; }
+  .home-fern-band, .home-fern-frost, .hero-photo-snow :is(canvas, button) { display: none !important; }
+  .hero-photo-snow[data-ready][data-lettering] .hero-neon-message { opacity: 1; }
+}
+
+:root:not([data-home-xmas-off]) {
   --hero-string-lights-height: clamp(252px, calc(159px + 14vw), 550px);
+}
+:root:not([data-home-xmas-off]) .hero.hero-with-string-lights {
   --hero-lights-top-padding: clamp(48px, 4vw, 72px);
-  --hero-lights-copy-start: clamp(220px, calc(165px + 9vw), 500px);
+  --hero-lights-copy-start: max(0px, calc(clamp(220px, calc(165px + 9vw), 500px) - 27.5vh));
   --hero-lights-copy-padding: calc(var(--hero-lights-copy-start) - var(--hero-lights-top-padding));
   position: relative;
   isolation: isolate;
@@ -10,33 +148,81 @@
   touch-action: pan-y pinch-zoom;
 }
 
-.hero-with-string-lights > .hero-string-lights {
+/* Direct child of the sticky header: paints over the fern and travels with it.
+   Menus and panels inside the header sit at z-index 70 and above. */
+.rental-site-header > .hero-string-lights {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   height: var(--hero-string-lights-height);
   overflow: hidden;
   pointer-events: none;
-  /* Let a moving bulb recede behind the copy while keeping the photographic side visible. */
-  mask-image: linear-gradient(#000 calc(var(--hero-lights-copy-start) - 10px), transparent var(--hero-lights-copy-start)),
-              linear-gradient(90deg, transparent 49%, #000 54%);
 }
 
-.hero-with-string-lights .hero-copy {
+:root:not([data-home-xmas-off]) .hero-with-string-lights .hero-copy {
   z-index: 2;
   padding-block: var(--hero-lights-copy-padding) 0;
 }
 
-.hero-with-string-lights :is(.hero-photo-label, .hero-note) { z-index: 2; }
-.hero-with-string-lights[data-lights-cursor="grab"] { cursor: grab; }
-.hero-with-string-lights[data-lights-cursor="grabbing"] { cursor: grabbing; }
+@media (min-width: 681px) {
+  :root:not([data-home-xmas-off]) .hero-with-string-lights .hero-search {
+    padding-top: 40px;
+  }
+}
+
+/* The badge shares the photo plane. The lights and their bloom pass over it.
+   The note, copy and search stay in the foreground. */
+.hero-with-string-lights .hero-photo-label { z-index: 0; }
+.hero-with-string-lights .hero-note { z-index: 2; }
+
+/* Follow the preference even while the strand is powering down. Keep the
+   lettering on the top-left curve, above the path of the desktop cable. */
+:root:not([data-home-xmas-off]) .hero-photo-label[data-xmas="on"] {
+  left: 56px;
+  right: auto;
+  top: 0;
+  transform: translateY(-50%);
+}
+@media (min-width: 681px) and (max-width: 1100px) {
+  /* The shallower tablet strand leaves more room just below the bulbs. */
+  :root:not([data-home-xmas-off]) .hero-photo-label[data-xmas="on"] {
+    left: 22px;
+    top: clamp(80px, 11.5vw, 98px);
+    transform: none;
+  }
+}
+@media (max-width: 680px) {
+  :root:not([data-home-xmas-off]) .hero-photo-label[data-xmas="on"] {
+    left: 46px;
+    top: 17px;
+    transform: none;
+  }
+  .rental-site-header > .hero-string-lights {
+    animation: hero-lights-drop 0.9s cubic-bezier(.22, .8, .3, 1) both;
+  }
+  @keyframes hero-lights-drop {
+    from { transform: translateY(0); }
+    to { transform: translateY(17.5vh); }
+  }
+}
+
+@media (max-width: 680px) and (prefers-reduced-motion: reduce) {
+  .rental-site-header > .hero-string-lights {
+    animation: none;
+    transform: translateY(12.5vh);
+  }
+}
+
+.rental-site-header[data-lights-cursor="grab"] { cursor: grab; }
+.rental-site-header[data-lights-cursor="grabbing"] { cursor: grabbing; }
 
 .hero-string-lights-fallback {
   --fallback-lights-dip: clamp(44px, 6vw, 108px);
   --fallback-bulb-height: 21px;
   --fallback-bulb-shadow: 0 0 5px color-mix(in srgb, var(--fallback-bulb-color), transparent 62%);
 }
+.hero-string-lights[data-lights-ready] + .hero-string-lights-fallback { visibility: hidden; }
 
 .hero-string-lights-fallback::before {
   position: absolute;
@@ -45,6 +231,7 @@
   height: calc(34px + var(--fallback-lights-dip));
   border-radius: 0 0 50% 50%;
   border-bottom: 2px solid var(--home-muted, #56634d);
+  opacity: var(--fallback-cable-opacity, 0);
 }
 
 .hero-string-lights-fallback span {
@@ -56,6 +243,7 @@
   border-radius: 18% 18% 50% 50% / 12% 12% 70% 70%;
   background: radial-gradient(ellipse at 32% 36%, #fff7, transparent 55%), linear-gradient(85deg, #0f172a29, transparent 35% 65%, #ffffff24);
   box-shadow: inset 0 0 0 1px #ffffff38;
+  opacity: 0;
 }
 
 .hero-string-lights-fallback span::before {
@@ -65,29 +253,32 @@
   border-radius: inherit;
   background: radial-gradient(ellipse at 37% 32%, #fff9, transparent 52%), var(--fallback-bulb-color);
   box-shadow: var(--fallback-bulb-shadow);
-  transition: opacity 500ms ease;
+  opacity: var(--fallback-bulb-power, 0);
 }
 
-.hero-string-lights-fallback[data-lit="false"] span::before { opacity: 0; }
-[data-home-theme="light"] .hero-string-lights-fallback[data-lit="false"] span {
-  background-color: color-mix(in srgb, var(--ink) 24%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 64%, transparent);
+[data-home-theme="light"] .hero-string-lights-fallback span {
+  background: radial-gradient(ellipse at 38% 42%, #f5fbffde, #cce7ffbf 54%, #8fc4f7df);
+  box-shadow: inset 0 0 0 1px #70a6e3c4;
 }
-@media (prefers-reduced-motion: reduce) { .hero-string-lights-fallback span::before { transition: none; } }
 
 [data-home-theme="dark"] .hero-string-lights-fallback {
   --fallback-bulb-shadow: 0 0 13px var(--fallback-bulb-color);
 }
 
+@media (min-width: 681px) and (max-width: 1100px) {
+  :root:not([data-home-xmas-off]) { --hero-string-lights-height: clamp(218px, calc(140px + 12vw), 276px); }
+  :root:not([data-home-xmas-off]) .hero.hero-with-string-lights {
+    --hero-lights-copy-start: max(0px, calc(clamp(141px, calc(79px + 9vw), 178px) - 10vh));
+    --hero-lights-top-padding: clamp(36px, 4.25vw, 46px);
+  }
+  .hero-string-lights-fallback { --fallback-lights-dip: min(6vw, 64px); --fallback-bulb-height: 17px; }
+}
 @media (max-width: 680px) {
-  .hero.hero-with-string-lights {
-    --hero-string-lights-height: clamp(175px, calc(130px + 11.67vw), 215px);
-    --hero-lights-top-padding: clamp(132px, calc(105px + 9vw), 168px);
+  :root:not([data-home-xmas-off]) { --hero-string-lights-height: clamp(137px, calc(96px + 12.5vw), 184px); }
+  :root:not([data-home-xmas-off]) .hero.hero-with-string-lights {
+    --hero-lights-top-padding: clamp(96px, calc(64px + 9vw), 126px);
     --hero-lights-copy-start: var(--hero-lights-top-padding);
     --hero-lights-copy-padding: 0px;
   }
-  .hero-with-string-lights > .hero-string-lights {
-    mask-image: linear-gradient(#000 calc(var(--hero-lights-copy-start) - 10px), transparent var(--hero-lights-copy-start));
-  }
-  .hero-string-lights-fallback { --fallback-lights-dip: clamp(32px, 9vw, 58px); --fallback-bulb-height: 16px; }
+  .hero-string-lights-fallback { --fallback-lights-dip: clamp(18px, 5vw, 36px); --fallback-bulb-height: 13px; }
 }

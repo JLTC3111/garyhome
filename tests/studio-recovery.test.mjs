@@ -24,7 +24,7 @@ const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes;});r
 async function harness(t, options={}){
  const descriptors=new Map();
  const setGlobal=(key,value)=>{descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
- const browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible',documentElement:{lang:'en',setAttribute(name,value){this[name]=value;}},body:{style:{overflow:''}}});
+ const browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible',documentElement:{lang:'en',setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];}},body:{style:{overflow:''}}});
  const network={onLine:!options.offline,userAgent:'Node.js',platform:'',maxTouchPoints:0},stored=new Map(Object.entries(options.storage||{}));
  browser.location=new URL(options.url??'https://gary.example/account');
  browser.history={state:null,replaceState(_state,_title,url){browser.location=new URL(url,browser.location);}};
@@ -41,7 +41,11 @@ async function harness(t, options={}){
  setGlobal('requestAnimationFrame',requestFrame);setGlobal('cancelAnimationFrame',clearTimeout);
  setGlobal('IS_REACT_ACT_ENVIRONMENT',true);setGlobal('window',browser);setGlobal('document',page);setGlobal('navigator',network);
  setGlobal('localStorage',{getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)});
- setGlobal('FormData',class{constructor(form){this.form=form;}get(key){return this.form.fields?.[key]??null;}});
+ setGlobal('FormData',class{
+  constructor(form){this.form=form;}
+  get(key){return this.form.fields?.[key]??null;}
+  forEach(callback){for(const [key,value] of Object.entries(this.form.fields))callback(value,key,this);}
+ });
  setGlobal('fetch',async(input,init)=>{
   if(String(input)==='/api/admin/property-deletions'){
    const body=JSON.parse(init.body);backend.listingDeleteCalls??=[];backend.listingDeleteCalls.push(body);
@@ -218,9 +222,15 @@ async function harness(t, options={}){
   if(file.endsWith('/lib/portal-help-upload.ts'))return {uploadHelpFile:async input=>{backend.helpUploads??=[];backend.helpUploads.push(input);input.onProgress(50);if(backend.helpUploadPending)await backend.helpUploadPending.promise;input.signal.throwIfAborted();input.onProgress(100);}};
   if(modules.has(file))return modules.get(file).exports;
   if(file.endsWith('.json'))return JSON.parse(fs.readFileSync(file,'utf8'));
+  if(file.endsWith('.css'))return {}; // Side-effect stylesheets are handled by the bundler.
   const loaded={exports:{}};modules.set(file,loaded);
   const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   function dependency(id){
+   if(id==='react-dom'&&file.endsWith('/components/home-seasonal-effects.tsx'))return {createPortal:(child,target)=>{
+    assert.equal(target,page.body);
+    return React.createElement('body-portal',null,child);
+   }};
+   if(options.seasonalSlots&&id==='next/dynamic'&&file.endsWith('/components/home-page.tsx'))return ()=>function SeasonalSlot(props){return React.createElement('seasonal-slot',props);};
    if(id==='next/image')return {__esModule:true,default:props=>React.createElement('img',props)};
    if(id==='next/link')return {__esModule:true,default:({href,children,...props})=>React.createElement('a',{...props,href},children)};
    if(id==='next/navigation')return {usePathname:()=>pathname,useSearchParams:()=>browser.location.searchParams,useRouter:()=>({back(){},push(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);},replace(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);}})};
@@ -249,6 +259,7 @@ async function harness(t, options={}){
   :options.page==='portals'?load(path.join(base,'components/portal-access.tsx')).PortalAccess
   :options.page==='homes'?load(path.join(base,'components/homes-page.tsx')).HomesPage
   :options.page==='home'?load(path.join(base,'components/home-page.tsx')).HomePage
+  :options.page==='seasonal-photo'?load(path.join(base,'components/home-seasonal-effects.tsx')).HomePhotoSnow
   :options.page==='vinhomes'?load(path.join(base,'components/vinhomes-collection.tsx')).VinhomesPage
   :options.page==='header'?load(path.join(base,'components/site-shell.tsx')).Header
   :options.page==='staff'?load(path.join(base,'components/admin-page.tsx')).AdminPage
@@ -1373,13 +1384,118 @@ test('Vinhomes retains its entered VND prices and labels the fallback during an 
  await act(async()=>h.site.setCurrency('VND'));assert.equal(h.renderer.root.findAllByProps({className:'price-currency-fallback'}).length,0);assert.deepEqual(prices(),['21,000,000 ₫','29,000,000 ₫','10,500,000 ₫']);
 });
 
-test('homepage Vinhomes cards and the budget shortcut follow the saved currency while preserving budget URL units',async t=>{
+test('homepage frost precedes the hotline and removes both edges on switch-off or navigation',async t=>{
+ const h=await harness(t,{guest:true,page:'header',path:'/vi',storage:{'gary-home-festive-motion':'off'}});
+ const header=()=>h.renderer.root.findByType('header');
+ function check(enabled){
+  const rows=header().findAllByType('div',{deep:false}).map(row=>row.props.className);
+  assert.deepEqual(rows,enabled?['home-fern-band','top-strip','header-nav']:['top-strip','header-nav']);
+  assert.equal(header().findAllByProps({className:'home-fern-frost'}).length,enabled?2:0);
+  if(enabled){
+   const band=header().findByProps({className:'home-fern-band'});
+   assert.equal(band.props['aria-hidden'],'true');
+   assert.equal(band.findByProps({'data-edge':'upper'}).type,'canvas');
+   assert.equal(band.findByType('body-portal').findByType('canvas').props['data-edge'],'lower');
+  }
+ }
+ check(false);
+ for(const value of ['on','off','on']){
+  h.stored.set('gary-home-festive-motion',value);
+  await act(async()=>h.browser.dispatchEvent(new Event('gary-home:festive-motion')));
+  check(value==='on');
+ }
+ await h.navigate('/en/homes');
+ check(false);
+ await h.navigate('/en');
+ check(true);
+});
+
+test('homepage Xmas keeps the strand through a reversal and clears the seasonal layout after exit',async t=>{
+ const h=await harness(t,{guest:true,page:'home',seasonalSlots:true,storage:{'gary-home-festive-motion':'off'}});
+ const hero=()=>h.renderer.root.findAllByType('section').find(section=>section.props.className?.split(' ').includes('hero'));
+ const check=(lights,photo)=>{
+  assert.equal(hero().props.className.includes('hero-with-string-lights'),lights);
+  assert.equal(hero().findByProps({className:'hero-photo-label'}).props['data-xmas'],photo?'on':'off');
+  assert.equal(hero().findAllByType('seasonal-slot').length,Number(lights)+Number(photo));
+  assert.equal(hero().findAllByType('img').filter(img=>img.props.className?.includes('home-hero-photo-')).length,2);
+  assert.equal(hero().findAllByType('h1').length,1);
+ };
+ const strand=()=>hero().findAllByType('seasonal-slot').find(slot=>slot.props.retainStrand);
+ async function set(value){
+  h.stored.set('gary-home-festive-motion',value);
+  await act(async()=>h.browser.dispatchEvent(new Event('gary-home:festive-motion')));
+ }
+ const badge=()=>hero().findByProps({className:'hero-photo-label'}).children.at(-1);
+ check(false,false);
+ assert.equal(badge(),'A LITTLE PIECE OF HANOI');
+ await set('on');
+ check(true,true);
+ const initialStrand=strand();
+ await act(async()=>initialStrand.props.retainStrand(true));
+ await set('off');
+ check(true,false);
+ assert.equal(strand().props.enabled,false);
+ await set('on');
+ check(true,true);
+ assert.equal(strand(),initialStrand);
+ assert.equal(strand().props.enabled,true);
+ await act(async()=>h.site.setLanguage('vi'));
+ assert.equal(badge(),'MỘT GÓC NHỎ HÀ NỘI');
+ await set('off');
+ check(true,false);
+ await act(async()=>strand().props.retainStrand(false));
+ check(false,false);
+});
+
+test('homepage snow keeps one accessible greeting and an independent bilingual neon switch without WebGL',async t=>{
+ const h=await harness(t,{guest:true,page:'seasonal-photo',path:'/'});
+ const photo=()=>h.renderer.root.findByProps({className:'hero-photo hero-photo-snow'});
+ const toggle=()=>photo().findByType('button');
+ assert.equal(photo().findByType('canvas').props['aria-hidden'],'true');
+ assert.equal(photo().findByProps({className:'hero-neon-message'}).children.join(''),'Merry Xmas');
+ assert.equal(photo().props['data-neon'],'on');
+ assert.equal(toggle().props['aria-pressed'],true);
+ assert.equal(toggle().props.title,'Off');
+ assert.equal(toggle().props['aria-label'],'Merry Xmas neon glow');
+ await act(async()=>toggle().props.onClick());
+ assert.equal(photo().props['data-neon'],'off');
+ assert.equal(toggle().props['aria-pressed'],false);
+ await act(async()=>h.site.setLanguage('vi'));
+ assert.equal(toggle().props.title,'Bật');
+ assert.equal(toggle().props['aria-label'],'Đèn neon Merry Xmas');
+ await act(async()=>toggle().props.onClick());
+ assert.equal(photo().props['data-neon'],'on');
+ assert.equal(toggle().props['aria-pressed'],true);
+ assert.equal(toggle().props.title,'Tắt');
+});
+
+test('homepage Vinhomes prices and budget presets follow the saved currency and submit matching units',async t=>{
  const h=await harness(t,{guest:true,page:'home',path:'/',storage:{'gary-currency':'VND'}});
  const prices=()=>h.renderer.root.findAllByProps({className:'vinhomes-rent'}).map(node=>node.findByType('strong').children.join(''));
- const budget=()=>h.renderer.root.findAllByType('a').find(node=>node.props.href==='/homes?max=600&currency=USD');
- assert.deepEqual(prices(),['21,000,000 ₫','29,000,000 ₫','10,500,000 ₫']);assert.equal(budget().children.join(''),'Under ≈ 15,000,000 ₫');
+ const form=()=>h.renderer.root.findByProps({className:'rental-search-form'});
+ const preset=()=>form().findByProps({className:'rental-budget'}).findAllByType('button')[0];
+ async function submitBudget(currency,max){
+  const fields=Object.fromEntries(form().findAllByType('input').filter(node=>['currency','min','max'].includes(node.props.name)).map(({props})=>[props.name,props.value]));
+  assert.deepEqual(fields,{currency,min:'',max});
+  await act(async()=>form().props.onSubmit({preventDefault(){},currentTarget:{fields}}));
+  const destination=new URL(h.backend.navigation.at(-1),h.browser.location);
+  assert.equal(destination.pathname,'/en/homes');
+  assert.deepEqual(Object.fromEntries(destination.searchParams),{currency,max});
+ }
+ assert.deepEqual(prices(),['21,000,000 ₫','29,000,000 ₫','10,500,000 ₫']);
+ assert.equal(preset().children.join(''),'Up to 15M');
+ await act(async()=>preset().props.onClick());
+ assert.equal(preset().props['aria-pressed'],true);
+ await submitBudget('VND','15000000');
  await act(async()=>h.renderer.root.findAllByType('div').find(node=>node.props.className?.split(' ').includes('vinhomes-currency-choice')).findAllByType('button').find(node=>node.children.includes('USD')).props.onClick());
- assert.deepEqual(prices(),['≈ $840','≈ $1,160','≈ $420']);assert.equal(budget().children.join(''),'Under $600');assert.equal(h.site.currency,'USD');
+ assert.deepEqual(prices(),['≈ $840','≈ $1,160','≈ $420']);
+ assert.equal(h.site.currency,'USD');
+ assert.equal(preset().children.join(''),'Up to $600');
+ assert.equal(preset().props['aria-pressed'],true);
+ await submitBudget('USD','600');
+ await act(async()=>preset().props.onClick());
+ assert.equal(preset().props['aria-pressed'],false);
+ assert.equal(form().findByProps({name:'max'}).props.value,'');
 });
 
 test('currency changes convert budget bounds without changing their meaning or the submitted currency',async t=>{

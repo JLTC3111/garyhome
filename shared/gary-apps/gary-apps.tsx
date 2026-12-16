@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown, Compass, LayoutGrid } from "lucide-react";
 import { GARY_APPS, GARY_GOALS, garyAppHref, type GaryAppId, type GaryCopy, type GaryLanguage } from "./catalogue";
 import { localizedPath } from "../../lib/localized-routes";
@@ -70,8 +70,9 @@ export function GaryAppsDirectory({ language, currentApp, className = "", render
   </section>;
 }
 
-export function GaryAppsMenu({ language, currentApp, className = "", renderLink, onFollow, onOpen }: SharedProps & { onFollow?: () => void; onOpen?: () => void }) {
+export function GaryAppsMenu({ language, currentApp, className = "", renderLink, onFollow, onOpen, onOpenChange, hover = false, suspended = false }: SharedProps & { onFollow?: () => void; onOpen?: () => void; onOpenChange?: (open: boolean) => void; hover?: boolean; suspended?: boolean }) {
   const [open, setOpen] = useState(false), root = useRef<HTMLDetailsElement>(null), trigger = useRef<HTMLElement>(null), id = useId();
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const shared = { language, currentApp, renderLink };
   useEffect(() => {
     if (!open) return;
@@ -79,7 +80,27 @@ export function GaryAppsMenu({ language, currentApp, className = "", renderLink,
     document.addEventListener("pointerdown", outside);
     return () => { document.removeEventListener("pointerdown", outside); };
   }, [open]);
+  useLayoutEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
+  useLayoutEffect(() => {
+    if (!suspended) return;
+    clearTimeout(closeTimer.current);
+    setOpen(false);
+  }, [suspended]);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   function follow() { setOpen(false); onFollow?.(); }
+  function enter(event: ReactPointerEvent<HTMLDetailsElement>) {
+    if (!hover || event.pointerType !== "mouse") return;
+    clearTimeout(closeTimer.current);
+    if (!open) onOpen?.();
+    setOpen(true);
+  }
+  function leave(event: ReactPointerEvent<HTMLDetailsElement>) {
+    if (!hover || event.pointerType !== "mouse") return;
+    const next = event.relatedTarget;
+    if (next instanceof Node && root.current?.contains(next)) return;
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setOpen(false), 120);
+  }
   function keys(event: KeyboardEvent<HTMLDetailsElement>) {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); return; }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -90,7 +111,7 @@ export function GaryAppsMenu({ language, currentApp, className = "", renderLink,
     if (!open || index < 0) return;
     event.preventDefault(); links[event.key === "Home" ? 0 : event.key === "End" ? links.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]?.focus();
   }
-  return <details className={`gary-apps-menu ${className}`} ref={root} open={open} onToggle={event => { if (event.currentTarget.open !== open) setOpen(event.currentTarget.open); }} onKeyDown={keys} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
+  return <details className={`gary-apps-menu ${className}${hover ? " is-hoverable" : ""}`} ref={root} open={open} onPointerEnter={enter} onPointerLeave={leave} onToggle={event => { if (event.currentTarget.open !== open) setOpen(event.currentTarget.open); }} onKeyDown={keys} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
     <summary ref={trigger} aria-expanded={open} aria-controls={id} aria-label={copy(language, "Explore Gary apps and services", "Khám phá các trang và dịch vụ Gary")} onClick={event => { event.preventDefault(); if (!open) onOpen?.(); setOpen(!open); }}><LayoutGrid size={17} aria-hidden="true"/><span>{copy(language, "Other Services", "Dịch vụ khác")}</span><ChevronDown size={12} className="gary-apps-chevron" aria-hidden="true"/></summary>
     <nav className="gary-apps-menu-panel" id={id} aria-label={copy(language, "Gary websites and services", "Các trang và dịch vụ Gary")}>
       <div className="gary-apps-menu-heading"><strong>{copy(language, "Three sites. Here for your next step.", "Ba trang. Đồng hành cùng bước tiếp theo.")}</strong><p>{copy(language, "Find the right place to start.", "Tìm nơi bắt đầu phù hợp với bạn.")}</p></div>

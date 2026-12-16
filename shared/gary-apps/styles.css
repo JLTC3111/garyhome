@@ -99,6 +99,7 @@
 .gary-app-visit:is(:hover, :focus-visible) { background: var(--gary-app-hover); box-shadow: inset 0 0 0 1px var(--gary-app-action); }
 
 .gary-apps-menu { position: relative; min-width: 0; line-height: 1.6; }
+.gary-apps-menu.is-hoverable::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; }
 .gary-apps-menu > summary {
   display: flex; align-items: center; justify-content: center; gap: 7px;
   min-height: 34px; padding: 6px 9px; border: 1px solid var(--gary-app-control-border); border-radius: 7px;

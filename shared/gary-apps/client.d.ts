@@ -7,6 +7,9 @@ export type GaryRuntimeProps = {
   className?: string;
   onFollow?: () => void;
   onOpen?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  hover?: boolean;
+  suspended?: boolean;
 };
 
 export function connectGaryApps(target: HTMLElement, props: GaryRuntimeProps, options?: {

@@ -29,8 +29,8 @@ function SharedGaryApps(props: GaryRuntimeProps) {
     return () => { connection.current?.unmount(); connection.current = null; };
   }, []);
   useEffect(() => {
-    connection.current?.update({ kind: props.kind, language: props.language, currentApp: props.currentApp, className: props.className, onFollow: props.onFollow, onOpen: props.onOpen });
-  }, [props.kind, props.language, props.currentApp, props.className, props.onFollow, props.onOpen]);
+    connection.current?.update({ kind: props.kind, language: props.language, currentApp: props.currentApp, className: props.className, onFollow: props.onFollow, onOpen: props.onOpen, onOpenChange: props.onOpenChange, hover: props.hover, suspended: props.suspended });
+  }, [props.kind, props.language, props.currentApp, props.className, props.onFollow, props.onOpen, props.onOpenChange, props.hover, props.suspended]);
   const Fallback = props.kind === "directory" ? GaryAppsDirectory : GaryAppsMenu;
   return <>{!ready && <Fallback {...props} renderLink={renderLink}/>}<div ref={target} style={{ display: "contents" }} data-gary-apps-remote="home"/></>;
 }
@@ -40,7 +40,7 @@ export function ServiceAppsSection({ className = "" }: { className?: string }) {
   return <SharedGaryApps kind="directory" language={language} currentApp="home" className={className}/>;
 }
 
-export function ServiceAppsMenu({ className = "", onFollow, onOpen }: { className?: string; onFollow?: () => void; onOpen?: () => void }) {
+export function ServiceAppsMenu({ className = "", onFollow, onOpen, onOpenChange, hover = false, suspended = false }: { className?: string; onFollow?: () => void; onOpen?: () => void; onOpenChange?: (open: boolean) => void; hover?: boolean; suspended?: boolean }) {
   const { language } = useSite();
-  return <SharedGaryApps kind="menu" language={language} currentApp="home" className={className} onFollow={onFollow} onOpen={onOpen}/>;
+  return <SharedGaryApps kind="menu" language={language} currentApp="home" className={className} onFollow={onFollow} onOpen={onOpen} onOpenChange={onOpenChange} hover={hover} suspended={suspended}/>;
 }

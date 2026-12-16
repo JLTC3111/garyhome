@@ -161,7 +161,13 @@ export function fernBand(width: number, depth: number, lower: boolean): Band {
 }
 
 const palettes = {
-  light: { crystal: ["#31566e", "#527991"], grain: "#416781", root: "#234c6699", face: "#38658073", tip: "#4c739258" },
+  light: {
+    crystal: ["#276b60", "#64b5a5"],
+    grain: "#438f84",
+    root: "#205c5599",
+    face: "#72c5b773",
+    tip: "#b0f2e858",
+  },
   dark: { crystal: ["#92b6c5", "#c5e0eb"], grain: "#e2f3fa", root: "#b7d7e92b", face: "#456f8c18", tip: "transparent" },
 };
 type Theme = keyof typeof palettes;

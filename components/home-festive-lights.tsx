@@ -92,7 +92,7 @@ export default function HomeFestiveLights({ enabled, retainStrand }: {
   const [dock, setDock] = useState<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
-    setDock(document.querySelector("header.rental-site-header"));
+    setDock(document.querySelector<HTMLElement>("header.rental-site-header"));
   }, []);
 
   useEffect(() => {

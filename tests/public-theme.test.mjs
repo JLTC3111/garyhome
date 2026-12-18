@@ -36,7 +36,7 @@ test('theme scope runs before hydration on every public page type in both langua
 });
 
 test('customer routes share the home palette while staff, auth and API routes keep their own scope', () => {
-  for (const pathname of ['/account', '/account/', '/saved', '/saved/']) {
+  for (const pathname of ['/account', '/account/', '/saved', '/saved/', '/enquiry', '/enquiry/']) {
     assert.equal(publicScope(pathname), 'true', pathname);
     assert.equal(localizedRoutes.isPublicPagePath(pathname), false, 'the palette is independent of public routing');
   }

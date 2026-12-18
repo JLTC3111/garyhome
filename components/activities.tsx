@@ -21,7 +21,6 @@ export function Activities({initialCategory,full=false,reviews=[],reviewsUnavail
       const caption=language==="vi"?item.caption_vi:item.caption_en;
       const imageProps=photo?.display ?? {
         src:item.image_url, width:selected==="team"?1212:500, height:selected==="team"?1216:360,
-        unoptimized:item.image_url==="/images/ourteam/gary-home-team.png",
         sizes:selected==="team"?"(max-width: 700px) 100vw, 820px":"(max-width: 600px) 50vw, (max-width: 1000px) 33vw, 25vw",
       };
       const image=<ContentImage {...imageProps} alt={caption} loading="lazy"/>;

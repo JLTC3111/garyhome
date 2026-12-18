@@ -3,6 +3,9 @@ import type { StaffPhoto } from "./staff";
 export type StudioCategory="team"|"profile"|"enquiry"|"feedback"|"commission"|"landlord";
 export type StudioNotification={id:string;category:StudioCategory;action:string;actor_name:string;actor_user_id:string|null;actor_avatar_path?:string;actor_avatar_bucket?:StaffPhoto["avatar_bucket"];target_name:string;target_user_id:string|null;target_role:string|null;details:Record<string,unknown>;created_at:string;unread:boolean};
 export const notificationActions:Record<string,readonly[string,string]>={
+ "enquiry.reply_received":["New customer reply","Phản hồi mới từ khách"],
+ "enquiry.updated":["Enquiry updated","Yêu cầu đã được cập nhật"],
+ "enquiry.team_replied":["Team replied to enquiry","Đội ngũ đã phản hồi yêu cầu"],
  "team.invitation_revoked":["Invitation revoked","Đã thu hồi lời mời"],
  "team.invitation_role_changed":["Intended role updated","Đã cập nhật vai trò dự kiến"],
  "team.invitation_renewed":["Invitation renewed","Đã gia hạn lời mời"],

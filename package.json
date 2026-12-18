@@ -65,6 +65,7 @@
     "@types/three": "0.178.1",
     "@vitejs/plugin-react": "6.0.2",
     "@vitejs/plugin-rsc": "0.5.26",
+    "aws4fetch": "1.0.20",
     "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.3",

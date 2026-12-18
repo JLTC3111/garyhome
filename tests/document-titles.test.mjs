@@ -45,6 +45,7 @@ test('every public, customer and staff route has a title in the selected languag
     ['/tips-and-news', 'Tips & News', 'Cẩm nang & tin tức'],
     ['/landlords', 'For landlords', 'Dành cho chủ nhà'],
     ['/contact', 'Contact us', 'Liên hệ'],
+    ['/enquiry', 'Private enquiry', 'Trao đổi riêng tư'],
     ['/login', 'Choose your login portal', 'Chọn cổng đăng nhập'],
     ['/account', 'Customer Portal', 'Cổng khách hàng'],
     ['/admin', 'Staff Portal · Gary Home Studio', 'Cổng nhân viên · Gary Home Studio'],

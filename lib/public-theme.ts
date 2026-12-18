@@ -14,7 +14,7 @@ declare global {
 
 const HOME_THEME_COOKIE_PATTERN = `(?:^|;\\s*)${HOME_THEME_STORAGE_KEY}=(${[...HOME_THEME_VALUES, 'system'].join('|')})(?:;|$)`;
 const SHARED_THEME_HOSTS = ['garyhome.vn', 'www.garyhome.vn', 'staff.garyhome.vn'];
-const CUSTOMER_THEME_PATHS = ['/account', '/saved'];
+const CUSTOMER_THEME_PATHS = ['/account', '/saved', '/enquiry'];
 
 export function isHomeThemePath(pathname: string) {
   return isPublicPagePath(pathname) || CUSTOMER_THEME_PATHS.includes(unlocalizedPath(pathname).replace(/\/+$/, ''));

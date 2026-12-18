@@ -89,7 +89,7 @@ test('explicit locale routes use URL language over stale preferences and retain 
 
 test('staff/auth/API/assets do not receive public locale or hostname redirects; preview remains testable',()=>{
  const {proxy}=loader()('proxy.ts');
- for(const pathname of ['/login','/account','/auth/reset','/api/config','/favicon.ico','/favicon.png','/images/home.jpg']){
+ for(const pathname of ['/login','/account','/enquiry','/auth/reset','/api/config','/api/enquiries/conversation','/favicon.ico','/favicon.png','/images/home.jpg']){
   const response=proxy(new NextRequest('https://www.garyhome.vn'+pathname,{headers:{'x-gary-language':'vi','x-gary-public-path':'/vi/homes'}}));
   assert.equal(response.headers.get('location'),null,pathname);
   assert.equal(response.headers.get('x-middleware-rewrite'),null,pathname);
@@ -113,6 +113,8 @@ test('staff/auth/API/assets do not receive public locale or hostname redirects; 
  assert.equal(staffHome.status,308);assert.equal(staffHome.headers.get('location'),origin+'/en/homes?view=map');
  const staffAccount=proxy(new NextRequest('https://staff.garyhome.vn/en/account?next=saved'));
  assert.equal(staffAccount.headers.get('location'),origin+'/account?next=saved');
+ const staffEnquiry=proxy(new NextRequest('https://staff.garyhome.vn/enquiry'));
+ assert.equal(staffEnquiry.headers.get('location'),origin+'/enquiry');
  const staffAuth=proxy(new NextRequest('https://staff.garyhome.vn/auth/reset?code=abc'));
  assert.equal(staffAuth.headers.get('location'),null);
  for(const [source,target] of [['https://customers.garyhome.vn/','/account'],['https://customers.garyhome.vn/account?ref=email','/account?ref=email'],['https://customers.garyhome.vn/vi/account','/account'],['https://customers.garyhome.vn/auth/reset?code=abc','/auth/reset?code=abc'],['https://customers.garyhome.vn/en/homes?view=map','/en/homes?view=map']]){

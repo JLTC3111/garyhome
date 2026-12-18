@@ -1,0 +1,50 @@
+{
+  "/images/brand/gary-home-logo.png": [
+    {
+      "url": "/images/optimized/gary-home-logo-8b9777173892-220w.webp",
+      "width": 220
+    },
+    {
+      "url": "/images/optimized/gary-home-logo-8b9777173892-440w.webp",
+      "width": 440
+    }
+  ],
+  "/images/ourteam/gary-home-team.png": [
+    {
+      "url": "/images/optimized/gary-home-team-525f3e52e20d-640w.webp",
+      "width": 640
+    },
+    {
+      "url": "/images/optimized/gary-home-team-525f3e52e20d-1200w.webp",
+      "width": 1200
+    }
+  ],
+  "/images/apartments/hero.jpg": [
+    {
+      "url": "/images/optimized/hero-6a43a1cd7db4-480w.webp",
+      "width": 480
+    },
+    {
+      "url": "/images/optimized/hero-6a43a1cd7db4-960w.webp",
+      "width": 960
+    },
+    {
+      "url": "/images/optimized/hero-6a43a1cd7db4-1440w.webp",
+      "width": 1440
+    }
+  ],
+  "/images/apartments/hanoi-after-dark.jpg": [
+    {
+      "url": "/images/optimized/hanoi-after-dark-5f1fb010fe9a-480w.webp",
+      "width": 480
+    },
+    {
+      "url": "/images/optimized/hanoi-after-dark-5f1fb010fe9a-960w.webp",
+      "width": 960
+    },
+    {
+      "url": "/images/optimized/hanoi-after-dark-5f1fb010fe9a-1440w.webp",
+      "width": 1440
+    }
+  ]
+}

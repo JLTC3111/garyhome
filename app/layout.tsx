@@ -33,7 +33,6 @@ import "./swipe-toast.css";
 import "../shared/editor-workspace/styles.css";
 import "./editor-drawer.css";
 import "./editorial-studio.css";
-import "./seo.css";
 import "./listing-management.css";
 import "../components/seo-editor-panel.css";
 import "./rental-id-search.css";
@@ -57,8 +56,8 @@ import "../components/react-bits/pulse-heart.css";
 import "./header-account.css";
 import "./public-mobile-navigation.css";
 
-// Read CMS content at request time so publishing edits does not need a rebuild.
-export const dynamic = "force-dynamic";
+// Request-specific language, currency and host preferences keep this layout
+// dynamic. Anonymous CMS reads use the bounded public content cache.
 
 export async function generateMetadata():Promise<Metadata>{
   const base=await pageMetadata("/");

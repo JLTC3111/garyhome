@@ -6,10 +6,10 @@ const Popover=({open,children})=>React.Children.toArray(children).filter(child=>
 const PopoverTrigger=({children})=>children;
 async function harness(t){
  class Element{}class HTMLElement extends Element{}
- const browser=Object.assign(new EventTarget(),{Element,HTMLElement,history:{length:1}}),document=Object.assign(new EventTarget(),{body:{style:{}},documentElement:{}});
+ const browser=Object.assign(new EventTarget(),{Element,HTMLElement,history:{length:1},location:{origin:'https://gary.example',pathname:'/enquiry',search:'',hash:''}}),document=Object.assign(new EventTarget(),{body:{style:{}},documentElement:{}});
  class FormDataBoundary{constructor(values){this.values=values;}get(name){return this.values[name]??null;}}
  const globals={window:browser,document,Element,HTMLElement,FormData:FormDataBoundary,IS_REACT_ACT_ENVIRONMENT:true},previous=Object.entries(globals).map(([k,v])=>{const old=Object.getOwnPropertyDescriptor(globalThis,k);Object.defineProperty(globalThis,k,{value:v,writable:true,configurable:true});return [k,old];});
- let renderer,language='en',pathname='/',responseError=null;const calls=[],navigation=[];
+ let renderer,language='en',pathname='/',responseError=null,respond=null;const calls=[],navigation=[];
  const property={id:'c6e53881-53a0-45cf-bdce-7fe020b0a610',listing_code:'GH-000001',status:'published',listing_type:'rent',availability:'on_request',address:'Hanoi'};
  const site={user:null,configured:true,get language(){return language;},content:{properties:[property],settings:{contact_phone:'+84 356 175 046'}},t:(en,vi)=>language==='vi'?vi:en,accountTask:async job=>job({auth:{getSession:async()=>({data:{session:{access_token:'test-session'}}})}},new AbortController().signal)};
  const modules=new Map();function load(file){if(modules.has(file))return modules.get(file).exports;const m={exports:{}};modules.set(file,m);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;function dep(id){
@@ -18,12 +18,12 @@ async function harness(t){
   if(id==='./ui/popover')return {Popover,PopoverContent,PopoverTrigger};
    if(id==='next/link')return {__esModule:true,default:({children,...props})=>React.createElement('a',props,children)};
   if(id==='next/navigation')return {usePathname:()=>pathname,useRouter:()=>({back:()=>navigation.push('back'),push:href=>navigation.push(href)})};
-  if(id==='@/lib/requests')return {fetchWithDeadline:async(url,init)=>{calls.push({url,headers:init.headers,body:JSON.parse(init.body)});if(responseError)throw responseError;return Response.json({ok:true},{status:201});}};
+  if(id==='@/lib/requests')return {fetchWithDeadline:async(url,init)=>{const call={url,headers:init.headers,body:JSON.parse(init.body)};calls.push(call);if(responseError)throw responseError;return respond?respond(call):Response.json({ok:true},{status:201});}};
   if(id.startsWith('.')||id.startsWith('@/')){const base=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(file),id);return load([base,base+'.ts',base+'.tsx'].find(f=>fs.existsSync(f)&&fs.statSync(f).isFile()));}return require(id);
  }vm.runInThisContext('(function(exports,require,module){'+code+'\n})',{filename:file})(m.exports,dep,m);return m.exports;}
- let component,props;async function render(name,nextProps={}){component=load(root+'/components/'+(name==='BackNavigation'?'back-navigation':'customer-submission-form')+'.tsx')[name];props=nextProps;await act(async()=>{renderer=TestRenderer.create(React.createElement(component,props));});return renderer;}
+ let component,props;async function render(name,nextProps={}){const files={BackNavigation:'back-navigation',EnquiryForm:'enquiry-form',GuestEnquiryPage:'guest-enquiry-page',StaffGuestConversation:'staff-guest-conversation',StaffChatPresence:'staff-chat-presence'};component=load(root+'/components/'+(files[name]||'customer-submission-form')+'.tsx')[name];props=nextProps;await act(async()=>{renderer=TestRenderer.create(React.createElement(component,props));});return renderer;}
  t.after(async()=>{if(renderer)await act(async()=>renderer.unmount());for(const[k,old]of previous)if(old)Object.defineProperty(globalThis,k,old);else delete globalThis[k];});
- return {site,property,calls,navigation,browser,render,get renderer(){return renderer;},path(value){pathname=value;},error(value){responseError=value;},async language(value){language=value;await act(async()=>renderer.update(React.createElement(component,props)));}};
+ return {site,property,calls,navigation,browser,render,get renderer(){return renderer;},path(value){pathname=value;},error(value){responseError=value;},respond(value){respond=value;},async language(value){language=value;await act(async()=>renderer.update(React.createElement(component,props)));}};
 }
 test('back navigation uses browser history and a safe direct-entry fallback with translated labels',async t=>{
  const h=await harness(t);h.path('/homes/example');const r=await h.render('BackNavigation');await act(async()=>r.root.findByType('button').props.onClick());assert.deepEqual(h.navigation,['/homes']);
@@ -90,4 +90,73 @@ test('feedback offers the published rental from the lightweight property index i
   assert.deepEqual(options.map(option=>option.props.value),['',h.property.id]);
   assert.match(options[1].props.children.join(''),/GH-000001.*Hanoi/);
  }
+});
+
+test('the guest contact form requires email and displays its private link in both languages',async t=>{
+ const h=await harness(t),token='c'.repeat(64);
+ h.respond(()=>Response.json({ok:true,guest:{token,reference:'GH-123456789ABC'}},{status:201}));
+ const r=await h.render('EnquiryForm');
+ assert.equal(r.root.findByProps({name:'name'}).props.required,false);assert.equal(r.root.findByProps({name:'email'}).props.required,true);
+ await act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{email:'guest@example.invalid',message:'Please help me find a home.',consent:'on'}}));
+ assert.equal(h.calls.length,1);assert.equal(h.calls[0].body.name,'');assert.equal(h.calls[0].body.email,'guest@example.invalid');
+ assert.equal(r.root.findByProps({href:'/enquiry#'+token}).type,'a');
+ assert.equal(r.root.findByProps({readOnly:true}).props.value,'https://gary.example/enquiry#'+token);
+ await h.language('vi');assert.ok(r.root.findAllByType('button').some(b=>b.children.includes('Sao chép liên kết')));
+ assert.equal(r.root.findByProps({href:'/enquiry#'+token}).type,'a');
+});
+
+test('signed-in contact requests still require details and track the request in the account',async t=>{
+ const h=await harness(t);h.site.user={id:'customer',email:'customer@example.invalid',user_metadata:{full_name:'Customer Name'}};
+ const r=await h.render('EnquiryForm');
+ for(const name of ['name','email'])assert.equal(r.root.findByProps({name}).props.required,true);
+ await act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{name:'Customer Name',email:'customer@example.invalid',message:'Please help me find a home.',consent:'on'}}));
+ assert.equal(h.calls[0].headers.Authorization,'Bearer test-session');
+ assert.ok(r.root.findAllByType('a').some(a=>a.props.href==='/account'));
+ assert.equal(r.root.findAllByProps({className:'guest-conversation-link'}).length,0);
+});
+
+test('private-link page reads the fragment and retries a failed guest reply using the same ID',async t=>{
+ const h=await harness(t),token='d'.repeat(64),date='2026-12-17T06:00:00Z';
+ h.browser.location.hash='#'+token;
+ const initial={enquiry:{id:'90000000-0000-4000-8000-000000000001',kind:'general',status:'new',created_at:date,message:'My anonymous enquiry'},messages:[]};
+ let failed=true;
+ h.respond(call=>{
+  if(!call.body.reply)return Response.json(initial);
+  if(failed){failed=false;return Response.json({error:'Unavailable'},{status:503});}
+  return Response.json({...initial,messages:[{id:call.body.reply_id,sender:'guest',message:call.body.reply,created_at:date}]});
+ });
+ const r=await h.render('GuestEnquiryPage');
+ assert.equal(h.calls[0].url,'/api/enquiries/conversation');assert.deepEqual(h.calls[0].body,{token,mark_read:true});
+ const field=()=>r.root.findByType('textarea'),send=()=>r.root.findAllByType('button').find(b=>b.children.includes('Send reply'));
+ await act(async()=>field().props.onChange({target:{value:'My follow-up'}}));
+ await act(async()=>send().props.onClick());assert.equal(field().props.value,'My follow-up');assert.ok(r.root.findByProps({role:'alert'}));
+ await act(async()=>send().props.onClick());assert.equal(field().props.value,'');
+ assert.equal(h.calls[1].body.reply_id,h.calls[2].body.reply_id);assert.equal(h.calls[2].body.reply,'My follow-up');
+ assert.ok(r.root.findAllByType('li').some(li=>li.findAllByType('p').some(p=>p.children.includes('My follow-up'))));
+});
+
+test('staff can send and reload replies in the existing enquiry editor without submitting its outer form',async t=>{
+ const h=await harness(t),enquiryId='90000000-0000-4000-8000-000000000002',sent=[],messages=[];
+ const db={from(table){assert.equal(table,'enquiry_messages');const query={select:()=>query,eq:()=>query,order:()=>query,range:()=>query,abortSignal:async()=>({data:messages,count:messages.length,error:null})};return query;},rpc(name,args){sent.push({name,args});messages.push({id:args.reply_id,sender:'team',message:args.reply_body,created_at:'2026-12-17T06:00:00Z'});return {abortSignal:async()=>({data:null,error:null})};}};
+ h.site.editorTask=async work=>work(db,new AbortController().signal);
+ const r=await h.render('StaffGuestConversation',{enquiryId,disabled:false,onBusyChange:()=>{}});
+ await act(async()=>r.root.findByType('textarea').props.onChange({target:{value:'We can arrange a viewing.'}}));
+ const send=r.root.findAllByType('button').find(b=>b.children.includes('Send reply'));assert.equal(send.props.type,'button');
+ await act(async()=>send.props.onClick());
+ assert.equal(sent[0].name,'reply_to_guest_enquiry');assert.equal(sent[0].args.target_enquiry,enquiryId);
+ assert.equal(sent[0].args.reply_body,'We can arrange a viewing.');assert.equal(r.root.findByType('textarea').props.value,'');
+ assert.ok(r.root.findAllByType('li').some(li=>li.props['data-sender']==='team'));
+});
+
+test('staff availability starts only on connection and releases the same tab lease when going offline',async t=>{
+ const h=await harness(t),writes=[];let status;
+ const channel={on:()=>channel,subscribe:callback=>{status=callback;return channel;}};
+ h.site.client={channel:()=>channel,removeChannel:async()=>{}};
+ h.site.refreshEnquiryInbox=async()=>[];
+ h.site.editorTask=async work=>work({rpc(name,args){writes.push({name,args});return {abortSignal:async()=>({data:null,error:null})};}},new AbortController().signal);
+ const r=await h.render('StaffChatPresence');
+ const button=()=>r.root.findAllByType('button').find(node=>node.props['aria-pressed']!==undefined);
+ await act(async()=>button().props.onClick());assert.equal(writes.length,0);
+ await act(async()=>status('SUBSCRIBED'));assert.equal(writes.length,1);assert.equal(writes[0].name,'set_home_chat_presence');assert.equal(writes[0].args.p_available,true);
+ await act(async()=>button().props.onClick());assert.equal(writes.length,2);assert.equal(writes[1].args.p_session,writes[0].args.p_session);assert.equal(writes[1].args.p_available,false);
 });

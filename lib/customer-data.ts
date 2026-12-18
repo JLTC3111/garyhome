@@ -1,7 +1,19 @@
 import type { CustomerEnquiry, CustomerProfile, CustomerRecord, Enquiry, Language } from "./types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { firstPageCount, readAllRows } from "./pagination.ts";
 
 // Never use select('*') on enquiries: legacy notes have no client SELECT grant.
-export const ENQUIRY_FIELDS = "id,property_id,name,email,phone,message,preferred_date,kind,consent,status,created_at,user_id,appointment_at,customer_update,cancelled_at";
+export const ENQUIRY_FIELDS = "id,property_id,name,email,phone,message,preferred_date,kind,consent,status,created_at,user_id,appointment_at,customer_update,cancelled_at,guest_thread,live_chat";
+export async function loadStudioEnquiries(db: SupabaseClient, signal: AbortSignal): Promise<Enquiry[]> {
+  const rows = await readAllRows((from, to) => db.from("enquiries").select(`${ENQUIRY_FIELDS},enquiry_notes(notes,read_at,read_by,property_code,property_address)`, firstPageCount(from)).order("created_at", { ascending: false }).order("id").range(from, to).abortSignal(signal));
+  return rows.map(row => {
+    const { enquiry_notes, ...enquiry } = row;
+    type PrivateNotes = Pick<Enquiry, "notes" | "read_at" | "read_by" | "property_code" | "property_address">;
+    const privateNotes = enquiry_notes as unknown as PrivateNotes | PrivateNotes[] | null;
+    const note = Array.isArray(privateNotes) ? privateNotes[0] : privateNotes;
+    return { ...enquiry, notes: note?.notes ?? "", read_at: note?.read_at ?? null, read_by: note?.read_by ?? null, property_code: note?.property_code || "", property_address: note?.property_address || "" } as Enquiry;
+  });
+}
 export const CUSTOMER_STAGES = ["new", "contacted", "viewing", "tenant", "closed"] as const;
 export function hanoiDay() { return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10); }
 export type CustomerSummary = CustomerRecord & { profile: CustomerProfile | null; enquiries: Enquiry[] };
@@ -17,7 +29,8 @@ export function customerSummaries(profiles: CustomerProfile[], enquiries: Enquir
     customers.set(key, { ...create(key, profile.full_name || profile.email, profile.email, profile.phone, profile.user_id), profile, updated_at: profile.updated_at });
   }
   for (const enquiry of enquiries) {
-    const key = enquiry.user_id ? "user:" + enquiry.user_id : "guest:" + enquiry.email.trim().toLowerCase();
+    const key = enquiry.user_id ? "user:" + enquiry.user_id : enquiry.guest_thread || !enquiry.email.trim()
+      ? "guest-enquiry:" + enquiry.id : "guest:" + enquiry.email.trim().toLowerCase();
     const customer = customers.get(key) ?? create(key, enquiry.name, enquiry.email, enquiry.phone, enquiry.user_id ?? null);
     customer.enquiries.push(enquiry);
     if (!customer.updated_at || enquiry.created_at > customer.updated_at) customer.updated_at = enquiry.created_at;
@@ -30,7 +43,7 @@ export function customerSummaries(profiles: CustomerProfile[], enquiries: Enquir
   return [...customers.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
-export function enquiryLabel(enquiry: CustomerEnquiry, language: Language) {
+export function enquiryLabel(enquiry: Pick<CustomerEnquiry, "kind" | "status" | "appointment_at" | "cancelled_at">, language: Language) {
   const labels = language === "vi"
     ? { cancelled: "Đã hủy", confirmed: "Đã xác nhận", requested: "Đang chờ xác nhận", new: "Đã nhận", contacted: "Đang trao đổi", scheduled: "Đang sắp xếp", closed: "Đã hoàn tất" }
     : { cancelled: "Cancelled", confirmed: "Confirmed", requested: "Awaiting confirmation", new: "Received", contacted: "In conversation", scheduled: "Being arranged", closed: "Closed" };

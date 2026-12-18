@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { publicSupabase } from "@/lib/server";
+import { cachedPublicRead, publicSupabase } from "@/lib/server";
 import { ratingTotals } from "@/lib/feedback-ratings";
 
-export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 
 // Only read public stars. The 6/50 review-card limits must not affect the average.
@@ -32,16 +31,19 @@ async function housingRatings(signal: AbortSignal) {
   return ratingTotals(await response.json());
 }
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const db = publicSupabase();
     if (!db) throw new Error("Feedback unavailable");
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
+    // Cached public aggregate reads use their own deadline so a disconnected
+    // visitor cannot cancel a refresh shared by other visitors.
     const [published, housing] = await Promise.all([
-      publishedRatings(db, signal),
-      housingRatings(signal).catch(() => null),
+      cachedPublicRead(["feedback-ratings"], () => publishedRatings(db, AbortSignal.timeout(8000))),
+      cachedPublicRead(["housing-ratings"], () => housingRatings(AbortSignal.timeout(8000)), 300).catch(() => null),
     ]);
-    return Response.json({ published, housing }, { headers });
+    return Response.json({ published, housing }, { headers: {
+      "Cache-Control": housing ? "public, max-age=60, s-maxage=300, stale-while-revalidate=60" : "public, max-age=15, s-maxage=30",
+    } });
   } catch {
     return Response.json({ error: "Ratings unavailable" }, { status: 503, headers });
   }

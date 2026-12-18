@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 const base = path.resolve(import.meta.dirname, '..');
 function runtime(platform, values = {}, nodeFallback = {}) {
-  const calls = [], modules = new Map();
+  const calls = [], modules = new Map(), cache = new Map(), cacheOptions = [];
   const process = { env: platform === 'node' ? values : nodeFallback };
   function load(relative) {
     if (modules.has(relative)) return modules.get(relative).exports;
@@ -18,6 +18,16 @@ function runtime(platform, values = {}, nodeFallback = {}) {
       if (id === './runtime-env') return load(platform === 'node' ? 'lib/runtime-env.ts' : 'lib/runtime-env.cloudflare.ts');
       if (id === '@/lib/server') return load('lib/server.ts');
       if (id === '@supabase/supabase-js') return { createClient(url, key, options) { const client = { url, key, options }; calls.push(client); return client; } };
+      if (id === 'next/cache') return { unstable_cache(read, key, options) {
+        cacheOptions.push({ key, options });
+        return async () => {
+          const id = JSON.stringify(key);
+          if (cache.has(id)) return cache.get(id);
+          const value = await read();
+          cache.set(id, value);
+          return value;
+        };
+      } };
       if (id === './seed') return { seed: {} };
       if (id === './requests') return { fetchWithDeadline() { throw new Error('No external requests in runtime configuration checks.'); } };
       if (id === './public-content') return { ContentReadError: class extends Error {} };
@@ -26,14 +36,14 @@ function runtime(platform, values = {}, nodeFallback = {}) {
     vm.runInNewContext('(function(exports,require,module,process){' + source + '\n})', { Response, console }, { filename: relative })(loadedModule.exports, dependency, loadedModule, process);
     return loadedModule.exports;
   }
-  return { server: load('lib/server.ts'), config: load('app/api/config/route.ts'), calls };
+  return { server: load('lib/server.ts'), config: load('app/api/config/route.ts'), calls, cacheOptions };
 }
 
 for (const platform of ['node', 'cloudflare']) test(`${platform} runtime reads Supabase settings and exposes only public configuration`, async () => {
   const values = { SUPABASE_URL: 'https://project.example.invalid', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', SUPABASE_SECRET_KEY: 'sb_secret_server_test' };
   const h = runtime(platform, values, { SUPABASE_URL: 'https://wrong.example.invalid', SUPABASE_SECRET_KEY: 'wrong-server-key' });
   const response = await h.config.GET(), body = await response.json();
-  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=300, s-maxage=300');
   assert.deepEqual(body, { url: values.SUPABASE_URL, publishableKey: values.SUPABASE_PUBLISHABLE_KEY, configured: true });
   assert.equal(h.calls.length, 0, 'Public configuration must not construct an admin client.');
   const customer = h.server.publicSupabase('customer-session');
@@ -48,7 +58,27 @@ for (const platform of ['node', 'cloudflare']) test(`${platform} runtime reads S
 
 test('an incomplete Node deployment stays unconfigured without constructing Supabase clients', async () => {
   const h = runtime('node', { SUPABASE_SECRET_KEY: 'server-key-with-no-project-url' });
-  assert.equal((await (await h.config.GET()).json()).configured, false);
+  const response = await h.config.GET();
+  assert.equal((await response.json()).configured, false);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(h.server.publicSupabase(), null); assert.equal(h.server.staffAdminClient(), null);
   assert.equal(h.calls.length, 0);
+});
+
+
+test('anonymous production data is cached by backend and scope while failures can recover', async () => {
+  const h = runtime('node', {NODE_ENV:'production', SUPABASE_URL:'https://project.example.invalid'});
+  let reads = 0;
+  const read = async () => ++reads;
+  assert.equal(await h.server.cachedPublicRead(['content','/homes'], read), 1);
+  assert.equal(await h.server.cachedPublicRead(['content','/homes'], read), 1);
+  assert.equal(await h.server.cachedPublicRead(['content','/activities'], read), 2);
+  assert.equal(h.cacheOptions[0].options.revalidate, 60);
+  assert.equal(h.cacheOptions[0].key.join('/'), 'gary-home-public-v1/https://project.example.invalid/content//homes');
+  await assert.rejects(h.server.cachedPublicRead(['feedback-ratings'], async () => { throw new Error('offline'); }), /offline/);
+  assert.equal(await h.server.cachedPublicRead(['feedback-ratings'], read), 3);
+  const preview = runtime('node', {NODE_ENV:'development'});
+  assert.equal(await preview.server.cachedPublicRead(['content','/homes'], read), 4);
+  assert.equal(await preview.server.cachedPublicRead(['content','/homes'], read), 5);
+  assert.equal(preview.cacheOptions.length, 0);
 });

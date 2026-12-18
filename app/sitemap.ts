@@ -5,7 +5,7 @@ import { siteUrl } from "@/lib/seo";
 import { isPublicRental } from "@/lib/rentals";
 import { publicArticles } from "@/lib/editorial";
 import { requireAvailableContent } from "@/lib/content-unavailable";
-export const dynamic="force-dynamic";
+export const revalidate=60;
 export default async function sitemap(){
  const result=await loadContent("/sitemap.xml"),base=siteUrl();
  if(!result.configured && result.error)return [];

@@ -14,9 +14,11 @@ export async function GET(_request:Request,{params}:{params:Promise<{userId:stri
   if(error||!reference?.avatar_path)return missing();
   const {avatar_path:path,avatar_bucket:bucket="staff-avatars"}=reference;
   if(bucket==="gary-home-profile-photos"){
-   const {data:photo,error:downloadError}=await db.storage.from(bucket).download(path);
-   if(downloadError||!photo?.size)return missing();
-   return new Response(photo,{headers:{"Content-Type":"image/webp","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+   // The anonymous Storage policy permits only the currently published portrait.
+   // A short-lived redirect keeps the actual image transfer on Storage.
+   const {data:photo,error:signError}=await db.storage.from(bucket).createSignedUrl(path,60);
+   if(signError||!photo?.signedUrl)return missing();
+   return new Response(null,{status:307,headers:{Location:photo.signedUrl,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
   }
   if(bucket&&bucket!=="staff-avatars")return missing();
   const {data:photo}=db.storage.from("staff-avatars").getPublicUrl(path);

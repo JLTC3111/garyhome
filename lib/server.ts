@@ -4,6 +4,7 @@ import { seed } from "./seed";
 import type { Content } from "./types";
 import { fetchWithDeadline } from "./requests";
 import { ContentReadError, readPublishedContent } from "./public-content";
+import { unstable_cache } from "next/cache";
 
 export function backendConfig() {
   const runtime = runtimeEnv as unknown as Record<string, string | undefined>;
@@ -14,6 +15,13 @@ export function backendConfig() {
 }
 export function mayShowSeedContent() {
   return process.env.NODE_ENV !== "production" && runtimeEnv.VERCEL_ENV !== "production";
+}
+
+// Only use this for anonymous, published reads. The backend origin scopes
+// cache entries to the deployment's data source. Failed reads must throw.
+export function cachedPublicRead<T>(key: string[], read: () => Promise<T>, revalidate = 60) {
+  if (mayShowSeedContent()) return read();
+  return unstable_cache(read, ["gary-home-public-v1", backendConfig().url, ...key], { revalidate })();
 }
 
 function unavailableContent(): Content {
@@ -41,7 +49,10 @@ export async function loadContent(scope?: string): Promise<{ content: Content; c
   const allowSeed = mayShowSeedContent();
   if (!db) return { content: allowSeed ? seed : unavailableContent(), configured: false, error: !allowSeed };
   try {
-    return { content: await readPublishedContent(db, undefined, scope), configured: true, error: false };
+    // Only cache anonymous, published data. Throwing on a failed read keeps
+    // transient backend failures and preview content out of the shared cache.
+    const content = await cachedPublicRead(["content", scope ?? "all"], () => readPublishedContent(db, undefined, scope));
+    return { content, configured: true, error: false };
   } catch (error) {
     // Log identifiers only: SDK error details can contain URLs and credentials.
     console.warn("[Gary Home] Public content unavailable", error instanceof ContentReadError

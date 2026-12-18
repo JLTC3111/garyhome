@@ -6,7 +6,8 @@ import { request } from "./requests.ts";
 import { firstPageCount, readAllRows } from "./pagination.ts";
 import { unlocalizedPath } from "./localized-routes.ts";
 
-const cataloguePaths = new Set(["/","/homes","/vinhomes","/neighbourhoods","/saved","/cart","/account","/sitemap.xml"]);
+// The supplied Vinhomes collection is static and needs only the shared shell.
+const cataloguePaths = new Set(["/","/homes","/neighbourhoods","/saved","/cart","/account","/sitemap.xml"]);
 
 export function publicContentPath(pathname: string) {
   const path = unlocalizedPath(pathname).replace(/\/+$/, "") || "/";
@@ -57,7 +58,7 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
     const sitemap = path === "/sitemap.xml";
     const feedback = path === "/feedback";
     const propertyColumns = feedback ? "id,slug,listing_code,address,status,listing_type,availability"
-      : sitemap ? "id,slug,status,listing_type,availability,images,sort_order" : "*";
+      : sitemap ? "id,slug,status,listing_type,availability,sort_order" : "*";
     const catalogue = !path || cataloguePaths.has(path);
     const activitiesNeeded = !path || path === "/" || path === "/activities";
     const articlesNeeded = !path || sitemap || path === "/tips-and-news" || !!articleSlug;
@@ -98,7 +99,8 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
       throw new ContentReadError("response", 200, "INVALID_CONTENT");
     }
     // A feedback option has no gallery or pricing. Keep it out of full rental cards on navigation.
-    const listings = feedback ? {properties:[], feedbackProperties:properties.data} : {properties:properties.data};
+    const listings = feedback ? {properties:[], feedbackProperties:properties.data}
+      : sitemap ? {properties:(properties.data as Partial<Property>[]).map(row=>({...row,images:[]}))} : {properties:properties.data};
     return contentAssets({ editorial:articles.data||[], ...listings, neighbourhoods: neighbourhoods.data, settings: settings.data, authors: authors.data||[], activities: activities.data||[],propertyOrders:propertyOrders(orders.data) } as Content);
   }, 12000);
 }

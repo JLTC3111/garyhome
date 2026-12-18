@@ -5,7 +5,7 @@ import { CANONICAL_SITE_ORIGIN, LOCAL_STAFF_HOST, STAFF_PORTAL_ORIGIN, localHome
 const STAFF_HOST = "staff.garyhome.vn";
 const CUSTOMERS_HOST = "customers.garyhome.vn";
 const PUBLIC_HOSTS = ["garyhome.vn", "www.garyhome.vn"];
-const CUSTOMER_PATHS = ["/account", "/login", "/saved", "/cart"];
+const CUSTOMER_PATHS = ["/account", "/enquiry", "/login", "/saved", "/cart"];
 
 function barePath(pathname: string) {
   return unlocalizedPath(pathname).replace(/\/+$/, "") || "/";
@@ -77,4 +77,8 @@ export function proxy(request: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-export const config = { matcher: ["/((?!_next/|images/|fonts/|shared/|favicon|.*\\.[a-zA-Z0-9]+$).*)"] };
+export const config = { matcher: [
+  "/((?!_next/|api(?:/|$)|images/|fonts/|shared/|favicon|.*\\.[a-zA-Z0-9]+$).*)",
+  // The customer alias redirects even API paths to the canonical public host.
+  { source: "/api/:path*", has: [{ type: "host", value: "customers.garyhome.vn" }] },
+] };

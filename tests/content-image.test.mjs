@@ -19,9 +19,9 @@ function dependency(path) {
 const source=ts.transpileModule(fs.readFileSync(new URL('../components/content-image.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
 vm.runInThisContext('(function(exports,require,module){'+source+'\n})')(loaded.exports,id=>id==='@/lib/optimized-property-images'?dependency('../lib/optimized-property-images.ts'):require(id),loaded);
 const {ContentImage}=loaded.exports;
-test('public raster images render real responsive optimizer URLs and retain image semantics',()=>{
+test('public raster images render prebuilt responsive URLs and retain image semantics',()=>{
  const html=renderToStaticMarkup(React.createElement(ContentImage,{src:'/images/brand/gary-home-logo.png',alt:'Gary Home',width:220,height:64,sizes:'(max-width: 640px) 193px, 220px',loading:'eager',className:'brand-test'}));
- assert.match(html,/srcSet="[^"]*\/_next\/image\?url=%2Fimages%2Fbrand/);assert.match(html,/sizes="\(max-width: 640px\) 193px, 220px"/);assert.match(html,/alt="Gary Home"/);assert.match(html,/width="220"/);assert.match(html,/class="brand-test"/);
+ assert.match(html,/srcSet="\/images\/optimized\/gary-home-logo-[a-f0-9]+-220w\.webp 220w, \/images\/optimized\/gary-home-logo-[a-f0-9]+-440w\.webp 440w"/);assert.doesNotMatch(html,/\/_next\/image/);assert.match(html,/sizes="\(max-width: 640px\) 193px, 220px"/);assert.match(html,/alt="Gary Home"/);assert.match(html,/width="220"/);assert.match(html,/class="brand-test"/);
 });
 test('remote and signed URLs, SVGs, GIFs and API paths remain native',()=>{
  for(const src of [

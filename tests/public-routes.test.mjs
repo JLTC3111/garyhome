@@ -30,7 +30,7 @@ function route(file,result){
  Object.assign(endpointModule.exports,load(path.join(base,file)));return {page:slug=>endpointModule.exports.default({params:Promise.resolve({slug})}),get misses(){return misses;}};
 }
 test('a temporary content outage never publishes an incomplete fallback sitemap',async()=>{
- const failed=route('app/sitemap.ts',{error:true,content:{properties:[],editorial:[]}});
+ const failed=route('app/sitemap.ts',{configured:true,error:true,content:{properties:[],editorial:[]}});
  await assert.rejects(failed.page(''),availability.ContentUnavailableError);
  const healthy=route('app/sitemap.ts',{error:false,content:{properties,editorial}});
  const urls=(await healthy.page('')).map(row=>row.url);assert.ok(urls.includes('https://gary.example/en/homes/'+properties[0].slug));assert.ok(urls.includes('https://gary.example/vi/tips-and-news/'+editorial[0].slug));

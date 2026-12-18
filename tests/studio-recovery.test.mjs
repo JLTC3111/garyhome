@@ -87,7 +87,8 @@ async function harness(t, options={}){
    if(backend.landlordFinalError)return Response.json({error:'connection'},{status:503});return Response.json({ok:true,id:'test-submission'},{status:201});
   }
   if(String(input)==='/api/exchange-rate')return Response.json({rate:backend.exchangeRate});
-  if(String(input)==='/api/enquiries'){backend.enquiryPosts??=[];backend.enquiryPosts.push({data:JSON.parse(init.body),headers:new Headers(init.headers)});return Response.json({ok:true},{status:201});}
+  if(String(input)==='/api/enquiries'){backend.enquiryPosts??=[];const headers=new Headers(init.headers);backend.enquiryPosts.push({data:JSON.parse(init.body),headers});const id='90000000-0000-4000-8000-000000000001';return Response.json({ok:true,enquiry_id:id,...(headers.has('authorization')?{}:{guest:{id,token:'0'.repeat(64),reference:'GH-FIXTURE'}})},{status:201});}
+  if(String(input)==='/api/enquiries/chat')return Response.json(init?.method==='POST'?{conversations:[]}:{available_count:0,within_hours:true,server_time:new Date().toISOString(),available_until:null});
   if(String(input).endsWith('/auth/v1/user')){backend.passwordCalls.push({headers:new Headers(init.headers),body:JSON.parse(init.body)});return backend.passwordError?Response.json({message:'Auth unavailable'},{status:503}):Response.json({});}
   if(String(input)==='/api/config'&&options.configPending)await options.configPending.promise;
   return Response.json({configured:true,url:'https://unit-test.invalid',publishableKey:'sb_publishable_fake'});

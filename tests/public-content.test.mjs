@@ -111,7 +111,7 @@ test('contact and staff shell reads skip the catalogue, and listing details fetc
   }
   return responseFor(input);
  });
- for(const path of ['/vi/contact','/admin']){
+ for(const path of ['/vi/contact','/vi/vinhomes','/admin']){
   queries.length=0;
   const result=await readPublishedContent(db,undefined,path);
   assert.equal(result.properties.length,0);
@@ -126,6 +126,12 @@ test('contact and staff shell reads skip the catalogue, and listing details fetc
  assert.equal(listings[1].searchParams.get('district_slug'),'eq.tay-ho');
  assert.equal(listings[1].searchParams.get('limit'),'3');
  assert.equal(queries.some(url=>url.pathname.endsWith('/editorial_articles')),false);
+ queries.length=0;
+ const sitemap=await readPublishedContent(db,undefined,'/sitemap.xml');
+ assert.ok(sitemap.properties.every(row=>row.images.length===0));
+ const sitemapListings=queries.find(url=>url.pathname.endsWith('/home_public_properties'));
+ assert.ok(sitemapListings);
+ assert.doesNotMatch(sitemapListings.searchParams.get('select'),/images|image_metadata/);
 });
 
 test('a missing production backend leaves sample listings out of the published response',async()=>{

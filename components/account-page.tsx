@@ -13,6 +13,7 @@ import { useSite } from "./site-context";
 import { AnimatedBackground } from "./motion-primitives/animated-background";
 import Counter from "./react-bits/counter";
 import { PortalSwitcher } from "./portal-access";
+import { openHomeChat } from "@/lib/home-chat";
 import { PropertyCard } from "./property-card";
 import { request } from "@/lib/requests";
 import { browserBackendConfig } from "@/lib/browser-client";
@@ -287,7 +288,7 @@ function EnquiryCards({ rows, busy, cancel }: { rows: CustomerEnquiry[]; busy: s
       {enquiry.status === "scheduled" && enquiry.appointment_at && !enquiry.cancelled_at ? <div className="account-appointment"><CalendarDays size={18}/><strong>{appointmentLabel(enquiry.appointment_at, language)}</strong><span>{t("Hanoi time · GMT+7", "Giờ Hà Nội · GMT+7")}</span></div> : enquiry.preferred_date && <p className="account-request-date"><CalendarDays size={16}/>{t("Requested date:", "Ngày muốn xem:")} {new Date(enquiry.preferred_date + "T12:00:00").toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB")}</p>}
       <p className="account-enquiry-message">{enquiry.message}</p>
       {enquiry.customer_update && <div className="account-team-update"><strong>{t("From the Gary team", "Từ đội ngũ Gary")}</strong><p>{enquiry.customer_update}</p></div>}
-      <div className="account-enquiry-bottom"><time dateTime={enquiry.created_at}>{t("Sent", "Đã gửi")} {new Date(enquiry.created_at).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB")}</time>{enquiry.kind === "viewing" && enquiry.status !== "closed" && !enquiry.cancelled_at && <button data-button-variant="cancel" className="text-link" disabled={!!busy} onClick={() => void cancel(enquiry.id)}>{busy === enquiry.id ? t("Cancelling…", "Đang hủy…") : t("Cancel viewing request", "Hủy yêu cầu xem nhà")}</button>}</div>
+      <div className="account-enquiry-bottom"><time dateTime={enquiry.created_at}>{t("Sent", "Đã gửi")} {new Date(enquiry.created_at).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB")}</time><button type="button" className="text-link" onClick={()=>openHomeChat(enquiry.id)}><MessageSquare size={15}/>{t("Open conversation", "Mở cuộc trao đổi")}</button>{enquiry.kind === "viewing" && enquiry.status !== "closed" && !enquiry.cancelled_at && <button data-button-variant="cancel" className="text-link" disabled={!!busy} onClick={() => void cancel(enquiry.id)}>{busy === enquiry.id ? t("Cancelling…", "Đang hủy…") : t("Cancel viewing request", "Hủy yêu cầu xem nhà")}</button>}</div>
     </article>;
   })}</div>;
 }

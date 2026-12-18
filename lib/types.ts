@@ -39,6 +39,8 @@ export type Enquiry = {
   notes: string; created_at: string;
   user_id?: string | null; appointment_at?: string | null;
   customer_update?: string; cancelled_at?: string | null;
+  guest_thread?: boolean;
+  live_chat?: boolean;
   read_at?: string|null; read_by?: string|null; property_code?:string; property_address?:string;
 };
 export type CustomerEnquiry = Omit<Enquiry, "notes"|"read_at"|"read_by"|"property_code"|"property_address">;

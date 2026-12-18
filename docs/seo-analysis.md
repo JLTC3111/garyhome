@@ -1,6 +1,8 @@
-# SEO analysis and audits
+# SEO analysis and audit history
 
-Studio → Assistance & publishing → **SEO Audit** opens the published-site audit. Live Content SEO reviews appear in the article/tip editor, listing editor, and homepage introduction settings. They analyze unsaved drafts locally; focus topics stay in panel memory. Nothing rewrites or publishes content, changes indexing directives, or edits metadata automatically.
+The Studio site-wide SEO audit, both Next.js audit endpoints, and the scheduled GitHub runner have been retired. Existing Supabase audit records and their access policies are retained. The instructions below document the historical implementation.
+
+Live Content SEO reviews remain in the article/tip editor, listing editor, and homepage introduction settings.
 
 ## Architecture
 

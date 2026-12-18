@@ -1,17 +1,22 @@
-import Image from "next/image";
 import type { ImgHTMLAttributes } from "react";
 import { publicPropertyImageSource } from "@/lib/optimized-property-images";
+import bundledVariants from "../data/bundled-image-variants.json";
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "width" | "height" | "alt"> & {
   src: string; alt: string; width: number; height: number; unoptimized?: boolean;
 };
 
-// Render CMS photos from their stored URLs so gallery delivery does not depend
-// on the host's image optimizer. Bundled raster assets still use Next Image.
+const variants: Record<string, { url: string; width: number }[] | undefined> = bundledVariants;
+
+// Use prebuilt variants for bundled images and original Storage URLs for CMS
+// photos. All image bytes are delivered without a runtime image transformation.
 export function ContentImage({src, width, height, alt, decoding = "async", unoptimized, ...props}: Props) {
-  const attributes = {...props, src:publicPropertyImageSource(src), width, height, decoding};
-  const local = src.startsWith("/") && !src.startsWith("//") && !src.startsWith("/api/") && !/\.(svg|gif)(?:\?|$)/i.test(src);
-  if (local && !props.srcSet) return <Image {...attributes} alt={alt} unoptimized={unoptimized}/>;
-  // eslint-disable-next-line @next/next/no-img-element -- Storage URLs and prebuilt source sets are served directly.
+  const sources = !unoptimized && !props.srcSet ? variants[src] : undefined;
+  const selected = sources?.find(item => item.width >= width) ?? sources?.at(-1);
+  const attributes = {...props, ...(sources ? {
+    srcSet: sources.map(item => `${item.url} ${item.width}w`).join(", "),
+    sizes: props.sizes ?? `${width}px`,
+  } : {}), src:selected?.url ?? publicPropertyImageSource(src), width, height, decoding};
+  // eslint-disable-next-line @next/next/no-img-element -- Use direct delivery and prebuilt source sets.
   return <img {...attributes} alt={alt}/>;
 }

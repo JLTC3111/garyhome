@@ -16,7 +16,7 @@ import { publicContentPath, readPublishedContent } from "@/lib/public-content";
 import { installRecoveryEvents } from "@/lib/recovery-events";
 import { fetchWithDeadline, request } from "@/lib/requests";
 import { SessionRecovery, type SessionPhase, type SessionState } from "@/lib/session-recovery";
-import { customerError, ENQUIRY_FIELDS } from "@/lib/customer-data";
+import { customerError, loadStudioEnquiries } from "@/lib/customer-data";
 import { contentAssets } from "@/lib/content-assets";
 import { propertyOrders } from "@/lib/property-order";
 import { firstPageCount, readAllRows } from "@/lib/pagination";
@@ -53,7 +53,7 @@ type SiteContext = {
   revalidateSession: () => Promise<void>; signOutSession: () => Promise<void>;
   editorTask: <T>(operation: (db: SupabaseClient, signal: AbortSignal) => PromiseLike<T>, timeoutMs?: number | null) => Promise<T>;
   accountTask: <T>(operation: (db: SupabaseClient, signal: AbortSignal, userId: string) => PromiseLike<T>) => Promise<T>;
-  studioDataReady: boolean; enquiries: Enquiry[]; setEnquiries: (list: Update<Enquiry[]>) => void; refresh: () => Promise<void>;
+  studioDataReady: boolean; enquiries: Enquiry[]; setEnquiries: (list: Update<Enquiry[]>) => void; refresh: () => Promise<void>; refreshEnquiryInbox: () => Promise<Enquiry[]>;
   notice: (message: string, tone?: ToastTone, action?: {label:string;run:()=>void}) => void;
 };
 const Context = createContext<SiteContext | null>(null);
@@ -300,7 +300,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
         db.from("site_settings").select("*").eq("id", "main").abortSignal(signal).single(),
         readAllRows((from,to)=>db.from("listing_authors").select("*",firstPageCount(from)).order("sort_order").order("id").range(from,to).abortSignal(signal)),
         readAllRows((from,to)=>db.from("site_activities").select("*",firstPageCount(from)).order("sort_order").order("id").range(from,to).abortSignal(signal)),
-        readAllRows((from,to)=>db.from("enquiries").select(`${ENQUIRY_FIELDS},enquiry_notes(notes,read_at,read_by,property_code,property_address)`,firstPageCount(from)).order("created_at", { ascending: false }).order("id").range(from,to).abortSignal(signal)),
+        loadStudioEnquiries(db,signal),
         readAllRows((from,to)=>db.from("property_display_orders").select("scope,property_ids",firstPageCount(from)).order("scope").range(from,to).abortSignal(signal)),
         readAllRows((from,to)=>db.from("editorial_articles").select("*",firstPageCount(from)).order("updated_at",{ascending:false}).order("id").range(from,to).abortSignal(signal)),
         ]);
@@ -312,13 +312,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
       if (startedVersion !== version.current) return;
       updateStudioContent(contentAssets({ editorial:articles, properties: p, neighbourhoods: n, settings: s.data, authors:a,activities:act,propertyOrders:propertyOrders(orders) } as Content));
       setBackendError(false);
-      updateEnquiries(e.map(row => {
-        const { enquiry_notes, ...enquiry } = row;
-        type PrivateNotes=Pick<Enquiry,"notes"|"read_at"|"read_by"|"property_code"|"property_address">;
-        const privateNotes = enquiry_notes as unknown as PrivateNotes | PrivateNotes[] | null;
-        const note=Array.isArray(privateNotes)?privateNotes[0]:privateNotes;
-        return { ...enquiry, notes:note?.notes??"",read_at:note?.read_at??null,read_by:note?.read_by??null,property_code:note?.property_code||"",property_address:note?.property_address||"" } as Enquiry;
-      }));
+      updateEnquiries(e);
       setStudioDataReady(true);
       refreshedAt.current = Date.now();
     })();
@@ -372,6 +366,17 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
     return result;
   }, [activeUserId]);
+
+  const refreshEnquiryInbox = useCallback(async () => {
+    const state= sessionRef.current?.state;
+    if (!studioRouteRef.current || !state?.editor || !state.user) return [];
+    const generation=state.generation, startedVersion=version.current;
+    const rows=await editorTask((db,signal)=>loadStudioEnquiries(db,signal));
+    const current=sessionRef.current?.state;
+    if (!studioRouteRef.current || !current?.editor || current.generation!==generation || version.current!==startedVersion) return [];
+    updateEnquiries(rows);
+    return rows;
+  }, [editorTask]);
 
   const accountTask = useCallback(async <T,>(operation: (db: SupabaseClient, signal: AbortSignal, userId: string) => PromiseLike<T>): Promise<T> => {
     const expectedGeneration = snapshotRef.current.generation;
@@ -430,7 +435,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
             if(window.location.pathname!==path)routerRef.current.replace(path);
           }
           setSessionPhase("checking");
-          const response = await fetchWithDeadline("/api/config", { cache: "no-store" }, 10000);
+          const response = await fetchWithDeadline("/api/config", { credentials: "omit" }, 10000);
           if (!response.ok) throw new Error("Configuration unavailable");
           const config = await response.json() as { configured: boolean; url: string; publishableKey: string };
           if (!active) return;
@@ -682,7 +687,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
   }
 
-  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, notice }}>
+  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, refreshEnquiryInbox, notice }}>
     {initial.configured && sessionResolved && user && (sessionPhase === "offline" || sessionPhase === "error") &&
       <div className="session-banner" role="status">{studioText(sessionMessage, language)} <button type="button" onClick={() => void reconnect()}>{studioText("Reconnect", language)}</button></div>}
     {demo && <div className="preview-banner">{studioText("CMS preview · changes and enquiries stay in this browser", language)} <button onClick={exitDemo}>{studioText("Exit preview", language)}</button></div>}

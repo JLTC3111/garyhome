@@ -156,6 +156,21 @@ test('the local staff hostname keeps its port and routes publicly only in develo
  assert.equal(location('https://staff.garyhome.vn/'), 'https://staff.garyhome.vn/admin');
 });
 
+test('Gary Home branch deployments and deploy previews keep both portals on the deploy host', () => {
+ const load = loader(), {proxy} = load('proxy.ts'), {homePortalOrigins, HOME_PORTAL_ORIGINS} = load('lib/site-origin.ts');
+ for (const host of ['r2migration--garyhomerental.netlify.app', 'deploy-preview-12--garyhomerental.netlify.app']) {
+  const deployment = `https://${host}`;
+  assert.deepEqual(homePortalOrigins(host), {public: deployment, staff: deployment});
+  assert.deepEqual(homePortalOrigins(host.toUpperCase() + ':443'), {public: deployment, staff: deployment});
+  for (const pathname of ['/en', '/admin', '/account', '/auth/reset']) {
+   assert.equal(proxy(new NextRequest(deployment + pathname)).headers.get('location'), null, pathname);
+  }
+ }
+ for (const host of [null, 'www.garyhome.vn', 'staff.garyhome.vn', 'garyhomerental.netlify.app', 'another--example.netlify.app', 'r2migration--garyhomerental.netlify.app.example.org']) {
+  assert.deepEqual(homePortalOrigins(host), HOME_PORTAL_ORIGINS);
+ }
+});
+
 test('property and news metadata have distinct translations, self canonicals and reciprocal alternates',async()=>{
  const properties=JSON.parse(fs.readFileSync(path.join(root,'data/properties.json'),'utf8'));
  const editorial=JSON.parse(fs.readFileSync(path.join(root,'data/editorial.json'),'utf8'));

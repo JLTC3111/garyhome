@@ -24,3 +24,18 @@ export function localHomePortalOrigins(host: string | null) {
     staff: `http://${LOCAL_STAFF_HOST}${port}`,
   };
 }
+
+export function homePortalOrigins(host: string | null) {
+  const local = localHomePortalOrigins(host);
+  if (local) return local;
+
+  // Gary Home's Netlify branch deploys and deploy previews serve both portals
+  // on the same hostname. Only accept deploy hosts for this site.
+  const previewHost = host?.toLowerCase();
+  if (previewHost && /^[a-z0-9][a-z0-9-]*--garyhomerental\.netlify\.app(?::443)?$/.test(previewHost)) {
+    const origin = `https://${previewHost.replace(/:443$/, "")}`;
+    return { public: origin, staff: origin };
+  }
+
+  return HOME_PORTAL_ORIGINS;
+}

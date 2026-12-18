@@ -1,4 +1,8 @@
 begin;
+-- Keep the temporary mapping and every read in a single statement so fresh
+-- setup also works through SQL editors that execute statements separately.
+do $move_media$
+begin
 create temporary table moved_media(old_path text primary key,new_path text not null) on commit drop;
 insert into moved_media values
 ('/images/activities/feedback-1.jpg','/images/activities/activity-1.jpg'),
@@ -82,6 +86,8 @@ update public.neighbourhoods n set image=m.new_path from moved_media m where n.i
 update public.site_settings s set hero_image=m.new_path from moved_media m where s.hero_image=m.old_path;
 update public.site_activities a set image_url=m.new_path from moved_media m where a.image_url=m.old_path;
 update public.listing_authors a set portrait_url=m.new_path from moved_media m where a.portrait_url=m.old_path;
+end;
+$move_media$;
 update public.site_settings set whatsapp_phone='+84363327342',zalo_phone='0363327342' where id='main';
 update public.listing_authors set whatsapp_phone='+84363327342',zalo_phone='0363327342' where slug='gary-home-team' and is_placeholder;
 insert into public.site_activities(id,category,media_kind,caption_en,caption_vi,image_url,source_url,published,sort_order)values('81145523-90a0-5659-b203-c071c4755a3b','customers','photo','Moments with Gary Home','Khoảnh khắc cùng Gary Home','/images/customers/1792758363774_250296199991685643_250296199991685643_8d57aff1a985be89d04e709012310333.jpg','',true,-20) on conflict(id) do nothing;

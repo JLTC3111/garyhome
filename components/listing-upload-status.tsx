@@ -59,8 +59,8 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
   const [visible,setVisible] = useState(true);
   const { elapsedMs, idle, remaining } = useUploadTiming(transfer,active?startedAt:undefined);
 
-  // Call Chip's timed fill is decorative; the separate bar still reports
-  // measured transfer progress and server-side verification status.
+  // Call Chip’s timed fill is decorative. The percentage and progressbar
+  // semantics report measured transfer progress.
   useLayoutEffect(()=>{
     const fill=chipFill.current;
     if(!fill)return;
@@ -101,9 +101,8 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
       {active && <span className="listing-photo-upload-time" aria-live="off" aria-label={text("Elapsed time")}>{(elapsedMs/1000).toFixed(1)} <span>{text("seconds")}</span></span>}
       {phase !== "done" && phase !== "error" && <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>}
     </div>
-    <div className="listing-photo-upload-bar" data-indeterminate={indeterminate||undefined} role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
+    <div className="listing-photo-upload-result" data-indeterminate={indeterminate||undefined} role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
       aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress&&!indeterminate?percent:undefined}>
-      <span className="listing-photo-upload-fill" style={{width:indeterminate?undefined:`${percent??0}%`}}/>
       <span className="listing-photo-upload-check" aria-hidden="true"><StatusMark
         status={completed?"done":phase==="error"?"failed":"running"}
         progress={indeterminate||percent===undefined?undefined:percent/100}/></span>

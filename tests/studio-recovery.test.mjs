@@ -1180,6 +1180,7 @@ test('new listing URLs follow the final title, remain stable through translation
  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),url=()=>form().findByProps({name:'listing_url'});
  const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
+ for(const label of ['Property title · English','Property title · Vietnamese'])assert.equal(field(label).parent.parent,form());
  assert.equal(url().props.readOnly,true);assert.notEqual(url().props.required,true);assert.equal(url().props.onChange,undefined);
  assert.equal(form().findAllByProps({name:'slug'}).length,0);assert.equal(form().findAllByProps({role:'alert'}).length,0);
  await act(async()=>field('Property title · English').props.onChange({target:{value:'3 Bedroom Apartment — PETS ALLOWED / LAKE VIEW'}}));
@@ -1311,7 +1312,7 @@ test('new listing price ranges survive translation, save both bounds and reopen 
  const form=()=>h.renderer.root.findByProps({className:'editor-form'});
  assert.equal(form().props['data-listing-form'],true);
  const keyLabels=form().findAllByProps({className:'listing-key-field'});
- for(const label of ['Property title · English','Property title · Vietnamese','Neighbourhood','Property type','Public location / street','Publication status','Availability']){
+ for(const label of ['Neighbourhood','Property type','Public location / street','Publication status','Availability']){
   assert.ok(keyLabels.some(node=>node.children.includes(label)),`${label} is emphasized`);
  }
  for(const [label,value] of [['Property title · English','Price range home'],['Property title · Vietnamese','Căn hộ khoảng giá'],['Public location / street','Tây Hồ']]){
@@ -2883,7 +2884,8 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
   await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:5,total:10,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['aria-valuenow'],50);
-  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-fill'}).props.style.width,'50%');
+  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-percent'}).children.join(''),'50%');
+  assert.equal(uploadStatus().findAllByProps({className:'listing-photo-upload-fill'}).length,0);
   await act(async()=>h.backend.lastPhotoProgress({phase:'verifying',retrying:false}));
   assert.equal(uploadStatus().props['data-phase'],'verifying');
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);

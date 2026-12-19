@@ -2862,6 +2862,8 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
+ const slot=h.renderer.root.findByProps({className:'editor-activity-slot'});
+ assert.equal(slot.parent,h.renderer.root.findByProps({className:'gw-editor-body editor-scroll-body'}).parent);
  const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  for(const [label,value] of [['Property title · English','Staging photo pilot'],['Property title · Vietnamese','Tin thử nghiệm'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  assert.equal(form().findByProps({name:'listing_url'}).props.value,origin+'/homes/staging-photo-pilot');
@@ -2874,9 +2876,12 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
   await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:5,total:10,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['aria-valuenow'],50);
+  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-fill'}).props.style.width,'50%');
   await act(async()=>h.backend.lastPhotoProgress({phase:'verifying',retrying:false}));
   assert.equal(uploadStatus().props['data-phase'],'verifying');
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
+  const timer=()=>uploadStatus().findByProps({className:'listing-photo-upload-time'}).children[0];
+  const before=timer();await act(async()=>{await delay(150);});assert.notEqual(timer(),before);
   await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});
   assert.equal(uploadStatus().props['data-phase'],'done');
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,0);

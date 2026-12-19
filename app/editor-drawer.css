@@ -252,45 +252,82 @@ html[data-home-theme=dark] .editor-dock .gw-editor-header .icon-button:hover:not
 .listing-upload-status{padding:16px;border:1px solid #d7dfd1;border-radius:12px;background:#f5f7ef;display:grid;gap:10px}
 .listing-upload-metrics{display:flex;align-items:center;gap:28px;flex-wrap:wrap}.listing-upload-metrics>div{display:grid;gap:5px}.listing-upload-metrics>div>span:first-child{font-size:12px;color:#687660}.listing-upload-metrics>button{margin-left:auto}.listing-upload-status progress{width:100%;height:8px;accent-color:#365743}.listing-upload-status p{margin:0}.upload-idle-note{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:13px;color:#6b591f}
 
+/* Keep the active upload in the drawer header while new gallery rows grow. */
+.editor-activity-slot {
+  flex:none;
+  background:var(--paper);
+  border-bottom:1px solid var(--line);
+  padding:8px 28px 10px;
+}
+.editor-activity-slot:empty { display:none; }
+.editor-activity-slot > .listing-photo-upload { margin:0; }
+@media(max-width:680px) { .editor-activity-slot { padding:6px 12px 8px; } }
+
 .listing-photo-upload {
   --photo-upload-ink:var(--studio-action,var(--green));
+  --photo-upload-gradient:linear-gradient(90deg,#24563b,#8b702b,#9dbd45);
+  --photo-upload-track:#dee7d6;
   --photo-upload-success:var(--action-green-hover);
   --photo-upload-check-ink:#fff;
   padding:10px 12px;
   gap:7px;
 }
-html[data-home-theme="dark"] .listing-photo-upload { --photo-upload-success:var(--home-accent); --photo-upload-check-ink:var(--home-action-ink); }
+html[data-home-theme="dark"] .listing-photo-upload {
+  --photo-upload-gradient:linear-gradient(90deg,#73aa68,#d2ad62,#dcf091);
+  --photo-upload-track:#394b3d;
+  --photo-upload-success:var(--home-accent);
+  --photo-upload-check-ink:var(--home-action-ink);
+}
 .listing-photo-upload-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }
 .listing-photo-upload-row > p { flex:1 1 10rem; min-width:0; overflow-wrap:anywhere; font-size:13px; }
 .listing-photo-upload-row > button { margin-inline-start:auto; }
-.listing-photo-upload-percent { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.listing-photo-upload-percent,.listing-photo-upload-time { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.listing-photo-upload-time { min-width:5rem; text-align:end; color:var(--photo-upload-ink); }
+.listing-photo-upload-time > span { font-size:10px; font-weight:400; }
 .listing-photo-upload .upload-idle-note { display:block; }
 .listing-photo-upload-bar {
   position:relative;
-  width:100%; height:8px;
+  width:100%; height:12px;
+  min-width:0;
   justify-self:center;
   overflow:hidden;
   border-radius:999px;
-  background:color-mix(in srgb,var(--photo-upload-ink) 24%,transparent);
+  background:var(--photo-upload-track);
   transition:width 340ms cubic-bezier(.23,1,.32,1),height 340ms cubic-bezier(.23,1,.32,1),background-color 160ms ease;
 }
-.listing-photo-upload-bar > span {
+.listing-photo-upload-fill {
+  position:relative;
   display:block;
   height:100%;
-  background:var(--photo-upload-ink);
-  transform-origin:left center;
-  transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 160ms ease;
+  overflow:hidden;
+  border-radius:inherit;
+  background:var(--photo-upload-gradient);
+  transition:width 200ms ease-out;
 }
-/* Compression and server-side verification don't expose byte progress. */
-.listing-photo-upload-bar[data-indeterminate=true] > span {
-  width:35%;
-  animation:listing-photo-upload-indeterminate 1.2s ease-in-out infinite;
+.listing-photo-upload[data-phase]:not([data-phase="done"],[data-phase="error"]) .listing-photo-upload-fill::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.48) 50%,transparent 80%);
+  animation:listing-photo-upload-shine 1.15s linear infinite;
+}
+@keyframes listing-photo-upload-shine {
+  from { transform:translateX(-100%); }
+  to { transform:translateX(100%); }
+}
+/* Compression and server verification have no measurable byte percentage. */
+.listing-photo-upload-bar[data-indeterminate=true] .listing-photo-upload-fill {
+  width:45%;
+  transition:none;
+  will-change:transform;
+  animation:listing-photo-upload-indeterminate 1.15s linear infinite;
 }
 @keyframes listing-photo-upload-indeterminate {
-  0% { transform:translateX(-100%); }
-  100% { transform:translateX(286%); }
+  from { transform:translateX(-100%); }
+  to { transform:translateX(223%); }
 }
 .listing-photo-upload[data-phase="done"] { --photo-upload-ink:var(--photo-upload-success); }
+.listing-photo-upload[data-phase="done"] .listing-photo-upload-fill { background:var(--photo-upload-success); }
 .listing-photo-upload-check {
   position:absolute; inset:50% auto auto 50%;
   color:var(--photo-upload-check-ink);
@@ -304,19 +341,20 @@ html[data-home-theme="dark"] .listing-photo-upload { --photo-upload-success:var(
 .listing-photo-upload[data-phase="done"] .listing-photo-upload-check {
   opacity:1; transform:translate(-50%,-50%) scale(1); transition-delay:180ms;
 }
-.listing-photo-upload[data-phase="error"] { --photo-upload-ink:var(--action-danger-border); }
+.listing-photo-upload[data-phase="error"] { --photo-upload-ink:var(--action-danger-border); --photo-upload-gradient:var(--action-danger-border); }
 .listing-photo-upload[data-phase="error"] .listing-photo-upload-bar { animation:listing-photo-upload-shake 360ms ease; }
 @keyframes listing-photo-upload-shake {
   20%,60% { transform:translateX(-2px); }
   40%,80% { transform:translateX(2px); }
 }
 @media (prefers-reduced-motion:reduce) {
-  .listing-photo-upload-bar,.listing-photo-upload-bar > span,.listing-photo-upload-check { animation:none!important; transition:none!important; }
-  .listing-photo-upload-bar[data-indeterminate=true] > span { transform:none!important; }
+  .listing-photo-upload-bar,.listing-photo-upload-fill,.listing-photo-upload-fill::after,.listing-photo-upload-check { animation:none!important; transition:none!important; }
+  .listing-photo-upload-fill::after { display:none; }
+  .listing-photo-upload-bar[data-indeterminate=true] .listing-photo-upload-fill { transform:none!important; }
 }
 @media (forced-colors:active) {
   .listing-photo-upload-bar { forced-color-adjust:none; border:1px solid CanvasText; background:Canvas; }
-  .listing-photo-upload-bar > span { background:Highlight; }
+  .listing-photo-upload-fill { background:Highlight; }
   .listing-photo-upload[data-phase="done"] .listing-photo-upload-bar { background:Highlight; }
   .listing-photo-upload-check { color:HighlightText; }
 }

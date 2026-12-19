@@ -8,20 +8,22 @@ import Counter from "./react-bits/counter";
 import { useSite } from "./site-context";
 import { useStudioText } from "./use-studio-text";
 
-function useUploadTiming(progress: ListingUploadProgress | undefined) {
+function useUploadTiming(progress: ListingUploadProgress | undefined, activeSince?: number) {
   const [now, setNow] = useState(() => Date.now());
-  const active = !!progress;
+  const active = !!progress || activeSince!==undefined;
   useEffect(() => {
     if (!active) return;
     const tick = () => setNow(Date.now());
-    const timer = setInterval(tick, 1000);
+    tick();
+    const timer = setInterval(tick, activeSince===undefined?1000:100);
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
-  }, [active]);
-  const elapsed = Math.max(0, Math.floor((now - (progress?.startedAt ?? now)) / 1000));
+  }, [active,activeSince]);
+  const elapsedMs = Math.max(0,now-(activeSince??progress?.startedAt??now));
+  const elapsed = Math.floor(elapsedMs/1000);
   const idle = Math.max(0, now - (progress?.lastActivityAt ?? now));
   const remaining = Math.max(0, Math.ceil((LISTING_UPLOAD_IDLE_MS - idle) / 1000));
-  return { elapsed, idle, remaining };
+  return { elapsed, elapsedMs, idle, remaining };
 }
 
 export function ListingUploadStatus({ progress, filename, cancel }: { progress: ListingUploadProgress; filename: string; cancel: () => void }) {
@@ -41,14 +43,15 @@ export function ListingUploadStatus({ progress, filename, cancel }: { progress: 
 
 export type ListingPhotoUploadProgress = PropertyImageUploadProgress | { phase: "done"; count: number } | { phase: "error"; percent?: number; failed?: number; total?: number };
 
-export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileCount, cancel }: {
-  progress: ListingPhotoUploadProgress; filename: string; fileNumber?:number; fileCount?:number; cancel: () => void;
+export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileCount, startedAt, cancel }: {
+  progress: ListingPhotoUploadProgress; filename: string; fileNumber?:number; fileCount?:number; startedAt:number; cancel: () => void;
 }) {
   const text = useStudioText();
   const { t } = useSite();
   const { phase } = progress;
   const transfer = phase === "uploading" ? progress : undefined;
-  const { elapsed, idle, remaining } = useUploadTiming(transfer);
+  const active = phase !== "done" && phase !== "error";
+  const { elapsedMs, idle, remaining } = useUploadTiming(transfer,active?startedAt:undefined);
   const percent = phase === "done" ? 100 : phase === "uploading" || phase === "error" ? progress.percent : undefined;
   const hasProgress = phase !== "done" && (phase !== "error" || percent !== undefined);
   const indeterminate = hasProgress && (percent === undefined || (phase === "uploading" && percent === 0));
@@ -66,15 +69,15 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
       <p role="status">{label}</p>
       {phase!=="done"&&phase!=="error"&&fileNumber&&fileCount&&fileCount>1&&<span className="small muted">{t(`Photo ${fileNumber} of ${fileCount}`,`Ảnh ${fileNumber}/${fileCount}`)}</span>}
       {phase !== "done" && percent !== undefined && <span className="listing-photo-upload-percent" aria-hidden="true">{percent}%</span>}
-      {transfer && <span className="small muted">{text("Elapsed time")} · {elapsed} {text("seconds")}</span>}
+      {active && <span className="listing-photo-upload-time" aria-live="off" aria-label={text("Elapsed time")}>{(elapsedMs/1000).toFixed(1)} <span>{text("seconds")}</span></span>}
       {phase !== "done" && phase !== "error" && <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>}
     </div>
     <div className="listing-photo-upload-bar" data-indeterminate={indeterminate||undefined} role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
       aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress&&!indeterminate?percent:undefined}>
-      <span style={{ transform: `scaleX(${(percent ?? 0) / 100})` }}/>
+      <span className="listing-photo-upload-fill" style={{width:indeterminate?undefined:`${percent??0}%`}}/>
       <Check className="listing-photo-upload-check" size={20} strokeWidth={2.5} aria-hidden="true"/>
     </div>
-    {transfer && <p className="small muted" role="status">{text(transfer.retrying ? "Connection interrupted. Resuming upload…" : "Uploads can continue beyond 120 seconds while making progress.")}</p>}
+    {transfer?.retrying && <p className="small muted" role="status">{text("Connection interrupted. Resuming upload…")}</p>}
     {idle >= 15000 && <p className="upload-idle-note" aria-live="off">{text("Waiting for progress. Retry becomes available in")} {remaining} {text("seconds")}</p>}
   </div>;
 }

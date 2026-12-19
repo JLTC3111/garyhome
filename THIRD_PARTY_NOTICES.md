@@ -2,7 +2,7 @@
 
 This application includes adapted components from the following projects. Existing dependency licenses remain with their respective packages.
 
-## React Bits — Spotlight Card, Tech Text, Branched Menu, Bounce Cards, Squish Switch, Rubber Segment, Swipe Row, Swipe Toast, Lattice Loader, Counter, Pulse Heart and Specular Button
+## React Bits — Spotlight Card, Tech Text, Branched Menu, Bounce Cards, Squish Switch, Rubber Segment, Swipe Row, Swipe Toast, Lattice Loader, Counter, Pulse Heart, Specular Button and Call Chip
 
 Source: https://github.com/DavidHDev/react-bits
 
@@ -21,6 +21,8 @@ Counter is adapted from the official TypeScript/CSS source at https://github.com
 Pulse Heart is adapted for the homepage favourite control (reviewed 2026-11-24). It keeps the shrink, flip, rebound and beat timing. The listing button keeps its existing heart icon, colours, chrome and saved-home persistence. Like counts and the default pink and charcoal palette are not used.
 
 Specular Button is adapted from https://reactbits.dev/components/specular-button (reviewed 2026-12-19). The adaptation uses a masked CSS rim highlight with automatic rotation and pointer steering, themed copper/gold tints, native button semantics and reduced-motion support.
+
+Call Chip (https://reactbits.dev/micro/call-chip, reviewed 2026-12-20) inspired the animated upload indicator, with an elapsed timer, a real-byte progress fill and an indeterminate server-verification sweep.
 
 The following notice is retained from the upstream `LICENSE.md` reviewed on 2026-10-22:
 

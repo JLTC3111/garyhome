@@ -7,7 +7,7 @@ export class BodyReadError extends Error {
 
 // Enforce the byte limit while reading: Content-Length may be absent or wrong.
 // Cancel oversized/stalled streams before buffering or parsing the entire body.
-export async function readJsonBody(input: Request, maxBytes: number, timeoutMs = 10000): Promise<unknown> {
+export async function readRequestBody(input: Request, maxBytes: number, timeoutMs = 10000): Promise<Uint8Array> {
   if (input.signal.aborted) { void input.body?.cancel().catch(() => {}); input.signal.throwIfAborted(); }
   if (Number(input.headers.get("content-length")) > maxBytes) {
     void input.body?.cancel().catch(() => {});
@@ -29,8 +29,13 @@ export async function readJsonBody(input: Request, maxBytes: number, timeoutMs =
       }
       const bytes = new Uint8Array(size); let offset = 0;
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-      catch { throw new BodyReadError(400); }
+      return bytes;
     } finally { signal.removeEventListener("abort", cancel); reader.releaseLock(); }
   }, timeoutMs);
+}
+
+export async function readJsonBody(input: Request, maxBytes: number, timeoutMs = 10000): Promise<unknown> {
+  const bytes = await readRequestBody(input, maxBytes, timeoutMs);
+  try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  catch { throw new BodyReadError(400); }
 }

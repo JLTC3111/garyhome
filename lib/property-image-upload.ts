@@ -2,11 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { imageOriginalFilename } from "./image-filenames";
 import { imageOptimizationErrorText, optimizeImage, propertyPhoto } from "./image-optimization.mjs";
 import { uploadListingFile, type ListingUploadProgress } from "./listing-file-upload";
+import { browserBackendConfig } from "./browser-client";
+import { uploadR2ListingPhoto } from "./r2-listing-photo-client";
 import { PROPERTY_IMAGE_MAX_BYTES, PROPERTY_IMAGE_SOURCE_MAX_BYTES, PROPERTY_IMAGE_BUCKET, propertyImageFormat, propertyPhotoStorageKey } from "./property-photo-files";
 import { matchesPlannedPhoto, type PlannedListingPhoto } from "./listing-gallery-checkpoint";
 
 export { PROPERTY_IMAGE_MAX_BYTES, PROPERTY_IMAGE_BUCKET };
-const uploadPaths = new WeakMap<File, { scope: string; actor?: string; path: string; started?: boolean }>();
+const uploadPaths = new WeakMap<File, { scope: string; actor?: string; path: string; storageId: string; started?: boolean }>();
 const encodedPhotos = new WeakMap<File, Awaited<ReturnType<typeof optimizeImage>>>();
 
 const unsupportedImage = "This file is not a supported image. Choose a JPG, PNG, WebP, or AVIF file.";
@@ -43,6 +45,12 @@ export function imageUploadError(error: unknown, language = "en"): string {
   if (message === sourceTooLarge) return language === "vi" ? "Ảnh gốc phải có dung lượng từ 32 MB trở xuống." : sourceTooLarge;
   if (knownMessages.has(message)) return message;
   const code = String(issue.code || "").toLowerCase(), status = Number(issue.status || issue.statusCode);
+  if (code === "r2_not_configured" || code === "r2_setup_required") return language === "vi"
+    ? "Kho ảnh R2 chưa sẵn sàng. Kiểm tra cấu hình môi trường thử nghiệm."
+    : "R2 photo storage is not ready. Check the staging configuration.";
+  if (code === "r2_upload_unconfirmed" || code === "r2_reservation_unavailable" || code === "upload_conflict" || code === "reservation_conflict") return language === "vi"
+    ? "Chưa thể xác nhận ảnh trong R2. Hãy kết nối lại và thử tải cùng tệp."
+    : "Couldn’t verify the R2 photo. Reconnect and retry the same file.";
   if (issue.name === "ListingRecoveryError") return language === "vi"
     ? "Chưa thể bảo vệ ảnh tải lên để khôi phục. Hãy kết nối lại rồi thử lại."
     : "Couldn’t protect this upload for recovery. Reconnect and try again.";
@@ -80,6 +88,8 @@ export type PropertyImageUploadOptions = {
 
 export async function uploadPropertyImage(db: SupabaseClient, file: File, signal?: AbortSignal, options: PropertyImageUploadOptions = {}): Promise<string> {
   signal?.throwIfAborted();
+  const r2 = options.listingId ? browserBackendConfig(db)?.listingPhotoStorage : undefined;
+  if (r2 && !r2.configured) throw Object.assign(new Error("r2_not_configured"),{code:"r2_not_configured"});
   const originalFilename = imageOriginalFilename(file.name);
   let prepared = encodedPhotos.get(file);
   if (!prepared) {
@@ -93,10 +103,20 @@ export async function uploadPropertyImage(db: SupabaseClient, file: File, signal
   options.onProgress?.({phase:"preparing"});
   const {listingId,onPlanned,...progress}=options;
   const scope=listingId ? `properties/listings/${listingId}` : "properties";
+  const storageId=r2?.configured?`r2:${r2.bucket}:${r2.publicOrigin}`:"supabase";
   let attempt = uploadPaths.get(file);
-  if (!attempt || attempt.scope!==scope || attempt.actor!==options.expectedUserId) {
-    attempt={scope,actor:options.expectedUserId,path:propertyPhotoStorageKey(originalFilename,prepared.extension,crypto.randomUUID(),listingId)};
+  if (!attempt || attempt.scope!==scope || attempt.actor!==options.expectedUserId || attempt.storageId!==storageId) {
+    attempt={scope,actor:options.expectedUserId,storageId,path:propertyPhotoStorageKey(originalFilename,prepared.extension,crypto.randomUUID(),listingId)};
     uploadPaths.set(file, attempt);
+  }
+  if (r2?.configured && listingId) {
+    const plan={provider:"r2" as const,bucket:r2.bucket,path:attempt.path,url:`${r2.publicOrigin}/${attempt.path}`,
+      filename:originalFilename,bytes:prepared.body.size,mime:prepared.contentType};
+    await onPlanned?.(plan);
+    const url=await uploadR2ListingPhoto(db,prepared.body,listingId,plan,options.expectedUserId,signal??new AbortController().signal,options.onProgress);
+    uploadPaths.delete(file);
+    encodedPhotos.delete(file);
+    return url;
   }
   if(onPlanned||attempt.started){
     const storage=db.storage.from(PROPERTY_IMAGE_BUCKET);

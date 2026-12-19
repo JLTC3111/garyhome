@@ -16,8 +16,8 @@ function avif(brand='avif',compatible='mif1'){
  bytes.set(new TextEncoder().encode('ftyp'+brand),4);bytes.set(new TextEncoder().encode(compatible),16);return bytes;
 }
 
-function harness(t,{session=true,configured=true,transport,encode}={}){
- const calls=[],encodes=[],cache=new Map();
+function harness(t,{session=true,configured=true,transport,encode,r2Config,r2Transport}={}){
+ const calls=[],encodes=[],r2Uploads=[],cache=new Map();
  const db={};
  function load(file){
   if(cache.has(file))return cache.get(file).exports;
@@ -29,6 +29,11 @@ function harness(t,{session=true,configured=true,transport,encode}={}){
     const {propertyImageFormat}=load(path.join(root,'lib/property-photo-files.ts'));
     const format=propertyImageFormat(new Uint8Array(await file.arrayBuffer()),file.size);
     return {...format,body:file.slice(0,file.size,format.contentType)};
+   }};
+   if(id==='./browser-client'&&r2Config)return {browserBackendConfig:()=>({listingPhotoStorage:r2Config})};
+   if(id==='./r2-listing-photo-client'&&r2Config)return {uploadR2ListingPhoto:async (client,body,listingId,plan)=>{
+    r2Uploads.push({client,body,listingId,plan});
+    return r2Transport? r2Transport(plan):plan.url;
    }};
    if(id==='./listing-file-upload')return {uploadListingFile:async input=>{
     if(!configured)throw new Error('Connect Supabase before uploading.');
@@ -42,7 +47,7 @@ function harness(t,{session=true,configured=true,transport,encode}={}){
   vm.runInThisContext('(function(exports,require,module){'+source+'\n})',{filename:file})(loaded.exports,dependency,loaded);
   return loaded.exports;
  }
- return {...load(path.join(root,'lib/property-image-upload.ts')),db,calls,encodes};
+ return {...load(path.join(root,'lib/property-image-upload.ts')),db,calls,encodes,r2Uploads};
 }
 
 test('image bytes determine type when renamed JPEG files have empty, nonstandard or misleading MIME labels',async t=>{
@@ -109,6 +114,33 @@ test('listing uploads reserve a per-listing path and retry the same key',async t
  assert.equal(h.calls[0].file,h.calls[1].file);
  assert.equal(h.encodes.length,1);
  assert.equal(h.encodes[0].options.inputMax,32*1024*1024);
+});
+
+test('staging listing uploads checkpoint R2 destinations and retry the same object',async t=>{
+ const listingId='11111111-1111-4111-8111-111111111111';
+ const r2Config={provider:'r2',configured:true,bucket:'garyhome-r2-staging',publicOrigin:'https://photos.example.invalid'};
+ let first=true;
+ const h=harness(t,{r2Config,r2Transport:plan=>{
+  if(first){first=false;throw new Error('upload interrupted');}
+  return plan.url;
+ }});
+ const file=new File([jpeg],'Living room.jpg'),planned=[];
+ const options={listingId,onPlanned:photo=>{assert.equal(h.r2Uploads.length,planned.length);planned.push(photo);}};
+ await assert.rejects(h.uploadPropertyImage(h.db,file,undefined,options),/upload interrupted/);
+ const url=await h.uploadPropertyImage(h.db,file,undefined,options);
+ assert.deepEqual(planned[0],planned[1]);
+ assert.equal(planned[0].provider,'r2');assert.equal(planned[0].bucket,r2Config.bucket);
+ assert.equal(url,r2Config.publicOrigin+'/'+planned[0].path);
+ assert.match(planned[0].path,new RegExp('^properties/listings/'+listingId+'/[a-f0-9-]{36}/living-room\\.jpg$'));
+ assert.equal(h.encodes.length,1);assert.equal(h.calls.length,0);assert.equal(h.r2Uploads.length,2);
+ await h.uploadPropertyImage(h.db,new File([jpeg],'other.jpg'));
+ assert.equal(h.calls.length,1);assert.equal(h.r2Uploads.length,2);
+});
+
+test('incomplete staging configuration rejects listing upload without a fallback',async t=>{
+ const h=harness(t,{r2Config:{provider:'r2',configured:false}});
+ await assert.rejects(h.uploadPropertyImage(h.db,new File([jpeg],'home.jpg'),undefined,{listingId:'11111111-1111-4111-8111-111111111111'}),{code:'r2_not_configured'});
+ assert.equal(h.calls.length,0);assert.equal(h.encodes.length,0);assert.equal(h.r2Uploads.length,0);
 });
 
 test('listing upload reservation failures preserve actionable localized reasons',async t=>{

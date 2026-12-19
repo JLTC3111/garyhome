@@ -17,6 +17,7 @@ function runtime(platform, values = {}, nodeFallback = {}) {
       if (id === 'cloudflare:workers') return { env: values };
       if (id === './runtime-env') return load(platform === 'node' ? 'lib/runtime-env.ts' : 'lib/runtime-env.cloudflare.ts');
       if (id === '@/lib/server') return load('lib/server.ts');
+      if (id === '@/lib/r2-listing-photo-config') return load('lib/r2-listing-photo-config.ts');
       if (id === '@supabase/supabase-js') return { createClient(url, key, options) { const client = { url, key, options }; calls.push(client); return client; } };
       if (id === 'next/cache') return { unstable_cache(read, key, options) {
         cacheOptions.push({ key, options });
@@ -33,7 +34,7 @@ function runtime(platform, values = {}, nodeFallback = {}) {
       if (id === './public-content') return { ContentReadError: class extends Error {} };
       throw new Error('Unexpected runtime dependency: ' + id);
     };
-    vm.runInNewContext('(function(exports,require,module,process){' + source + '\n})', { Response, console }, { filename: relative })(loadedModule.exports, dependency, loadedModule, process);
+    vm.runInNewContext('(function(exports,require,module,process){' + source + '\n})', { Response, console, URL }, { filename: relative })(loadedModule.exports, dependency, loadedModule, process);
     return loadedModule.exports;
   }
   return { server: load('lib/server.ts'), config: load('app/api/config/route.ts'), calls, cacheOptions };
@@ -98,6 +99,23 @@ test('incomplete R2migration configuration cannot inherit production credentials
   assert.equal(missing.server.publicSupabase(), null);
   assert.equal(missing.server.staffAdminClient(), null);
   assert.equal(missing.server.backendSecret(), '');
+});
+
+test('the R2 pilot exposes only the staging photo bucket and public origin', async () => {
+  const values = {BRANCH:'R2migration', SUPABASE_URL:'https://production.example.invalid',
+    SUPABASE_URL_R2MIGRATION:'https://staging.example.invalid', SUPABASE_PUBLISHABLE_KEY_R2MIGRATION:'staging-public', SUPABASE_SECRET_KEY_R2MIGRATION:'staging-secret',
+    R2_ACCOUNT_ID_R2MIGRATION:'a'.repeat(32), R2_ACCESS_KEY_ID_R2MIGRATION:'fixture-access-key', R2_SECRET_ACCESS_KEY_R2MIGRATION:'fixture-r2-secret',
+    R2_BUCKET_R2MIGRATION:'garyhome-r2-staging', R2_PUBLIC_ORIGIN_R2MIGRATION:'https://pub-test.r2.dev'};
+  const response=await runtime('node',values).config.GET();
+  const body=await response.json();
+  assert.deepEqual(body.listingPhotoStorage,{provider:'r2',configured:true,bucket:'garyhome-r2-staging',publicOrigin:values.R2_PUBLIC_ORIGIN_R2MIGRATION});
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.ok(!JSON.stringify(body).includes(values.R2_SECRET_ACCESS_KEY_R2MIGRATION));
+  assert.ok(!JSON.stringify(body).includes(values.R2_ACCESS_KEY_ID_R2MIGRATION));
+  const wrongBucket=await (await runtime('node',{...values,R2_BUCKET_R2MIGRATION:'garyhome-r2-production'}).config.GET()).json();
+  assert.deepEqual(wrongBucket.listingPhotoStorage,{provider:'r2',configured:false});
+  const wrongDatabase=await (await runtime('node',{...values,SUPABASE_URL_R2MIGRATION:values.SUPABASE_URL}).config.GET()).json();
+  assert.deepEqual(wrongDatabase.listingPhotoStorage,{provider:'r2',configured:false});
 });
 
 

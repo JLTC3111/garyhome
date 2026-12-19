@@ -11,6 +11,7 @@ import { localizedPath, localizedRoute, isPublicPagePath } from "@/lib/localized
 import { CURRENCY_COOKIE, currencyValue, persistCurrency, usableExchangeRate } from "@/lib/currency";
 import { studioText } from "@/lib/studio-i18n";
 import { browserClient, publicBrowserClient } from "@/lib/browser-client";
+import type { R2ListingPhotoConfig } from "@/lib/r2-listing-photo-config";
 import { watchHomeSessionStorage } from "@/lib/home-session-bridge";
 import { publicContentPath, readPublishedContent } from "@/lib/public-content";
 import { installRecoveryEvents } from "@/lib/recovery-events";
@@ -437,14 +438,14 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
           setSessionPhase("checking");
           const response = await fetchWithDeadline("/api/config", { credentials: "omit" }, 10000);
           if (!response.ok) throw new Error("Configuration unavailable");
-          const config = await response.json() as { configured: boolean; url: string; publishableKey: string };
+          const config = await response.json() as { configured: boolean; url: string; publishableKey: string; listingPhotoStorage?: R2ListingPhotoConfig };
           if (!active) return;
           if (!config.configured) { setSessionResolved(true); setSessionPhase("ready"); return; }
           const publicDb=publicBrowserClient(config.url,config.publishableKey);publicClientRef.current=publicDb;setPublicClient(publicDb);
           if (publicContentNeeded.current) {
             void recoverPublicContent();
           }
-          const db = await browserClient(config.url, config.publishableKey);
+          const db = await browserClient(config.url, config.publishableKey, config.listingPhotoStorage);
           if (!active) return;
           clientRef.current = db; setClient(db);
           const recovery = new SessionRecovery({

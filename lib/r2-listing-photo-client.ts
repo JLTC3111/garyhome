@@ -1,0 +1,55 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { R2PlannedListingPhoto } from "./listing-gallery-checkpoint";
+import type { ListingUploadProgress } from "./listing-file-upload";
+import { fetchWithDeadline } from "./requests";
+
+class R2ListingUploadError extends Error {
+  constructor(readonly code: string, readonly status?: number) { super(code); this.name = "R2ListingUploadError"; }
+}
+
+async function sessionHeaders(client: SupabaseClient, expectedUserId: string | undefined, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const {data,error} = await client.auth.getSession();
+  signal.throwIfAborted();
+  if (error || !data.session?.access_token || expectedUserId && data.session.user.id !== expectedUserId) {
+    throw new R2ListingUploadError("session_expired",401);
+  }
+  return {Authorization:`Bearer ${data.session.access_token}`};
+}
+
+function samePhoto(value: unknown, expected: R2PlannedListingPhoto) {
+  const photo = value as R2PlannedListingPhoto | null;
+  return !!photo && photo.provider === "r2" && photo.bucket === expected.bucket && photo.path === expected.path &&
+    photo.url === expected.url && photo.bytes === expected.bytes && photo.mime === expected.mime && photo.filename === expected.filename;
+}
+
+async function readResponse(response: Response) {
+  const data = await response.json().catch(()=>null) as {error?: unknown; photo?: unknown} | null;
+  if (!response.ok) throw new R2ListingUploadError(typeof data?.error === "string" ? data.error : "r2_upload_unconfirmed",response.status);
+  return data?.photo;
+}
+
+export async function uploadR2ListingPhoto(client: SupabaseClient, body: Blob, listingId: string, plan: R2PlannedListingPhoto,
+  expectedUserId: string | undefined, signal: AbortSignal, onProgress?: (progress: ListingUploadProgress) => void) {
+  const auth = await sessionHeaders(client,expectedUserId,signal);
+  const startedAt = Date.now();
+  onProgress?.({phase:"uploading",bytes:0,total:body.size,percent:0,startedAt,lastActivityAt:startedAt,retrying:false});
+  const response = await fetchWithDeadline("/api/admin/r2-listing-photos",{
+    method:"PUT",signal,credentials:"omit",body,headers:{...auth,"Content-Type":plan.mime,
+      "X-Gary-Listing-Id":listingId,"X-Gary-Photo-Key":plan.path,"X-Gary-Photo-Filename":encodeURIComponent(plan.filename)},
+  },60000);
+  const photo = await readResponse(response);
+  if (!samePhoto(photo,plan)) throw new R2ListingUploadError("r2_upload_unconfirmed");
+  onProgress?.({phase:"uploading",bytes:body.size,total:body.size,percent:100,startedAt,lastActivityAt:Date.now(),retrying:false});
+  return plan.url;
+}
+
+export async function recoverR2ListingPhoto(client: SupabaseClient, listingId: string, plan: R2PlannedListingPhoto, signal: AbortSignal) {
+  const auth = await sessionHeaders(client,undefined,signal);
+  const response = await fetchWithDeadline("/api/admin/r2-listing-photos",{
+    method:"POST",signal,credentials:"omit",headers:{...auth,"Content-Type":"application/json"},
+    body:JSON.stringify({listingId,path:plan.path}),
+  },60000);
+  const photo = await readResponse(response);
+  return samePhoto(photo,plan);
+}

@@ -39,7 +39,8 @@ import { firstPageCount, readAllRows } from "@/lib/pagination";
 import { photoMetadata, pruneImageMetadata, type PhotoMetadata } from "@/lib/image-metadata";
 import { ListingPhotoUploadStatus, type ListingPhotoUploadProgress } from "./listing-upload-status";
 import { useListingGalleryCheckpoint } from "./use-listing-gallery-checkpoint";
-import { canResumeGallery, confirmedListingWrite, listingGallery, matchesPlannedPhoto, sameJson, type GalleryCheckpoint, type PlannedListingPhoto } from "@/lib/listing-gallery-checkpoint";
+import { canResumeGallery, confirmedListingWrite, isR2PlannedPhoto, listingGallery, matchesPlannedPhoto, sameJson, type GalleryCheckpoint, type PlannedListingPhoto } from "@/lib/listing-gallery-checkpoint";
+import { recoverR2ListingPhoto } from "@/lib/r2-listing-photo-client";
 import { mergeSavedPhotoRestoration, removeWorkingPhotos, restoreWorkingPhotos, type SavedPhotoRemoval,
   type SavedPhotoRestoration, type WorkingPhotoRemoval } from "@/lib/listing-photo-recovery";
 import { SwipeToast } from "./swipe-toast";
@@ -179,6 +180,15 @@ function AdminWorkspace() {
         for(const photo of checkpoint.pending){
           if(draft.images.length>=40){pending.push(photo);continue;}
           abort.throwIfAborted();
+          if(isR2PlannedPhoto(photo)){
+            if(draft.images.includes(photo.url))continue;
+            const verified=await recoverR2ListingPhoto(db,checkpoint.listingId,photo,abort).catch(()=>false);
+            abort.throwIfAborted();
+            if(!verified){pending.push(photo);continue;}
+            draft.images.push(photo.url);
+            draft.image_filenames=addImageFilename(draft.image_filenames,photo.url,photo.filename);
+            continue;
+          }
           const url=storage.getPublicUrl(photo.path).data.publicUrl;
           if(url!==photo.url||propertyPhotoPath(url)!==photo.path){pending.push(photo);continue;}
           if(draft.images.includes(url))continue;

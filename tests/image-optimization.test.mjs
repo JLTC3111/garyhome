@@ -5,6 +5,8 @@ import {test} from 'node:test';
 import sharp from 'sharp';
 import {avatarPhoto,imageDetails,optimizeImage,propertyPhoto} from '../lib/image-optimization.mjs';
 
+const metadataRetainingProfile = {...propertyPhoto,stripSourceMetadata:false};
+
 // Exercise the actual encoded and decoded pixels in Node without launching a browser.
 function rasterEnvironment({webp=true, damage=false, onEncode, onDraw}={}) {
   let released = 0;
@@ -138,7 +140,7 @@ test('small sources retain their actual MIME, bytes, and dimensions',async()=>{
   assert.deepEqual(await result.body.arrayBuffer(),await file.arrayBuffer());
 });
 
-test('WebP carries JPEG EXIF descriptions and writes the new orientation and geometry',async()=>{
+test('JPEG orientation is baked into listing pixels while the retaining profile keeps EXIF',async()=>{
   const original=await photo({metadata:image=>image.withExif({IFD0:{ImageDescription:'Lake view'}})});
   const bytes=Buffer.from(await original.arrayBuffer());
   const tiff=bytes.indexOf('Exif\0\0')+6;
@@ -149,7 +151,7 @@ test('WebP carries JPEG EXIF descriptions and writes the new orientation and geo
   assert.ok(orientation);
   bytes[little?'writeUInt16LE':'writeUInt16BE'](6,orientation+8);
   const file=new File([bytes],original.name);
-  const result=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment()});
+  const result=await optimizeImage(file,metadataRetainingProfile,{win:rasterEnvironment()});
   assert.equal(result.contentType,'image/webp');
   assert.ok(result.height>=1280&&result.height<=1920);
   assert.equal(result.height/result.width,16/9);
@@ -158,6 +160,12 @@ test('WebP carries JPEG EXIF descriptions and writes the new orientation and geo
   assert.equal(metadata.orientation,1);
   assert.equal(metadata.width,result.width);
   assert.ok(result.body.size<=500_000);
+  const stripped=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment()});
+  const strippedMetadata=await sharp(Buffer.from(await stripped.body.arrayBuffer())).metadata();
+  assert.equal(stripped.contentType,'image/webp');
+  assert.equal(stripped.height/stripped.width,16/9);
+  assert.equal(strippedMetadata.exif,undefined);
+  assert.ok(stripped.body.size<=propertyPhoto.maxBytes);
 });
 
 const cameraSample = new URL('../public/images/neighbourhoods/hai-ba-trung.jpg',import.meta.url).pathname;
@@ -186,7 +194,7 @@ test('large profiled JPEGs with substantial XMP and optional data fit the finish
   const original=new File([bytes.subarray(0,2),...Array(9).fill(comment),bytes.subarray(2)],'high-resolution.jpg');
   assert.ok(original.size>8*1024*1024);
   const attempts=[];
-  const result=await optimizeImage(original,propertyPhoto,{win:rasterEnvironment({onEncode:value=>attempts.push(value)}),inputMax:32*1024*1024});
+  const result=await optimizeImage(original,metadataRetainingProfile,{win:rasterEnvironment({onEncode:value=>attempts.push(value)}),inputMax:32*1024*1024});
   const metadata=await sharp(Buffer.from(await result.body.arrayBuffer())).metadata();
   assert.equal(metadata.format,'webp');
   assert.ok(result.body.size<=500_000);
@@ -207,16 +215,24 @@ test('an ICC-tagged image under the byte cap still fits the 1920 px bound',async
   assert.deepEqual([result.width,result.height],[1920,785]);
 });
 
-test('protected listing PNGs can retain larger dimensions and their exact bytes up to 2.5 MB',async()=>{
+test('metadata-rich listing PNGs are compressed with transparency and without source metadata',async()=>{
   const file=await photo({width:2000,height:300,alpha:true,metadata:input=>input.withIccProfile('p3')});
   const bytes=Buffer.from(await file.arrayBuffer());
   assert.ok(imageDetails(bytes).protectedMetadata);
-  assert.ok(file.size>propertyPhoto.maxBytes&&file.size<=propertyPhoto.protectedPngMaxBytes, `Fixture has ${file.size} bytes`);
-  const win=rasterEnvironment({onEncode:()=>assert.fail('protected PNG was re-encoded')});
-  const result=await optimizeImage(file,propertyPhoto,{win});
-  assert.deepEqual([result.contentType,result.width,result.height],['image/png',2000,300]);
-  assert.deepEqual(Buffer.from(await result.body.arrayBuffer()),bytes);
-  await assert.rejects(optimizeImage(file,{...propertyPhoto,protectedPngMaxBytes:bytes.length-1},{win}),{code:'IMAGE_METADATA'});
+  assert.ok(file.size>propertyPhoto.maxBytes, `Fixture has ${file.size} bytes`);
+  const result=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment()});
+  const encoded=Buffer.from(await result.body.arrayBuffer());
+  const metadata=await sharp(encoded).metadata();
+  assert.equal(result.contentType,'image/webp');
+  assert.ok(result.width<=propertyPhoto.maxEdge);
+  assert.ok(result.body.size<=propertyPhoto.maxBytes);
+  assert.equal(metadata.hasAlpha,true);
+  assert.equal(metadata.icc,undefined);
+  assert.equal(metadata.exif,undefined);
+  assert.equal(metadata.xmp,undefined);
+  assert.equal(imageDetails(encoded).protectedMetadata,false);
+  const pixels=await sharp(encoded).ensureAlpha().raw().toBuffer();
+  assert.equal(pixels[3],0);
 });
 
 const regressionPng=process.env.GARY_HOME_REGRESSION_PNG;
@@ -226,7 +242,7 @@ test('the original reported PNG retains its bytes and color metadata',{
   const bytes=await readFile(regressionPng);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),
     'c829daf873f70a5dbbb71507460acd5069eb137cfec986a1eb8247402c9245eb');
-  const result=await optimizeImage(new File([bytes],'reported.png',{type:'image/png'}),propertyPhoto,{
+  const result=await optimizeImage(new File([bytes],'reported.png',{type:'image/png'}),metadataRetainingProfile,{
     win:rasterEnvironment({onEncode:()=>assert.fail('protected PNG was re-encoded')})
   });
   assert.deepEqual([result.contentType,result.width,result.height],['image/png',2334,1884]);
@@ -241,13 +257,43 @@ test('IPTC attribution uses JPEG compatibility and excludes optional Photoshop d
     photoshopResource(0x0409,Buffer.alloc(45_000,67))]));
   const original=Buffer.from(await (await photo()).arrayBuffer());
   const file=new File([original.subarray(0,2),iptc,original.subarray(2)],'property.jpg');
-  const result=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment()});
+  const result=await optimizeImage(file,metadataRetainingProfile,{win:rasterEnvironment()});
   const out=Buffer.from(await result.body.arrayBuffer());
   const metadata=await sharp(out).metadata();
   assert.equal(result.contentType,'image/jpeg');
   assert.ok(out.length<=500_000);
   assert.ok(metadata.iptc.includes(copyright));
   assert.ok(!out.includes(Buffer.alloc(128,67)));
+  const stripped=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment()});
+  const strippedBytes=Buffer.from(await stripped.body.arrayBuffer());
+  assert.equal(stripped.contentType,'image/webp');
+  assert.ok(!strippedBytes.includes(copyright));
+  assert.equal((await sharp(strippedBytes).metadata()).iptc,undefined);
+});
+
+test('small listing photos with embedded metadata are re-encoded instead of passed through',async()=>{
+  const bytes=await sharp({create:{width:128,height:96,channels:3,background:'#586c80'}})
+    .withExif({IFD0:{ImageDescription:'Private capture detail'}}).jpeg().toBuffer();
+  assert.ok(bytes.length<propertyPhoto.targetBytes);
+  const result=await optimizeImage(new File([bytes],'small.jpg'),propertyPhoto,{win:rasterEnvironment()});
+  const output=Buffer.from(await result.body.arrayBuffer());
+  assert.deepEqual([result.contentType,result.width,result.height],['image/webp',128,96]);
+  assert.equal((await sharp(output).metadata()).exif,undefined);
+  assert.ok(!output.includes(Buffer.from('Private capture detail')));
+});
+
+const suppliedListingPng=process.env.GARY_HOME_STRIP_PNG;
+test('the supplied listing PNG compresses within the finished image budget',{
+  skip: !suppliedListingPng && 'Set GARY_HOME_STRIP_PNG to a supplied metadata-rich PNG'
+},async t=>{
+  const bytes=await readFile(suppliedListingPng);
+  assert.ok(imageDetails(bytes).protectedMetadata);
+  const result=await optimizeImage(new File([bytes],'supplied.png',{type:'image/png'}),propertyPhoto,{win:rasterEnvironment()});
+  const output=Buffer.from(await result.body.arrayBuffer());
+  assert.equal(result.contentType,'image/webp');
+  assert.ok(output.length<=propertyPhoto.maxBytes);
+  assert.equal(imageDetails(output).protectedMetadata,false);
+  t.diagnostic(`${bytes.length} bytes → ${output.length} bytes (${result.width} × ${result.height})`);
 });
 
 test('tight output budgets fall back to smaller resolutions as well as lower quality',async()=>{

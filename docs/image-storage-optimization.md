@@ -4,7 +4,7 @@
 
 | Application | Upload policy | Delivery |
 | --- | --- | --- |
-| Home property-media | Browser source up to 32 MiB, with a 50 megapixel JPEG limit. The first rendition that meets the quality checks and 500,000-byte finished-file cap is used. Protected still PNGs can retain their exact original bytes up to 2,500,000 bytes. The long edge starts at up to 1,920 px and steps down as needed. | Serve covers, thumbnails, and full-size views directly from the stored public object. Resolve old Supabase transformation URLs at display and SEO boundaries. |
+| Home property-media | Browser source up to 32 MiB, with a 50 megapixel JPEG limit. The first rendition that meets the quality checks and 500,000-byte finished-file cap is used. New still listing photos are encoded from decoded pixels with embedded source metadata removed. The long edge starts at up to 1,920 px and steps down as needed. | Serve covers, thumbnails, and full-size views directly from the stored public object. Resolve old Supabase transformation URLs at display and SEO boundaries. |
 | Home staff avatars | Source up to 2 MiB. Aim for 45 KB, with a 100 KB cap and a long edge up to 384 px. | Retain the immutable per-upload URL and the current avatar visibility. |
 | Visa editorial media | Source up to 5 MiB. Aim for 300 KB, with a 650 KB cap and a long edge up to 2400 px. | Keep lazy article cards and the five-minute public Storage browser TTL. |
 | Visa avatars | Keep the 384 px square crop and zoom controls. Encode toward 45 KB, with a 100 KB cap. | Keep the existing private bucket and short-lived signed previews. Use lazy images in the staff roster. |
@@ -12,25 +12,39 @@
 
 There is no browser transcoding for Visa documents, Home private submissions or videos, Jobs CVs, or private candidate portraits. Authorization and RLS continue to govern uploads. The Jobs vacancy Edge Function still validates, reserves and publishes images. Its existing JPEG and PNG fallback encoding can normalize embedded metadata. The WebP path avoids that second encode. Visa's reservation stores the actual transmitted MIME and byte size. A legacy reservation with the original MIME and size can still use its original file. For an interrupted optimized upload, use the original file in the same browser so it can reproduce the reserved rendition. If Storage already has the object, the existing registration action can verify it.
 
-The browser keeps efficient originals and can transfer standard PNG physical density and transparency to WebP. Browser output is decoded again to check dimensions and sampled pixel differences. Other upload profiles retain their existing container policies. [WebP container specification](https://developers.google.com/speed/webp/docs/riff_container)
+The browser keeps efficient originals when their upload profile permits it and preserves transparency in WebP. Metadata-retaining profiles can transfer standard PNG physical density to WebP. Browser output is decoded again to check dimensions and sampled pixel differences. [WebP container specification](https://developers.google.com/speed/webp/docs/riff_container)
 
-### New Home listing JPEGs
+### New Home listing photos
 
-The browser uses WebP for resized JPEGs where available. Browsers without WebP encoding use the JPEG fallback and resize large reductions in stages to reduce aliasing. The optimizer reduces quality and tries long edges of 1,920, 1,600 and 1,280 px, with 1,024 and 768 px available if no rendition passes. High-quality 64 × 64 samples check the resize once per resolution. The decoded encode is compared pixel-for-pixel with the uncompressed canvas at its output resolution. Both checks use the existing RMS ceiling of 15. The first rendition that passes stops the search. The byte cap includes the final container, encoder colour profile, metadata chunk headers and padding. Upload progress identifies optimization, reservation and network transfer separately. Next.js provides display sizes from the single stored image.
+The browser uses WebP for listing photos where available. Browsers without WebP encoding use the JPEG fallback for opaque images and PNG for images that require transparency. Large JPEG reductions are resized in stages to reduce aliasing. The optimizer reduces quality and tries long edges of 1,920, 1,600 and 1,280 px, with 1,024 and 768 px available if no rendition passes. High-quality 64 × 64 samples check the resize once per resolution. The decoded encode is compared pixel-for-pixel with the uncompressed canvas at its output resolution. Both checks use the existing RMS ceiling of 15. The first rendition that passes stops the search. The byte cap includes the entire encoded file. Upload progress identifies optimization, reservation and network transfer separately. Next.js provides display sizes from the single stored image.
 
-The browser bakes in EXIF orientation and updates embedded dimensions. It retains the primary EXIF and standard XMP packet, including embedded creator, copyright and capture information. It uses the encoder's profile for the rendered colours, with Display P3 when supported for profiled images and sRGB otherwise. JPEG remains available when the browser cannot encode WebP or a photo carries standard IPTC-IIM records that need their native JPEG container. Raster watermarks are resized with the photograph.
-
-When re-encoding, the browser omits JPEG-only optional data such as extended XMP packets, Photoshop previews and edit history, duplicate metadata, JPEG comments and vendor application segments. It removes references to omitted extended XMP and obsolete EXIF previews. Standard IPTC-IIM records are kept independently of Photoshop previews. If the remaining required metadata and photo cannot fit at an accepted quality, the upload reports an error. Efficient originals within the preferred size and resolution pass through byte for byte. The original chosen file is never modified.
+The browser applies EXIF orientation when decoding and renders the pixels in sRGB. It discards the source EXIF, XMP, IPTC, ICC profile, physical density and other optional embedded metadata when encoding new still listing photos. Raster watermarks and transparent pixels remain part of the image. Efficient originals without optional source metadata can pass through byte for byte. Metadata-bearing still photos are re-encoded even when they are already within the preferred byte limit. If no rendition meets the byte and quality requirements, the upload reports an error. The original chosen file is never modified.
 
 The local Sharp tool for existing property photos retains its original limits and preservation policy.
 
 The exact stress-photo regression checks the original file by SHA-256. Run it with `GARY_HOME_STRESS_JPEG=/path/to/gary-home-large-test.jpg node --test tests/image-optimization.test.mjs`.
 
+## R2migration listing-photo pilot
+
+On the Netlify `R2migration` branch, configure these branch-specific environment variables for builds and functions. The Supabase `*_R2MIGRATION` credentials must point to the initialized staging project.
+
+| Variable | Value |
+| --- | --- |
+| `R2_ACCOUNT_ID_R2MIGRATION` | Cloudflare account ID |
+| `R2_ACCESS_KEY_ID_R2MIGRATION` | R2 access key scoped to the staging bucket |
+| `R2_SECRET_ACCESS_KEY_R2MIGRATION` | Corresponding R2 secret access key |
+| `R2_BUCKET_R2MIGRATION` | `garyhome-r2-staging` |
+| `R2_PUBLIC_ORIGIN_R2MIGRATION` | Enabled HTTPS public development URL for that bucket |
+
+Apply `supabase/migrations/20261219144559_home_r2_listing_photo_pilot.sql` to the existing staging database before deploying the branch. Redeploy after configuring the variables and confirm `/api/config` reports `listingPhotoStorage` with `configured: true` and the staging bucket. New listing photos pass through the existing browser optimizer and an authenticated server-mediated R2 upload, with a verified reservation before publication. Test an upload, reload the draft, and publish a test listing to confirm its public photo URL. Interrupted transfers can retry the reserved object without overwriting it.
+
+The pilot supports new listing photos and draft recovery. Existing media continues to use Supabase. R2 objects remain in the staging bucket when removed from the gallery; R2-specific rename, trash, retention, inventory and historical media migration require further integration. Production R2 activation requires its own configuration and rollout.
+
 ## Proposed Storage limits
 
 | Bucket | Current repository limit | Proposed after the pilot |
 | --- | ---: | ---: |
-| Home property-media | 8 MiB | 2,500,000 bytes to accommodate protected PNG originals. Keep 8 MiB until larger originals needed by the same-byte rename and rollback flows have been handled. |
+| Home property-media | 8 MiB | 500,000 bytes. Keep 8 MiB until larger originals needed by the same-byte rename and rollback flows have been handled. |
 | Home staff-avatars | 2 MiB | 100,000 bytes, after verifying every writer and rollback source. |
 | Visa gary-cms-media | 5 MiB | 650,000 bytes after completing or retiring oversize pending reservations. |
 | Visa gary-visa-avatars | 5 MiB | 100,000 bytes after the browser rollout. The avatar endpoint should enforce the same cap at that point. |

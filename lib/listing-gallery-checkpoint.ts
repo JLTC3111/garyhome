@@ -2,7 +2,12 @@ import type { Property } from "./types";
 import { isWorkingPhotoRemoval, type WorkingPhotoRemoval } from "./listing-photo-recovery.ts";
 
 export type ListingGallery = Pick<Property, "images" | "image_filenames" | "image_metadata" | "video_url">;
-export type PlannedListingPhoto = { path: string; url: string; filename: string; bytes: number; mime: string };
+export type PlannedListingPhoto = { path: string; url: string; filename: string; bytes: number; mime: string; provider?: "supabase" | "r2"; bucket?: string };
+export type R2PlannedListingPhoto = PlannedListingPhoto & { provider: "r2"; bucket: string };
+
+export function isR2PlannedPhoto(photo: PlannedListingPhoto): photo is R2PlannedListingPhoto {
+  return photo.provider === "r2" && typeof photo.bucket === "string";
+}
 export type GalleryCheckpoint = {
   key: string;
   listingId: string;
@@ -62,7 +67,7 @@ export function confirmedListingWrite(submitted: Property, saved: Property | nul
 }
 
 export function matchesPlannedPhoto(file: PlannedListingPhoto, object: { size?: number; contentType?: string; name: string; bucketId: string }): boolean {
-  return object.bucketId === "property-media" && object.name === file.path && object.size === file.bytes && object.contentType === file.mime;
+  return file.provider !== "r2" && object.bucketId === "property-media" && object.name === file.path && object.size === file.bytes && object.contentType === file.mime;
 }
 
 export function pendingListingPhotos(checkpoint: GalleryCheckpoint, gallery: ListingGallery) {
@@ -90,7 +95,9 @@ export function isGalleryCheckpoint(candidate: unknown): candidate is GalleryChe
     (value.removed===undefined || Array.isArray(value.removed)&&value.removed.every(isWorkingPhotoRemoval)) &&
     Array.isArray(value.pending) && value.pending.every(photo => typeof photo?.path === "string" &&
       photo.path.startsWith(`properties/listings/${value.listingId}/`) && typeof photo.url === "string" &&
-      typeof photo.filename === "string" && Number.isSafeInteger(photo.bytes) && typeof photo.mime === "string");
+      typeof photo.filename === "string" && Number.isSafeInteger(photo.bytes) && typeof photo.mime === "string" &&
+      (photo.provider === undefined || photo.provider === "supabase" ||
+        isR2PlannedPhoto(photo) && ["garyhome-r2-staging","garyhome-r2-production"].includes(photo.bucket)));
 }
 
 export function getGalleryCheckpoints(storage: Storage, actor: string): GalleryCheckpoint[] {

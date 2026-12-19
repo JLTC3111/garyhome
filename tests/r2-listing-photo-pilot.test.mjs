@@ -115,3 +115,30 @@ test('R2 uploads verify exact bytes and recover an acknowledged write without du
   object.bytes[object.bytes.length-1] ^= 1;
   await assert.rejects(recoverR2ListingPhoto(system,storage,credentials,actor,listingId,path,signal),{code:'upload_conflict'});
 });
+
+
+test('R2 client retries one transient failure with the same reserved key and encoded bytes',async()=>{
+  const compiled=ts.transpileModule(readFileSync(new URL('../lib/r2-listing-photo-client.ts',import.meta.url),'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  const body=new Blob(['fixture bytes'],{type:'image/png'});
+  const plan={provider:'r2',bucket,path,url:`${publicOrigin}/${path}`,filename:'room.png',bytes:body.size,mime:body.type};
+  const requests=[],progress=[];let failStatus=503;
+  const dependencies={'./requests':{RequestTimeoutError:class extends Error{},async fetchWithDeadline(url,init){
+    requests.push({url,init});
+    if(failStatus) { const status=failStatus;failStatus=0;return Response.json({error:'r2_upload_unconfirmed'},{status}); }
+    return Response.json({photo:plan});
+  }}};
+  const exports={};vm.runInNewContext(compiled,{exports,require:id=>dependencies[id],Response,Date});
+  const client={auth:{async getSession(){return {data:{session:{access_token:'fixture',user:{id:actor}}}};}}};
+  const signal=new AbortController().signal;
+  const upload=()=>exports.uploadR2ListingPhoto(client,body,listingId,plan,actor,signal,state=>progress.push(state));
+  assert.equal(await upload(),plan.url);
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].init.body,requests[1].init.body);
+  assert.equal(requests[0].init.headers['X-Gary-Photo-Key'],requests[1].init.headers['X-Gary-Photo-Key']);
+  assert.deepEqual(progress.map(state=>state.retrying),[false,true,false]);
+  failStatus=400;
+  await assert.rejects(upload(),{status:400});
+  assert.equal(requests.length,3);
+});

@@ -48,7 +48,7 @@ export function imageUploadError(error: unknown, language = "en"): string {
   if (code === "r2_not_configured" || code === "r2_setup_required") return language === "vi"
     ? "Kho ảnh R2 chưa sẵn sàng. Kiểm tra cấu hình môi trường thử nghiệm."
     : "R2 photo storage is not ready. Check the staging configuration.";
-  if (code === "r2_upload_unconfirmed" || code === "r2_reservation_unavailable" || code === "upload_conflict" || code === "reservation_conflict") return language === "vi"
+  if (code === "r2_upload_unconfirmed" || code === "r2_reservation_unavailable" || code === "r2_unavailable" || code === "upload_conflict" || code === "reservation_conflict") return language === "vi"
     ? "Chưa thể xác nhận ảnh trong R2. Hãy kết nối lại và thử tải cùng tệp."
     : "Couldn’t verify the R2 photo. Reconnect and retry the same file.";
   if (issue.name === "ListingRecoveryError") return language === "vi"
@@ -71,7 +71,7 @@ export function imageUploadError(error: unknown, language = "en"): string {
   if (status === 415 || /invalidmimetype/.test(code) || /mime.*(?:unsupported|not supported)|unsupported.*(?:mime|media|image)/i.test(message)) return unsupportedImage;
   if (status === 401 || /invalidjwt|jwtexpired|invalidtoken|expiredtoken/.test(code) || /jwt.*(?:invalid|expired)|token.*expired/i.test(message)) return expiredSignIn;
   if (status === 403 || code === "42501" || /accessdenied/.test(code) || /row.level security|permission denied|not authorized|unauthorized/i.test(message)) return uploadPermissions;
-  if (issue.name === "RequestTimeoutError" || /timed?\s*out|timeout/i.test(message)) return uploadTimeout;
+  if (code === "r2_upload_timeout" || issue.name === "RequestTimeoutError" || /timed?\s*out|timeout/i.test(message)) return uploadTimeout;
   if (issue.name === "AbortError") return interruptedUpload;
   if (/network|failed to fetch|fetch failed|load failed|offline|connection.*lost/i.test(message)) return failedConnection;
   return unknownUpload;

@@ -133,14 +133,22 @@ async function harness(t, options={}){
   },
   rpc(name,args){
    if(options.teamBackend&&name==='home_staff_invitation_for_recipient')return options.teamBackend.client(session?.access_token).rpc(name,args);
-   const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='delete_property')backend.rows.properties=(backend.rows.properties??fixture.properties).filter(p=>p.id!==args.target_property);if(name==='delete_enquiry')backend.rows.enquiries=backend.rows.enquiries.filter(e=>e.id!==args.target_enquiry);return Promise.resolve({data:name==='mark_enquiry_read'?{read_at:'2026-10-25T01:02:03Z',read_by:session?.user.id}:true,error:null}).then(resolve,reject);}};return q;},
+   const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);
+    if(name==='home_media_gallery_checkpoints'){
+     backend.galleryCheckpoints??=new Map();const checkpoint=args.p_checkpoint;
+     let data;
+     if(!checkpoint)data=[...backend.galleryCheckpoints.entries()].filter(([key])=>key.startsWith(args.p_actor+':')).map(([,value])=>value);
+     else {const key=args.p_actor+':'+checkpoint.key;if(args.p_discard){backend.galleryCheckpoints.delete(key);data='discarded';}else{backend.galleryCheckpoints.set(key,structuredClone(checkpoint));data='saved';}}
+     return Promise.resolve({data,error:null}).then(resolve,reject);
+    }
+    if(name==='delete_property')backend.rows.properties=(backend.rows.properties??fixture.properties).filter(p=>p.id!==args.target_property);if(name==='delete_enquiry')backend.rows.enquiries=backend.rows.enquiries.filter(e=>e.id!==args.target_enquiry);return Promise.resolve({data:name==='mark_enquiry_read'?{read_at:'2026-10-25T01:02:03Z',read_by:session?.user.id}:true,error:null}).then(resolve,reject);}};return q;},
   storage:{from:bucket=>({
    async download(path){
     backend.photoReads??=[];backend.photoReads.push({bucket,path});
     if(backend.photoPending?.has(path))return backend.photoPending.get(path).promise;
     return {data:new Blob(['photo fixture'],{type:'image/webp'}),error:null};
    },
-   upload:()=>backend.upload.promise,getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),remove:async paths=>{backend.helpRemoved??=[];backend.helpRemoved.push(...paths);return {data:[],error:null};},createSignedUrl:async(path,expires,options)=>{backend.helpSigned??=[];backend.helpSigned.push({bucket,path,expires,options});if(backend.helpSignedPending)await backend.helpSignedPending.promise;return {data:{signedUrl:'https://private.example.invalid/'+path+'?view='+String(!options?.download)},error:null};}})},
+   info:async()=>({data:null,error:null}),upload:()=>backend.upload.promise,getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),remove:async paths=>{backend.helpRemoved??=[];backend.helpRemoved.push(...paths);return {data:[],error:null};},createSignedUrl:async(path,expires,options)=>{backend.helpSigned??=[];backend.helpSigned.push({bucket,path,expires,options});if(backend.helpSignedPending)await backend.helpSignedPending.promise;return {data:{signedUrl:'https://private.example.invalid/'+path+'?view='+String(!options?.download)},error:null};}})},
   from(table){
    if(options.teamBackend&&['staff_profiles','team_members'].includes(table))return options.teamBackend.client(session?.access_token).from(table);
    let writing=false,payload,single=false,writeMethod,range,columns="*",count=false;const filters={};const query={};
@@ -2806,12 +2814,28 @@ test('a timed-out image identifies its full name and can be selected again witho
  assert.equal(form().findAllByProps({className:'form-error image-upload-error'}).length,0);assert.equal(form().findByProps({className:'editor-photo-grid'}).children.length,1);
 });
 
-test('closing the listing editor stops the remaining files in an image upload batch',async t=>{
+test('a failed listing image batch retains each filename for retry',async t=>{
+ const h=await harness(t,{role:'admin'});
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'}),picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
+ const files=[jpegFile('first-room.jpg'),jpegFile('second-room.jpg')];let pending;
+ h.backend.upload=deferred();await act(async()=>{pending=picker().props.onChange({target:{files,value:'selected'}});await delay(5);});
+ await act(async()=>{h.backend.upload.resolve({data:null,error:{name:'RequestTimeoutError',message:'The request timed out.'}});await pending;});
+ const error=form().findByProps({className:'form-error image-upload-error'});
+ assert.deepEqual(error.findAllByType('strong').map(node=>node.children.join('')),files.map(file=>file.name));
+ assert.equal(error.findAllByType('span').length,2);
+ assert.ok(form().findAllByType('button').some(node=>node.children.includes('Retry upload')));
+});
+
+test('cancelling a listing upload stops the remaining files before closing the editor',async t=>{
  const h=await harness(t);await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const picker=h.renderer.root.findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);h.backend.upload=deferred();let pending;
  await act(async()=>{pending=picker.props.onChange({target:{files:[jpegFile('first.JPG'),jpegFile('second.JPG')],value:'selected'}});await delay(5);});
- assert.equal(h.backend.imageUploads.length,1);await act(async()=>h.renderer.root.findByProps({'aria-label':'Close editor'}).props.onClick());
+ assert.equal(h.backend.imageUploads.length,1);
+ const close=()=>h.renderer.root.findByProps({'aria-label':'Close editor'});assert.equal(close().props.disabled,true);
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Cancel upload')).props.onClick());
  await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});assert.equal(h.backend.imageUploads.length,1);
+ assert.equal(close().props.disabled,false);await act(async()=>close().props.onClick());
 });
 
 test('listing thumbnails and titles use the same canonical localized URL and leave editing separate',async t=>{

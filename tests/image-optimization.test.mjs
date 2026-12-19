@@ -8,7 +8,7 @@ import {avatarPhoto,imageDetails,optimizeImage,propertyPhoto} from '../lib/image
 const metadataRetainingProfile = {...propertyPhoto,stripSourceMetadata:false};
 
 // Exercise the actual encoded and decoded pixels in Node without launching a browser.
-function rasterEnvironment({webp=true, damage=false, onEncode, onDraw}={}) {
+function rasterEnvironment({webp=true, damage=false, damageWebp=false, onEncode, onDraw}={}) {
   let released = 0;
   return {
     Blob,
@@ -55,7 +55,7 @@ function rasterEnvironment({webp=true, damage=false, onEncode, onDraw}={}) {
           if(type==='image/webp'&&!webp)type='image/png';
           const width=canvas.width,height=canvas.height;
           onEncode?.({width,height,quality});
-          const buffer=damage?Buffer.alloc(pixels.length,255):pixels;
+          const buffer=damage||damageWebp&&type==='image/webp'?Buffer.alloc(pixels.length,255):pixels;
           const output=await sharp(buffer,{raw:{width,height,channels:4}}).toFormat(type.split('/')[1],{quality:Math.round(quality*100)}).toBuffer();
           resolve(new Blob([output],{type}));
         },
@@ -288,12 +288,40 @@ test('the supplied listing PNG compresses within the finished image budget',{
 },async t=>{
   const bytes=await readFile(suppliedListingPng);
   assert.ok(imageDetails(bytes).protectedMetadata);
-  const result=await optimizeImage(new File([bytes],'supplied.png',{type:'image/png'}),propertyPhoto,{win:rasterEnvironment()});
-  const output=Buffer.from(await result.body.arrayBuffer());
-  assert.equal(result.contentType,'image/webp');
-  assert.ok(output.length<=propertyPhoto.maxBytes);
-  assert.equal(imageDetails(output).protectedMetadata,false);
-  t.diagnostic(`${bytes.length} bytes → ${output.length} bytes (${result.width} × ${result.height})`);
+  for (const webp of [true,false]) {
+    const result=await optimizeImage(new File([bytes],'supplied.png',{type:'image/png'}),propertyPhoto,{win:rasterEnvironment({webp})});
+    const output=Buffer.from(await result.body.arrayBuffer());
+    assert.equal(result.contentType,webp?'image/webp':'image/jpeg');
+    assert.ok(output.length<=propertyPhoto.maxBytes);
+    assert.equal(imageDetails(output).protectedMetadata,false);
+    t.diagnostic(`${result.contentType}: ${bytes.length} bytes → ${output.length} bytes (${result.width} × ${result.height})`);
+  }
+});
+
+test('opaque alpha-channel PNGs can use JPEG without the WebP encoder',async()=>{
+  const bytes=await sharp({create:{width:600,height:480,channels:4,background:'#586c80'}}).withIccProfile('srgb').png().toBuffer();
+  assert.equal(imageDetails(bytes).alpha,true);
+  const result=await optimizeImage(new File([bytes],'opaque.png',{type:'image/png'}),propertyPhoto,{win:rasterEnvironment({webp:false})});
+  assert.equal(result.contentType,'image/jpeg');
+  assert.ok(result.body.size<=propertyPhoto.maxBytes);
+  const output=await sharp(Buffer.from(await result.body.arrayBuffer())).metadata();
+  assert.equal(output.icc,undefined);
+});
+
+test('genuinely transparent listing PNGs retain alpha without a WebP encoder',async()=>{
+  const file=await photo({width:600,height:240,alpha:true,metadata:input=>input.withIccProfile('srgb')});
+  const result=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment({webp:false})});
+  assert.equal(result.contentType,'image/png');
+  assert.ok(result.body.size<=propertyPhoto.maxBytes);
+  const output=await sharp(Buffer.from(await result.body.arrayBuffer())).ensureAlpha().raw().toBuffer();
+  assert.equal(output[3],0);assert.equal(output.at(-1),255);
+});
+
+test('listing photos try JPEG when WebP consistently fails the verified pixel comparison',async()=>{
+  const file=await photo({width:600,height:480,metadata:input=>input.withExif({IFD0:{ImageDescription:'source'}})});
+  const result=await optimizeImage(file,propertyPhoto,{win:rasterEnvironment({damageWebp:true})});
+  assert.equal(result.contentType,'image/jpeg');
+  assert.ok(result.body.size<=propertyPhoto.maxBytes);
 });
 
 test('tight output budgets fall back to smaller resolutions as well as lower quality',async()=>{

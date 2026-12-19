@@ -53,6 +53,7 @@ import "./studio-theme.css";
 import "./ui-motion.css";
 import "./action-buttons.css";
 import "../components/react-bits/pulse-heart.css";
+import "../components/react-bits/specular-button.css";
 import "./header-account.css";
 import "./public-mobile-navigation.css";
 

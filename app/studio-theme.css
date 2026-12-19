@@ -212,6 +212,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   & :is(.staff-password-reminder, .customer-filter-note, .help-owner-note, .team-state:not(.active)) {
     color: var(--studio-warning); background-color: var(--studio-warning-surface); border-color: var(--studio-warning);
   }
+  & .staff-password-reminder > .icon-button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--studio-warning) 18%, var(--studio-warning-surface)); }
   & :is(.enquiry-row[data-unread="true"] .enquiry-read-state, .upload-idle-note, .customer-row-meta .followup-due) { color: var(--studio-warning); }
   & .admin-connection.demo .live-dot { background-color: var(--studio-warning); }
   & .notification-count { background-color: var(--home-copper); color: var(--studio-on-action); }

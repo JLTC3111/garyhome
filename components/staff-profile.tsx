@@ -5,7 +5,7 @@ import { HeaderAccountMenu } from "./header-account-menu";
 import { PasswordInput } from "./password-input";
 import { useEffect,useLayoutEffect,useRef,useState,type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Camera,KeyRound,LoaderCircle,Save } from "lucide-react";
+import { Camera,KeyRound,LoaderCircle,Save,X } from "lucide-react";
 import { useSite } from "./site-context";
 import { setAccountPassword } from "@/lib/password-actions";
 import { managedAvatarBucket, mountProfilePhoto, readAvatarReferences, saveProfilePhoto } from "@/lib/profile-photo-editor.mjs";
@@ -47,9 +47,21 @@ export function StaffAccountMenu({ onDashboard, onSignedOut, profileHost, mobile
  </>;
 }
 export function StaffPasswordReminder(){
- const {showStaffPasswordReminder,t}=useSite();
+ const {showStaffPasswordReminder,t,user,editorTask,confirmStaffPasswordChange,refreshStaffProfile,notice}=useSite();
+ const [closing,setClosing]=useState(false);
  if(!showStaffPasswordReminder)return null;
- return <div className="staff-password-reminder" role="status"><KeyRound size={18}/><span>{t("Please change your staff password after your first login.","Hãy đổi mật khẩu nhân viên sau lần đăng nhập đầu tiên.")}</span><button type="button" className="text-link" onClick={()=>window.dispatchEvent(new Event("gary-open-staff-profile"))}>{t("Change password","Đổi mật khẩu")}</button></div>;
+ async function closeReminder(){
+  if(!user||closing)return;
+  setClosing(true);
+  try{
+   const result=await editorTask((db,signal)=>db.rpc("acknowledge_staff_password_reminder").abortSignal(signal));
+   if(result.error)throw result.error;
+   confirmStaffPasswordChange(user.id);
+   try{await refreshStaffProfile();}catch{}
+  }catch{notice(t("Couldn’t close the password reminder. Try again.","Chưa đóng được lời nhắc đổi mật khẩu. Hãy thử lại."),"warning");}
+  finally{setClosing(false);}
+ }
+ return <div className="staff-password-reminder" role="status"><KeyRound size={18}/><span>{t("Please change your staff password after your first login.","Hãy đổi mật khẩu nhân viên sau lần đăng nhập đầu tiên.")}</span><button type="button" className="text-link" onClick={()=>window.dispatchEvent(new Event("gary-open-staff-profile"))}>{t("Change password","Đổi mật khẩu")}</button><button type="button" className="icon-button" aria-label={t("Close password reminder","Đóng lời nhắc đổi mật khẩu")} disabled={closing} onClick={()=>void closeReminder()}><X size={16} aria-hidden="true"/></button></div>;
 }
 function StaffProfileDialog({close}:{close:()=>void}){
  const { user,staffProfile,staffPhoto,t,language,editorTask,accountTask,confirmStaffPasswordChange,confirmStaffPhoto,notice }=useSite();

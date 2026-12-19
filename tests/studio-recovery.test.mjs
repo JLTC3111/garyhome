@@ -995,7 +995,7 @@ test('edits made while a slow settings save is pending are retained as the next 
 
 test('slow uploads preserve concurrent text edits and cannot attach photos to a different editor',async t=>{
  const h=await harness(t);
- const add=()=>h.renderer.root.findAllByType('button').find(button=>button.children.includes('Add a property'));
+ const add=()=>h.renderer.root.findAllByType('button').find(button=>button.children.includes('Add new listing'));
  const title=()=>h.renderer.root.findAllByType('input').find(input=>input.props.maxLength===200);
  const input=()=>h.renderer.root.findAllByType('input').find(input=>input.props.type==='file'&&input.props.multiple);
  await act(async()=>{add().props.onClick();});
@@ -1166,7 +1166,7 @@ test('new listing URLs follow the final title, remain stable through translation
  let selected=0;
  const h=await harness(t,{createNodeMock:node=>node.props.name==='listing_url'?{focus(){},select(){selected++;}}:null});
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),url=()=>form().findByProps({name:'listing_url'});
  const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  assert.equal(url().props.readOnly,true);assert.notEqual(url().props.required,true);assert.equal(url().props.onChange,undefined);
@@ -1195,7 +1195,12 @@ test('automatic listing URLs use Vietnamese when English is blank and choose an 
  const h=await harness(t),occupied={...fixture.properties[0],id:'already-used-title-url',slug:'can-ho-dep-o-tay-ho',title_en:'Another listing'};
  h.backend.rows.properties=[...structuredClone(fixture.properties),occupied];await act(async()=>h.site.setContent(previous=>({...previous,properties:[...previous.properties,occupied]})));
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
+ const addListing=h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing'));
+ assert.equal(addListing.props.type,'button');
+ assert.equal(addListing.props['data-auto-animate'],true);
+ assert.match(addListing.props.className,/\bspecular-button\b/);
+ assert.equal(addListing.props.disabled,false);
+ await act(async()=>addListing.props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),url=()=>form().findByProps({name:'listing_url'});
  const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  await act(async()=>field('Property title · Vietnamese').props.onChange({target:{value:'Căn hộ đẹp ở Tây Hồ'}}));
@@ -1236,7 +1241,7 @@ test('automatic listing URL saving avoids a database title collision absent from
  const h=await harness(t),occupied={...fixture.properties[0],id:'server-only-url-collision',slug:'stale-database-title'};
  h.backend.rows.properties=[...structuredClone(fixture.properties),occupied];
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  for(const [label,value] of [['Property title · English','Stale database title'],['Property title · Vietnamese','Tiêu đề mới'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  assert.equal(form().findByProps({name:'listing_url'}).props.value,'https://www.garyhome.vn/homes/stale-database-title');
@@ -1246,7 +1251,7 @@ test('automatic listing URL saving avoids a database title collision absent from
 
 test('a concurrent automatic URL collision retries with a suffix and saves one listing',async t=>{
  const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  for(const [label,value] of [['Property title · English','Concurrent title URL'],['Property title · Vietnamese','Tiêu đề đồng thời'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  h.backend.writeErrors.set('properties',[{code:'23505',message:'duplicate key value violates unique constraint "properties_slug_key"',details:'Key (slug)=(concurrent-title-url) already exists.'}]);
@@ -1257,7 +1262,7 @@ test('a concurrent automatic URL collision retries with a suffix and saves one l
 
 test('a new automatic listing URL does not retry a listing ID uniqueness failure',async t=>{
  const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  for(const [label,value] of [['Property title · English','Listing ID conflict home'],['Property title · Vietnamese','Tin đăng trùng mã'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  await act(async()=>form().findByProps({name:'listing_code'}).props.onChange({target:{value:'GH-999888'}}));
@@ -1270,7 +1275,7 @@ test('a new automatic listing URL does not retry a listing ID uniqueness failure
 
 test('a title edited during first publication keeps its draft and the URL assigned by the completed save',async t=>{
  const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  for(const [label,value] of [['Property title · English','First published title'],['Property title · Vietnamese','Tiêu đề tin đăng'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  await act(async()=>form().findByProps({'aria-label':'External photo URL'}).props.onChange({target:{value:'https://example.invalid/cover.jpg'}}));
@@ -1291,7 +1296,7 @@ test('a title edited during first publication keeps its draft and the URL assign
 test('new listing price ranges survive translation, save both bounds and reopen for editing',async t=>{
  const h=await harness(t);
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'});
  for(const [label,value] of [['Property title · English','Price range home'],['Property title · Vietnamese','Căn hộ khoảng giá'],['Public location / street','Tây Hồ']]){
   await act(async()=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input').props.onChange({target:{value}}));
@@ -1896,6 +1901,22 @@ test('staff can change their own password from the sidebar and clear the first-l
  assert.equal(h.renderer.root.findAllByType('dialog').length,0);
  await h.emit(null);await h.emit(authSession('owner'));
  assert.equal(h.renderer.root.findAllByProps({className:'staff-password-reminder'}).length,0);
+});
+test('staff can close the first-login password reminder during the first five days',async t=>{
+ const h=await harness(t);h.backend.passwordReminder=true;
+ await act(async()=>{await h.site.refreshStaffProfile();});
+ const banner=()=>h.renderer.root.findAllByProps({className:'staff-password-reminder'});
+ assert.equal(banner().length,1);
+ assert.equal(banner()[0].findByProps({className:'icon-button'}).props['aria-label'],'Close password reminder');
+ await act(async()=>h.site.setLanguage('vi'));
+ assert.equal(banner()[0].findByProps({className:'icon-button'}).props['aria-label'],'Đóng lời nhắc đổi mật khẩu');
+ await act(async()=>h.site.setLanguage('en'));
+ await act(async()=>{await banner()[0].findByProps({className:'icon-button'}).props.onClick();await delay(5);});
+ assert.equal(h.backend.passwordCalls.length,0);assert.equal(h.backend.passwordReminder,false);
+ assert.equal(h.backend.rpcCalls.some(c=>c.name==='acknowledge_staff_password_reminder'),true);
+ assert.equal(banner().length,0);
+ await h.emit(null);await h.emit(authSession('owner'));
+ assert.equal(banner().length,0);
 });
 test('profile upload persists a staff-owned path and the sidebar follows the saved photo',async t=>{
  const h=await harness(t);h.backend.upload=deferred();
@@ -2676,7 +2697,7 @@ test('public navigation reveals Orbit after a delay with one accessible status',
 test('admin image uploads retain originals and metadata through cover changes, reordering, saving and reopening',async t=>{
  const h=await harness(t,{role:'admin'});
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),photos=()=>form().findByProps({className:'editor-photo-grid'});
  const picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
  const names=['3-bedroom-apartment-tay-ho-1-2-3.JPG','Căn hộ Tây Hồ (Lake View) 02.jpg','Balcony.JPG'];
@@ -2773,7 +2794,7 @@ test('moving photo 19 to the cover persists through save, refresh and reopening'
 });
 
 test('a timed-out image identifies its full name and can be selected again without losing the draft',async t=>{
- const h=await harness(t,{role:'admin'});await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ const h=await harness(t,{role:'admin'});await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
  const name='3-bedroom-apartment-tay-ho-lake-view-03.JPG',file=jpegFile(name);let pending;
  h.backend.upload=deferred();await act(async()=>{pending=picker().props.onChange({target:{files:[file],value:'selected'}});await delay(5);});
@@ -2786,7 +2807,7 @@ test('a timed-out image identifies its full name and can be selected again witho
 });
 
 test('closing the listing editor stops the remaining files in an image upload batch',async t=>{
- const h=await harness(t);await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ const h=await harness(t);await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const picker=h.renderer.root.findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);h.backend.upload=deferred();let pending;
  await act(async()=>{pending=picker.props.onChange({target:{files:[jpegFile('first.JPG'),jpegFile('second.JPG')],value:'selected'}});await delay(5);});
  assert.equal(h.backend.imageUploads.length,1);await act(async()=>h.renderer.root.findByProps({'aria-label':'Close editor'}).props.onClick());
@@ -2832,7 +2853,7 @@ test('listing thumbnails and titles use the same canonical localized URL and lea
 
 test('listing editor puts Save Listing first and waits for a confirmed write',async t=>{
  const h=await harness(t,{role:'admin'});
- await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add a property')).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'});
  const actions=()=>form().findByProps({className:'editor-actions gw-editor-actions listing-editor-actions'}).findAllByType('button');
  const submit=()=>act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(5);});

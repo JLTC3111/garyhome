@@ -1,0 +1,107 @@
+/* CSS adaptation of the React Bits dual specular rim light. */
+@property --specular-orbit-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 35deg;
+}
+
+@keyframes specular-rim-orbit {
+  from { --specular-orbit-angle: 35deg; }
+  to { --specular-orbit-angle: 395deg; }
+}
+
+html:has(.admin-shell) .admin-page-heading > .button.specular-button {
+  --specular-tint: #80472c;
+  --specular-hover: #703c23;
+  --specular-pressed: #60331e;
+  --specular-ink: #fffaf2;
+  --specular-rim: #ffedc5;
+  --specular-rim-soft: #d6a579;
+  --specular-edge: #a66b43;
+  position: relative;
+  isolation: isolate;
+  min-height: 44px;
+  gap: 10px;
+  border-radius: 10px;
+  background-color: var(--specular-tint);
+  background-image: linear-gradient(145deg, #ffffff14, transparent 55%, #0000000c);
+  border-color: var(--specular-edge);
+  color: var(--specular-ink);
+  box-shadow: inset 0 1px 0 #ffffff20, 0 3px 12px #00000018;
+  font-weight: 600;
+  transition: background-color .2s, box-shadow .2s, transform .15s;
+}
+
+html[data-home-theme="dark"]:has(.admin-shell) .admin-page-heading > .button.specular-button {
+  --specular-tint: #d5ad78;
+  --specular-hover: #e0ba85;
+  --specular-pressed: #c69c64;
+  --specular-ink: #2b2017;
+  --specular-rim: #fff8df;
+  --specular-rim-soft: #ffe1a8;
+  --specular-edge: #98703d;
+}
+
+html:has(.admin-shell) .admin-page-heading > .button.specular-button:not(:disabled):hover {
+  background-color: var(--specular-hover);
+  border-color: var(--specular-edge);
+  color: var(--specular-ink);
+  transform: translateY(-1px);
+}
+
+html:has(.admin-shell) .admin-page-heading > .button.specular-button:not(:disabled):active {
+  background-color: var(--specular-pressed);
+  border-color: var(--specular-edge);
+  transform: scale(.98);
+}
+
+.specular-button::before {
+  --specular-rim-angle: var(--specular-orbit-angle);
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from var(--specular-rim-angle),
+    var(--specular-rim) 0deg, var(--specular-rim-soft) 18deg, transparent 54deg 126deg,
+    var(--specular-rim-soft) 162deg, var(--specular-rim) 180deg,
+    var(--specular-rim-soft) 198deg, transparent 234deg 306deg,
+    var(--specular-rim-soft) 342deg, var(--specular-rim) 360deg);
+  mask: linear-gradient(#fff, #fff) content-box, linear-gradient(#fff, #fff);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.specular-button[data-auto-animate="true"]:not(:disabled)::before {
+  animation: specular-rim-orbit 14s linear infinite;
+}
+
+.specular-button[data-specular-pointer="true"]:hover:not(:disabled)::before {
+  --specular-rim-angle: var(--specular-pointer-angle);
+  animation-play-state: paused;
+}
+
+.specular-button:disabled::before { opacity: 0; }
+.specular-button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 4px; }
+
+@supports not (mask-composite: exclude) {
+  .specular-button::before { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.admin-shell) .admin-page-heading > .button.specular-button { transition: none; transform: none; }
+  html:has(.admin-shell) .admin-page-heading > .button.specular-button:not(:disabled):is(:hover, :active) { transform: none; }
+  .specular-button[data-auto-animate="true"]:not(:disabled)::before { animation: none; }
+  .specular-button[data-specular-pointer="true"]:hover:not(:disabled)::before { --specular-rim-angle: 35deg; }
+}
+
+@media (forced-colors: active) {
+  html:has(.admin-shell) .admin-page-heading > .button.specular-button,
+  html:has(.admin-shell) .admin-page-heading > .button.specular-button:not(:disabled):is(:hover, :active) {
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+  .specular-button::before { display: none; }
+}

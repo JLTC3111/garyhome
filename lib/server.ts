@@ -6,13 +6,38 @@ import { fetchWithDeadline } from "./requests";
 import { ContentReadError, readPublishedContent } from "./public-content";
 import { unstable_cache } from "next/cache";
 
-export function backendConfig() {
+function backendCredentials() {
   const runtime = runtimeEnv as unknown as Record<string, string | undefined>;
+  const value = (name: string) => runtime[name] || process.env[name] || "";
+  const migrationKeys = ["SUPABASE_URL_R2MIGRATION", "SUPABASE_PUBLISHABLE_KEY_R2MIGRATION", "SUPABASE_SECRET_KEY_R2MIGRATION"];
+  const migrationConfigured = migrationKeys.some(name => runtime[name] !== undefined || process.env[name] !== undefined);
+
+  // Netlify supplies the suffixed credentials only to the migration branch.
+  // Select them together, even when one is missing, to avoid using live keys.
+  if (migrationConfigured || value("BRANCH").toLowerCase() === "r2migration") {
+    return {
+      url: value("SUPABASE_URL_R2MIGRATION"),
+      key: value("SUPABASE_PUBLISHABLE_KEY_R2MIGRATION"),
+      secret: value("SUPABASE_SECRET_KEY_R2MIGRATION"),
+    };
+  }
+
   return {
-    url: runtime.SUPABASE_URL || process.env.SUPABASE_URL || "",
-    key: runtime.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "",
+    url: value("SUPABASE_URL"),
+    key: value("SUPABASE_PUBLISHABLE_KEY"),
+    secret: value("SUPABASE_SECRET_KEY") || value("SUPABASE_SERVICE_ROLE_KEY"),
   };
 }
+
+export function backendConfig() {
+  const { url, key } = backendCredentials();
+  return { url, key };
+}
+
+export function backendSecret() {
+  return backendCredentials().secret;
+}
+
 export function mayShowSeedContent() {
   return process.env.NODE_ENV !== "production" && runtimeEnv.VERCEL_ENV !== "production";
 }
@@ -35,10 +60,7 @@ export function publicSupabase(accessToken?: string) {
 // permissions or validated, tightly scoped public intake rules before using
 // this client. The secret is never returned by /api/config.
 export function staffAdminClient() {
-  const runtime = runtimeEnv as unknown as Record<string, string | undefined>;
-  const secret = runtime.SUPABASE_SECRET_KEY || process.env.SUPABASE_SECRET_KEY
-    || runtime.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const { url } = backendConfig();
+  const { url, secret } = backendCredentials();
   return url && secret ? createClient(url, secret, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: (input, init) => fetchWithDeadline(input, init, 10000) },

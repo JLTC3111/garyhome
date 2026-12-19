@@ -1,13 +1,11 @@
 import { readJsonBody, BodyReadError } from "./request-body";
 import { z } from "zod";
-import { backendConfig,publicSupabase,staffAdminClient } from "./server";
-import { runtimeEnv } from "./runtime-env";
+import { backendConfig,backendSecret,publicSupabase,staffAdminClient } from "./server";
 import { LANDLORD_BUCKET,LANDLORD_MAX_FILE,landlordPrepare,landlordFinalise,safeLandlordFilename,landlordMimeExtensions,type UploadPermit } from "./landlords";
 const encoder=new TextEncoder();
-function signingSecret(){return runtimeEnv.SUPABASE_SECRET_KEY||process.env.SUPABASE_SECRET_KEY||runtimeEnv.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||"";}
 const base64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 function unbase64(value:string){return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));}
-async function hmacKey(){const secret=signingSecret();if(!secret)throw new Error("unavailable");return crypto.subtle.importKey("raw",encoder.encode("GaryHome/landlord-upload/v1/"+secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
+async function hmacKey(){const secret=backendSecret();if(!secret)throw new Error("unavailable");return crypto.subtle.importKey("raw",encoder.encode("GaryHome/landlord-upload/v1/"+secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
 export async function signUploadPermit(payload:UploadPermit){const body=base64(encoder.encode(JSON.stringify(payload)));return body+"."+base64(new Uint8Array(await crypto.subtle.sign("HMAC",await hmacKey(),encoder.encode(body))));}
 const permitSchema=z.object({v:z.literal(1),id:z.string().uuid(),expires:z.number().int(),userId:z.string().uuid().nullable(),files:z.array(z.object({id:z.string().uuid(),path:z.string(),name:z.string(),type:z.string(),size:z.number().int()})).max(6)});
 export async function readUploadPermit(token:string):Promise<UploadPermit>{

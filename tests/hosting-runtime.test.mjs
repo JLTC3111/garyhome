@@ -65,6 +65,41 @@ test('an incomplete Node deployment stays unconfigured without constructing Supa
   assert.equal(h.calls.length, 0);
 });
 
+test('R2migration selects its suffixed URL and both keys together', async () => {
+  const values = {
+    SUPABASE_URL: 'https://production.example.invalid',
+    SUPABASE_PUBLISHABLE_KEY: 'production-public-key',
+    SUPABASE_SECRET_KEY: 'production-server-key',
+    SUPABASE_URL_R2MIGRATION: 'https://staging.example.invalid',
+    SUPABASE_PUBLISHABLE_KEY_R2MIGRATION: 'staging-public-key',
+    SUPABASE_SECRET_KEY_R2MIGRATION: 'staging-server-key',
+  };
+  const h = runtime('node', values);
+  const response = await h.config.GET();
+  assert.deepEqual(await response.json(), { url: values.SUPABASE_URL_R2MIGRATION, publishableKey: values.SUPABASE_PUBLISHABLE_KEY_R2MIGRATION, configured: true });
+  const customer = h.server.publicSupabase();
+  const admin = h.server.staffAdminClient();
+  assert.equal(customer.url, values.SUPABASE_URL_R2MIGRATION);
+  assert.equal(customer.key, values.SUPABASE_PUBLISHABLE_KEY_R2MIGRATION);
+  assert.equal(admin.url, values.SUPABASE_URL_R2MIGRATION);
+  assert.equal(admin.key, values.SUPABASE_SECRET_KEY_R2MIGRATION);
+  assert.equal(h.server.backendSecret(), values.SUPABASE_SECRET_KEY_R2MIGRATION);
+});
+
+test('incomplete R2migration configuration cannot inherit production credentials', async () => {
+  const production = { SUPABASE_URL: 'https://production.example.invalid', SUPABASE_PUBLISHABLE_KEY: 'production-public-key', SUPABASE_SECRET_KEY: 'production-server-key' };
+  const partial = runtime('node', { ...production, SUPABASE_URL_R2MIGRATION: 'https://staging.example.invalid' });
+  assert.equal((await (await partial.config.GET()).json()).configured, false);
+  assert.equal(partial.server.publicSupabase(), null);
+  assert.equal(partial.server.staffAdminClient(), null);
+  assert.equal(partial.server.backendSecret(), '');
+  const missing = runtime('node', { ...production, BRANCH: 'R2migration' });
+  assert.equal((await (await missing.config.GET()).json()).configured, false);
+  assert.equal(missing.server.publicSupabase(), null);
+  assert.equal(missing.server.staffAdminClient(), null);
+  assert.equal(missing.server.backendSecret(), '');
+});
+
 
 test('anonymous production data is cached by backend and scope while failures can recover', async () => {
   const h = runtime('node', {NODE_ENV:'production', SUPABASE_URL:'https://project.example.invalid'});

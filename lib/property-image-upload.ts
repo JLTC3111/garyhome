@@ -40,7 +40,7 @@ export async function preparePropertyImage(file: File) {
 export function imageUploadError(error: unknown, language = "en"): string {
   const optimization = imageOptimizationErrorText(error, language);
   if (optimization) return optimization;
-  const issue = error && typeof error === "object" ? error as { name?: unknown; message?: unknown; code?: unknown; status?: unknown; statusCode?: unknown } : {};
+  const issue = error && typeof error === "object" ? error as { name?: unknown; message?: unknown; code?: unknown; status?: unknown; statusCode?: unknown; providerStatus?: unknown; providerCode?: unknown } : {};
   const message = typeof issue.message === "string" ? issue.message : typeof error === "string" ? error : "";
   if (message === sourceTooLarge) return language === "vi" ? "Ảnh gốc phải có dung lượng từ 32 MB trở xuống." : sourceTooLarge;
   if (knownMessages.has(message)) return message;
@@ -48,6 +48,12 @@ export function imageUploadError(error: unknown, language = "en"): string {
   if (code === "r2_not_configured" || code === "r2_setup_required") return language === "vi"
     ? "Kho ảnh R2 chưa sẵn sàng. Kiểm tra cấu hình môi trường thử nghiệm."
     : "R2 photo storage is not ready. Check the staging configuration.";
+  if (code === "r2_upload_unconfirmed" && (issue.providerStatus || issue.providerCode)) {
+    const provider = typeof issue.providerStatus === "number" ? `HTTP ${issue.providerStatus}` : String(issue.providerCode);
+    return language === "vi"
+      ? `Chưa thể xác nhận ảnh trong R2 (${provider}). Hãy thử tải lại cùng tệp.`
+      : `Couldn’t verify the R2 photo (${provider}). Retry the same file.`;
+  }
   if (code === "r2_upload_unconfirmed" || code === "r2_reservation_unavailable" || code === "r2_unavailable" || code === "upload_conflict" || code === "reservation_conflict") return language === "vi"
     ? "Chưa thể xác nhận ảnh trong R2. Hãy kết nối lại và thử tải cùng tệp."
     : "Couldn’t verify the R2 photo. Reconnect and retry the same file.";

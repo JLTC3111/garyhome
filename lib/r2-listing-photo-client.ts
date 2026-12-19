@@ -4,7 +4,7 @@ import type { ListingUploadProgress } from "./listing-file-upload";
 import { fetchWithDeadline, RequestTimeoutError } from "./requests";
 
 class R2ListingUploadError extends Error {
-  constructor(readonly code: string, readonly status?: number) { super(code); this.name = "R2ListingUploadError"; }
+  constructor(readonly code: string, readonly status?: number, readonly providerStatus?: number, readonly providerCode?: string) { super(code); this.name = "R2ListingUploadError"; }
 }
 
 async function sessionHeaders(client: SupabaseClient, expectedUserId: string | undefined, signal: AbortSignal) {
@@ -24,8 +24,10 @@ function samePhoto(value: unknown, expected: R2PlannedListingPhoto) {
 }
 
 async function readResponse(response: Response) {
-  const data = await response.json().catch(()=>null) as {error?: unknown; photo?: unknown} | null;
-  if (!response.ok) throw new R2ListingUploadError(typeof data?.error === "string" ? data.error : "r2_upload_unconfirmed",response.status);
+  const data = await response.json().catch(()=>null) as {error?: unknown; photo?: unknown; providerStatus?: unknown; providerCode?: unknown} | null;
+  if (!response.ok) throw new R2ListingUploadError(typeof data?.error === "string" ? data.error : "r2_upload_unconfirmed",response.status,
+    typeof data?.providerStatus === "number" ? data.providerStatus : undefined,
+    typeof data?.providerCode === "string" && /^[a-z_]+$/.test(data.providerCode) ? data.providerCode : undefined);
   return data?.photo;
 }
 
@@ -45,8 +47,10 @@ export async function uploadR2ListingPhoto(client: SupabaseClient, body: Blob, l
   try { await send(false); }
   catch (error) {
     signal.throwIfAborted();
-    const transient = error instanceof RequestTimeoutError || error instanceof TypeError ||
-      error instanceof R2ListingUploadError && (!error.status || error.status>=500) && ["r2_upload_unconfirmed","r2_upload_timeout","r2_unavailable","r2_reservation_unavailable"].includes(error.code);
+    const providerRejected = error instanceof R2ListingUploadError && !!error.providerStatus &&
+      error.providerStatus < 500 && ![404,408,429].includes(error.providerStatus);
+    const transient = !providerRejected && (error instanceof RequestTimeoutError || error instanceof TypeError ||
+      error instanceof R2ListingUploadError && (!error.status || error.status>=500) && ["r2_upload_unconfirmed","r2_upload_timeout","r2_unavailable","r2_reservation_unavailable"].includes(error.code));
     if (!transient) throw error;
     // The server reserves and verifies the exact object key and bytes. A
     // single bounded retry can reconcile a write whose response was lost.

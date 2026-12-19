@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { AwsClient } from 'aws4fetch';
+import { createR2Adapter } from '../supabase/functions/_shared/storage/r2.mjs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import sharp from 'sharp';
@@ -21,16 +24,16 @@ const path=photoFiles.propertyPhotoStorageKey('room.png','png',revision,listingI
 const credentials={bucket,publicOrigin};
 const migration=readFileSync(new URL('../supabase/migrations/20261219144559_home_r2_listing_photo_pilot.sql',import.meta.url),'utf8');
 
-function serverModule(){
+function serverModule(httpsRequest){
   const source=readFileSync(new URL('../lib/r2-listing-photo-server.ts',import.meta.url),'utf8');
   const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
   const exports={};
   const dependencies={
-    'node:crypto':{createHash},'aws4fetch':{},'../supabase/functions/_shared/storage/r2.mjs':{},
+    'node:crypto':{createHash},'node:https':{request:httpsRequest},'aws4fetch':{AwsClient},'../supabase/functions/_shared/storage/r2.mjs':{createR2Adapter},
     '../supabase/functions/_shared/storage/index.mjs':storageModule,'./property-photo-files':photoFiles,
     './image-filenames':filenames,'./image-optimization.mjs':optimizer,
   };
-  vm.runInNewContext(compiled,{exports,require:id=>{assert.ok(dependencies[id],id);return dependencies[id]},Response,ReadableStream,URL});
+  vm.runInNewContext(compiled,{exports,require:id=>{assert.ok(dependencies[id],id);return dependencies[id]},Response,ReadableStream,URL,Request,Headers,Uint8Array,Buffer});
   return exports;
 }
 
@@ -85,10 +88,48 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
   assert.equal(stored.checkpoint.pending[0].provider,'r2');
 });
 
+test('listing R2 transport sends a signed fixed-length PUT and reads the exact bytes of a larger photo',async()=>{
+  const bytes=Buffer.alloc(171660,0x9a),requests=[];
+  let object;
+  const request=(url,options,callback)=>{
+    const outgoing=new EventEmitter();
+    outgoing.end=body=>{
+      requests.push({url,options,body});
+      const response=new EventEmitter();response.statusCode=200;
+      if(options.method==='PUT'){
+        assert.equal(options.headers['content-length'],String(bytes.length));
+        assert.match(options.headers.authorization,/SignedHeaders=[^,]*content-length;/);
+        assert.equal(options.headers['if-none-match'],'*');
+        assert.deepEqual(body,bytes);object=Buffer.from(body);
+        response.headers={etag:'"fixture-etag"'};
+      }else{
+        assert.equal(body,undefined);
+        response.headers={'content-length':String(object.length),'content-type':'image/webp',etag:'"fixture-etag"'};
+      }
+      response.destroy=error=>response.emit('error',error);
+      callback(response);
+      if(options.method==='GET'){
+        response.emit('data',object.subarray(0,65536));
+        response.emit('data',object.subarray(65536));
+      }
+      response.emit('end');
+    };
+    return outgoing;
+  };
+  const {createListingR2Storage}=serverModule(request);
+  const signal=new AbortController().signal;
+  const storage=createListingR2Storage({...credentials,accountId:'a'.repeat(32),accessKeyId:'fixture-access',secretAccessKey:'fixture-secret'},signal);
+  const ref=storageModule.storageRef('r2',bucket,path);
+  await storage.upload(ref,bytes,{contentType:'image/webp'});
+  assert.equal((await storage.stat(ref)).sizeBytes,bytes.length);
+  assert.deepEqual(Buffer.from(await new Response(await storage.download(ref,{signal})).arrayBuffer()),bytes);
+  assert.deepEqual(requests.map(({options})=>options.method),['PUT','HEAD','GET']);
+});
+
 test('R2 uploads verify exact bytes and recover an acknowledged write without duplicating it',async()=>{
   const {saveR2ListingPhoto,recoverR2ListingPhoto}=serverModule();
   const bytes=await sharp({create:{width:8,height:8,channels:3,background:'#aabbcc'}}).png().toBuffer();
-  let reserved=null,object=null,puts=0;
+  let reserved=null,object=null,puts=0,failPut=true;
   const system={rpc(name,args){assert.equal(name,'home_r2_listing_photo');return {async abortSignal(){
     const p=args.p_payload;
     if(args.p_action==='reserve' && !reserved){reserved={provider:'r2',bucket:p.bucket,object_key:p.path,listing_id:p.listingId,upload_owner:args.p_actor,
@@ -100,17 +141,20 @@ test('R2 uploads verify exact bytes and recover an acknowledged write without du
   const storage={
     publicUrl:ref=>`${publicOrigin}/${ref.key}`,
     async upload(ref,data,options){puts++;assert.equal(ref.bucket,bucket);assert.equal(options.metadata.original_filename,'room.png');
+      if(failPut)throw new storageModule.StorageOperationError('provider_error',411);
       object={bytes:Buffer.from(data),mime:options.contentType};throw new storageModule.StorageOperationError('provider_error');},
-    async stat(){return {sizeBytes:object.bytes.length,contentType:object.mime};},
+    async stat(){if(!object)throw new storageModule.StorageOperationError('not_found',404);return {sizeBytes:object.bytes.length,contentType:object.mime};},
     async download(){return new Response(object.bytes).body;},
   };
   const signal=new AbortController().signal;
   const upload=()=>saveR2ListingPhoto(system,storage,credentials,actor,listingId,path,'room.png','image/png',bytes,signal);
+  await assert.rejects(upload(),{code:'provider_error',status:411});
+  failPut=false;
   const result=await upload();
   assert.equal(result.url,`${publicOrigin}/${path}`);assert.equal(result.provider,'r2');assert.equal(reserved.state,'ready');
   assert.equal(reserved.sha256,createHash('sha256').update(bytes).digest('hex'));
   assert.deepEqual(await upload(),result);
-  assert.equal(puts,1);
+  assert.equal(puts,2);
   assert.deepEqual(await recoverR2ListingPhoto(system,storage,credentials,actor,listingId,path,signal),result);
   object.bytes[object.bytes.length-1] ^= 1;
   await assert.rejects(recoverR2ListingPhoto(system,storage,credentials,actor,listingId,path,signal),{code:'upload_conflict'});
@@ -123,10 +167,10 @@ test('R2 client retries one transient failure with the same reserved key and enc
   }).outputText;
   const body=new Blob(['fixture bytes'],{type:'image/png'});
   const plan={provider:'r2',bucket,path,url:`${publicOrigin}/${path}`,filename:'room.png',bytes:body.size,mime:body.type};
-  const requests=[],progress=[];let failStatus=503;
+  const requests=[],progress=[];let failStatus=503,providerStatus;
   const dependencies={'./requests':{RequestTimeoutError:class extends Error{},async fetchWithDeadline(url,init){
     requests.push({url,init});
-    if(failStatus) { const status=failStatus;failStatus=0;return Response.json({error:'r2_upload_unconfirmed'},{status}); }
+    if(failStatus) { const status=failStatus;failStatus=0;return Response.json({error:'r2_upload_unconfirmed',providerStatus},{status}); }
     return Response.json({photo:plan});
   }}};
   const exports={};vm.runInNewContext(compiled,{exports,require:id=>dependencies[id],Response,Date});
@@ -141,4 +185,7 @@ test('R2 client retries one transient failure with the same reserved key and enc
   failStatus=400;
   await assert.rejects(upload(),{status:400});
   assert.equal(requests.length,3);
+  failStatus=503;providerStatus=411;
+  await assert.rejects(upload(),{status:503,providerStatus:411});
+  assert.equal(requests.length,4);
 });

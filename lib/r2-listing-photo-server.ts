@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { request as httpsRequest } from "node:https";
 import { AwsClient } from "aws4fetch";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createR2Adapter } from "../supabase/functions/_shared/storage/r2.mjs";
@@ -20,11 +21,52 @@ export class R2ListingPhotoError extends Error {
   constructor(readonly code: string, readonly status = 503) { super(code); }
 }
 
+// The listing endpoint has a 500 KB limit. Send its signed bytes through Node
+// HTTPS directly so framework fetch wrappers cannot turn them into an unknown-
+// length stream or cache the HEAD/GET used for verification.
+async function sendSignedListingRequest(input: RequestInfo | URL, signal: AbortSignal): Promise<Response> {
+  if (!(input instanceof Request)) throw new StorageOperationError("invalid_request");
+  const body = input.body ? Buffer.from(await input.arrayBuffer()) : undefined;
+  signal.throwIfAborted();
+  return new Promise((resolve,reject) => {
+    const outgoing = httpsRequest(input.url,{
+      method:input.method,headers:Object.fromEntries(input.headers),signal,
+    },incoming => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      incoming.on("data",(chunk: Buffer) => {
+        size += chunk.length;
+        if (size > propertyPhoto.maxBytes) {
+          incoming.destroy(new Error("R2 response exceeded the listing photo limit"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      incoming.once("error",reject);
+      incoming.once("aborted",()=>reject(new Error("R2 response interrupted")));
+      incoming.once("end",() => {
+        try {
+          const status = incoming.statusCode ?? 502;
+          const headers = new Headers();
+          for (const [name,value] of Object.entries(incoming.headers)) {
+            if (Array.isArray(value)) value.forEach(item=>headers.append(name,item));
+            else if (value !== undefined) headers.set(name,value);
+          }
+          const empty = input.method === "HEAD" || [204,205,304].includes(status);
+          resolve(new Response(empty?null:new Uint8Array(Buffer.concat(chunks)),{status,headers}));
+        } catch (error) { reject(error); }
+      });
+    });
+    outgoing.once("error",reject);
+    outgoing.end(body);
+  });
+}
+
 export function createListingR2Storage(credentials: R2ListingPhotoCredentials, signal: AbortSignal) {
   const signer = new AwsClient({ accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey, service: "s3", region: "auto", retries: 0 });
   return createStorage({
     adapters: {r2:createR2Adapter({accountId:credentials.accountId,signer,
-      publicOrigins:{[credentials.bucket]:credentials.publicOrigin},fetcher:(input,init)=>fetch(input,{...init,signal})})},
+      publicOrigins:{[credentials.bucket]:credentials.publicOrigin},fetcher:input=>sendSignedListingRequest(input,signal)})},
     buckets: [{provider:"r2",bucket:credentials.bucket,publicRead:true}],
   });
 }
@@ -108,6 +150,7 @@ export async function saveR2ListingPhoto(system: SupabaseClient, storage: Storag
   const photo = checkedRecord(await record(system,actor,"reserve",{...identity,publicOrigin:credentials.publicOrigin,filename,mime,bytes:bytes.length,sha256},signal),
     credentials,actor,listingId,path,storage);
   signal.throwIfAborted();
+  let writeError: StorageOperationError | undefined;
   if (photo.state !== "ready") {
     try {
       await storage.upload(storageRef("r2",credentials.bucket,path),bytes,{contentType:mime,cacheSeconds:Number(PROPERTY_IMAGE_CACHE_SECONDS),metadata:{original_filename:filename}});
@@ -116,9 +159,16 @@ export async function saveR2ListingPhoto(system: SupabaseClient, storage: Storag
       // An acknowledged response can be lost. Reconcile the exact reserved
       // object's bytes before allowing it to appear in the gallery.
       if (!(error instanceof StorageOperationError) || !["conflict","provider_error","invalid_response"].includes(error.code)) throw error;
+      if (error.code !== "conflict") writeError = error;
     }
   }
-  return confirmPhoto(system,storage,credentials,photo,signal);
+  try { return await confirmPhoto(system,storage,credentials,photo,signal); }
+  catch (error) {
+    // Keep the PUT rejection if reconciliation cannot find/read the object.
+    // A subsequent HEAD failure must not conceal the original provider status.
+    if (writeError && error instanceof StorageOperationError) throw writeError;
+    throw error;
+  }
 }
 
 export async function recoverR2ListingPhoto(system: SupabaseClient, storage: StorageAdapter, credentials: R2ListingPhotoCredentials,

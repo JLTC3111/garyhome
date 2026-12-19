@@ -39,7 +39,11 @@ async function handle(req: Request, recover: boolean) {
     if (error instanceof StaffRequestError) return json({error:error.status===401?"session_expired":error.status===403?"forbidden":"r2_unavailable"},error.status);
     if (error instanceof BodyReadError) return json({error:error.status===413?"invalid_photo_size":"invalid_photo"},error.status);
     if (error instanceof RequestTimeoutError) return json({error:"r2_upload_timeout"},504);
-    if (error instanceof StorageOperationError && error.code==="conflict") return json({error:"upload_conflict"},409);
+    if (error instanceof StorageOperationError) {
+      if (error.code==="conflict") return json({error:"upload_conflict"},409);
+      console.warn("[Gary Home R2] Storage operation failed",{code:error.code,status:error.status});
+      return json({error:"r2_upload_unconfirmed",providerCode:error.code,providerStatus:error.status},503);
+    }
     return json({error:"r2_upload_unconfirmed"},503);
   }
 }

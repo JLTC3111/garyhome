@@ -193,6 +193,7 @@ test('cancellation during optimization stops before planning or transport',async
 
 test('upload errors distinguish permissions, authentication, size, type and connection timeouts',t=>{
  const h=harness(t);
+ assert.match(h.imageUploadError({code:'r2_upload_unconfirmed',providerStatus:411}),/HTTP 411/);
  for(const [error,pattern] of [
   [{status:413},/Storage rejected the optimized photo size/],[{code:'InvalidMimeType'},/not a supported image/],
   [{statusCode:'401'},/sign-in expired/],[{status:403},/permission to upload/],[{code:'42501'},/permission to upload/],

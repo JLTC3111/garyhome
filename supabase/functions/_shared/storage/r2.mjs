@@ -125,7 +125,8 @@ export function createR2Adapter({accountId, signer, fetcher = fetch, publicOrigi
       const size = body instanceof Blob ? body.size : body instanceof ArrayBuffer || ArrayBuffer.isView(body) ? body.byteLength : null;
       if (size === null) throw new StorageOperationError('unsupported_operation');
       if (size > singlePutLimit) throw new StorageOperationError('file_too_large');
-      const response = await request(objectUrl(ref), {method: 'PUT', headers: uploadHeaders(options), body});
+      const headers = {...uploadHeaders(options), 'content-length': String(size)};
+      const response = await request(objectUrl(ref), {method: 'PUT', headers, body});
       if (response.status !== 200) throw new StorageOperationError('invalid_response');
       const etag = response.headers.get('etag');
       if (!etag) throw new StorageOperationError('invalid_response');

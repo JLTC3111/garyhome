@@ -115,6 +115,7 @@ test('R2 direct operations sign real S3 requests, preserve keys, and protect exi
   assert.equal(uploaded.ref.key, photo.key);
   assert.match(uploaded.etag, /^"[a-f0-9]{32}"$/);
   assert.equal(requests[0].headers.get('x-amz-meta-source'), 'fixture');
+  assert.equal(requests[0].headers.get('content-length'),String(bytes.length));
   const encodedWords = requests[0].headers.get('x-amz-meta-original_filename').split(' ');
   assert(encodedWords.every(word => word.length <= 75 && /^=\?UTF-8\?B\?.+\?=$/.test(word)));
   assert.equal(encodedWords.map(word => Buffer.from(word.slice(10, -2), 'base64').toString('utf8')).join(''), originalFilename);

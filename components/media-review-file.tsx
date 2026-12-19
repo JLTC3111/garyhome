@@ -2,7 +2,8 @@
 
 import {useEffect,useId,useRef,useState,type ReactNode} from "react";
 import {Eye,FileImage,Film,X} from "lucide-react";
-import {PROPERTY_IMAGE_ORIGIN} from "@/lib/property-photo-files";
+import {listingMediaPublicUrl} from "@/lib/property-photo-files";
+import {browserBackendConfig} from "@/lib/browser-client";
 import {MediaActionButton} from "./media-selection";
 import {useSite} from "./site-context";
 
@@ -20,16 +21,9 @@ function fileFormat(file:ReviewFile) {
   return (mimeFormat||extension||"").toUpperCase();
 }
 
-function previewURL(file:ReviewFile) {
-  const parts=file.path.split("/");
-  if(!["property-media","listing-videos"].includes(file.bucket)||
-    parts.some(part=>!part||part==="."||part===".."||/[\\\u0000-\u001f\u007f]/.test(part)))return null;
-  return PROPERTY_IMAGE_ORIGIN+"/storage/v1/object/public/"+file.bucket+"/"+parts.map(encodeURIComponent).join("/");
-}
-
 function MediaThumbnail({file,filename,available}: {file:ReviewFile;filename:string;available:boolean}) {
-  const {t}=useSite();
-  const url=available?previewURL(file):null;
+  const {t,client}=useSite();
+  const url=available?listingMediaPublicUrl(browserBackendConfig(client)?.url,file.bucket,file.path):null;
   const isVideo=file.bucket==="listing-videos"||file.mime?.startsWith("video/");
   const [videoInView,setVideoInView]=useState(false);
   const [thumbnailFailed,setThumbnailFailed]=useState(false);

@@ -4,7 +4,7 @@
 
 | Application | Upload policy | Delivery |
 | --- | --- | --- |
-| Home property-media | Browser source up to 32 MiB, with a 50 megapixel JPEG limit. The first rendition that meets the quality checks and 500,000-byte finished-file cap is used. The long edge starts at up to 1,920 px and steps down as needed. | Serve covers, thumbnails, and full-size views directly from the stored public object. Resolve old Supabase transformation URLs at display and SEO boundaries. |
+| Home property-media | Browser source up to 32 MiB, with a 50 megapixel JPEG limit. The first rendition that meets the quality checks and 500,000-byte finished-file cap is used. Protected still PNGs can retain their exact original bytes up to 2,500,000 bytes. The long edge starts at up to 1,920 px and steps down as needed. | Serve covers, thumbnails, and full-size views directly from the stored public object. Resolve old Supabase transformation URLs at display and SEO boundaries. |
 | Home staff avatars | Source up to 2 MiB. Aim for 45 KB, with a 100 KB cap and a long edge up to 384 px. | Retain the immutable per-upload URL and the current avatar visibility. |
 | Visa editorial media | Source up to 5 MiB. Aim for 300 KB, with a 650 KB cap and a long edge up to 2400 px. | Keep lazy article cards and the five-minute public Storage browser TTL. |
 | Visa avatars | Keep the 384 px square crop and zoom controls. Encode toward 45 KB, with a 100 KB cap. | Keep the existing private bucket and short-lived signed previews. Use lazy images in the staff roster. |
@@ -30,7 +30,7 @@ The exact stress-photo regression checks the original file by SHA-256. Run it wi
 
 | Bucket | Current repository limit | Proposed after the pilot |
 | --- | ---: | ---: |
-| Home property-media | 8 MiB | 500,000 bytes. Keep 8 MiB until larger originals needed by the same-byte rename and rollback flows have been handled. |
+| Home property-media | 8 MiB | 2,500,000 bytes to accommodate protected PNG originals. Keep 8 MiB until larger originals needed by the same-byte rename and rollback flows have been handled. |
 | Home staff-avatars | 2 MiB | 100,000 bytes, after verifying every writer and rollback source. |
 | Visa gary-cms-media | 5 MiB | 650,000 bytes after completing or retiring oversize pending reservations. |
 | Visa gary-visa-avatars | 5 MiB | 100,000 bytes after the browser rollout. The avatar endpoint should enforce the same cap at that point. |

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArchiveRestore, ChevronLeft, ChevronRight, Database, Eye, FileCheck2, FileClock, Files, FolderSearch,
   History, ListTree, LoaderCircle, LockKeyhole, LockKeyholeOpen, RefreshCw, Search, Shield, Trash2, type LucideIcon } from "lucide-react";
-import { PROPERTY_IMAGE_ORIGIN } from "@/lib/property-photo-files";
+import { listingMediaPublicUrl } from "@/lib/property-photo-files";
+import { browserBackendConfig } from "@/lib/browser-client";
 import { observationCycle, observationFinished, verifyObservationCycle, type Observation, type ObservationStep } from "@/lib/home-media-observation";
 import { cancelTrashRun, isTrashTarget, makeTrashRun, matchingTrashTargets, mediaRequestTimeoutMs, pendingTrashRequest, processTrashRun,
   readTrashRun, reconcilePausedTrashRun, restorePreviousTrashRun, sameTrashTarget, settlePausedTrashItem,
@@ -135,11 +136,10 @@ function observationIssueCode(issue:unknown) {
 }
 
 function MediaFilePreview({bucket,path,filename}:{bucket:string;path:string;filename:string}) {
-  const {t}=useSite();
+  const {t,client}=useSite();
   const [open,setOpen]=useState(false),[failed,setFailed]=useState(false);
-  const parts=path.split("/");
-  if(!["property-media","listing-videos"].includes(bucket)||parts.some(part=>!part||part==="."||part===".."))return null;
-  const url=`${PROPERTY_IMAGE_ORIGIN}/storage/v1/object/public/${bucket}/${parts.map(encodeURIComponent).join("/")}`;
+  const url=listingMediaPublicUrl(browserBackendConfig(client)?.url,bucket,path);
+  if(!url)return null;
   const label=t(`Preview ${filename}`,`Xem trước ${filename}`);
   return <details className="storage-file-detail" onToggle={event=>{setOpen(event.currentTarget.open);setFailed(false);}}>
     <summary aria-label={label}><Eye size={15} aria-hidden="true"/>{t("Preview file","Xem trước tệp")}</summary>
@@ -240,7 +240,7 @@ function mediaMessage(issue:unknown,t:ReturnType<typeof useSite>["t"]) {
 export function StorageMediaManagement({latest,onListingRestored,visible,recovery,unsavedCount=0}: {
   latest:ListingDeletion|null;onListingRestored:()=>void;visible:boolean;recovery?:ReactNode;unsavedCount?:number;
 }) {
-  const {editorTask,language,t,notice,user}=useSite();
+  const {editorTask,language,t,notice,user,client}=useSite();
   const [report,setReport]=useState<MediaReport|null>(null),[open,setOpen]=useState(false);
   const [overviewLoading,setOverviewLoading]=useState(false),[overviewError,setOverviewError]=useState("");
   const overviewRead=useRef(0);
@@ -600,7 +600,7 @@ export function StorageMediaManagement({latest,onListingRestored,visible,recover
         }catch{/* Resume revalidates the live manifest if this browser cannot update its checkpoint. */}
         if(result.listingId)onListingRestored();
         trashSelection.remove([item.id]);
-        setRestoredHref(PROPERTY_IMAGE_ORIGIN+"/storage/v1/object/public/"+item.bucket+"/"+item.name.split("/").map(encodeURIComponent).join("/"));
+        setRestoredHref(listingMediaPublicUrl(browserBackendConfig(client)?.url,item.bucket,item.name)||"");
         confirmed=result.listingId?t("Listing media and metadata restored.","Đã khôi phục tệp và siêu dữ liệu của tin đăng."):
           t("File kept in Storage.","Đã giữ tệp trong kho lưu trữ.");
       }else{

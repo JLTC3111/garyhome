@@ -11,6 +11,7 @@ import * as trash from '../lib/home-media-trash.ts';
 import * as observationWorkflow from '../lib/home-media-observation.ts';
 import * as storageMedia from '../lib/home-media-request.ts';
 import * as requests from '../lib/requests.ts';
+import * as propertyPhotoFiles from '../lib/property-photo-files.ts';
 import { createMediaCleanup } from '../supabase/functions/media-orphan-cleanup/worker.mjs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -55,7 +56,8 @@ function load(name, mocks, context) {
       ['./gallery-recovery-panel','./media-review-file','./storage-media-controls','./hold-to-delete-button','./hold-to-confirm'].includes(id)?load(id.slice(2),mocks,context):
       id==='./content-image'?{ContentImage:props=>React.createElement('img',props)}:
       id==='./delete-confirmation'?{DeleteConfirmation:props=>React.createElement('dialog',props)}:
-      id==='@/lib/property-photo-files'?mocks[id]??{PROPERTY_IMAGE_ORIGIN:'https://fixture.example'}:mocks[id] ?? require(id), module);
+      id==='@/lib/property-photo-files'?{...propertyPhotoFiles,...mocks[id]}:
+      id==='@/lib/browser-client'?mocks[id]??{browserBackendConfig:()=>({url:'https://fixture.example'})}:mocks[id] ?? require(id), module);
   return module.exports;
 }
 
@@ -737,13 +739,16 @@ test('selected deletion confirms the live manifest and dispatches each eligible 
   }};}};
   const {POST}=load('storage-media-route',{
     '@/lib/server':{backendConfig:()=>({url:origin,key:'fixture-public'})},
-    '@/lib/property-photo-files':{PROPERTY_IMAGE_ORIGIN:origin},
+    '@/lib/property-photo-files':{PROPERTY_IMAGE_ORIGIN:'https://production.example.invalid'},
     '@/lib/staff-server':{StaffRequestError:class extends Error{},staffRequest:async req=>{
       assert.equal(req.headers.get('authorization'),'Bearer owner-fixture');
       return {db,role:'owner'};
     }},
     '@/lib/home-media-request':storageMedia,'@/lib/requests':requests,
-  },vm.createContext({URL,Response,fetch:(url,init)=>worker(new Request(url,init))}));
+  },vm.createContext({URL,Response,fetch:(url,init)=>{
+    assert.equal(new URL(url).origin,origin);
+    return worker(new Request(url,init));
+  }}));
   const context=vm.createContext({
     Date,Error,AbortController,performance,setTimeout,clearTimeout,setInterval,clearInterval,
     localStorage:{getItem:k=>store.get(k)??null,setItem:(k,value)=>store.set(k,value)},

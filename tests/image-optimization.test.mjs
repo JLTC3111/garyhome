@@ -207,15 +207,16 @@ test('an ICC-tagged image under the byte cap still fits the 1920 px bound',async
   assert.deepEqual([result.width,result.height],[1920,785]);
 });
 
-test('listing PNGs that need their embedded metadata can retain larger dimensions within the byte cap',async()=>{
-  const bytes=await sharp({create:{width:2200,height:900,channels:4,background:'#745c46'}}).withIccProfile('p3').png().toBuffer();
-  const file=new File([bytes],'listing.png',{type:'image/png'});
+test('protected listing PNGs can retain larger dimensions and their exact bytes up to 2.5 MB',async()=>{
+  const file=await photo({width:2000,height:300,alpha:true,metadata:input=>input.withIccProfile('p3')});
+  const bytes=Buffer.from(await file.arrayBuffer());
   assert.ok(imageDetails(bytes).protectedMetadata);
+  assert.ok(file.size>propertyPhoto.maxBytes&&file.size<=propertyPhoto.protectedPngMaxBytes, `Fixture has ${file.size} bytes`);
   const win=rasterEnvironment({onEncode:()=>assert.fail('protected PNG was re-encoded')});
   const result=await optimizeImage(file,propertyPhoto,{win});
-  assert.deepEqual([result.contentType,result.width,result.height],['image/png',2200,900]);
+  assert.deepEqual([result.contentType,result.width,result.height],['image/png',2000,300]);
   assert.deepEqual(Buffer.from(await result.body.arrayBuffer()),bytes);
-  await assert.rejects(optimizeImage(file,{...propertyPhoto,maxBytes:bytes.length-1},{win}),{code:'IMAGE_METADATA'});
+  await assert.rejects(optimizeImage(file,{...propertyPhoto,protectedPngMaxBytes:bytes.length-1},{win}),{code:'IMAGE_METADATA'});
 });
 
 const regressionPng=process.env.GARY_HOME_REGRESSION_PNG;

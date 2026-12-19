@@ -62,6 +62,15 @@ export function propertyPhotoUrl(origin: string, key: string) {
   return origin + publicPhotoRoot + key.split("/").map(encodeURIComponent).join("/");
 }
 
+export function listingMediaPublicUrl(backendUrl: string | undefined, bucket: string, path: string): string | null {
+  if (!backendUrl || !URL.canParse(backendUrl) || ![PROPERTY_IMAGE_BUCKET, "listing-videos"].includes(bucket)) return null;
+  const parts = path.split("/");
+  if (parts.some(part => !part || part === "." || part === ".." || /[\\\u0000-\u001f\u007f]/.test(part))) return null;
+  const backend = new URL(backendUrl);
+  if (!/^https?:$/.test(backend.protocol) || backend.username || backend.password) return null;
+  return `${backend.origin}/storage/v1/object/public/${bucket}/${parts.map(encodeURIComponent).join("/")}`;
+}
+
 export function replacePropertyPhotoUrl(source:string, origin:string, oldKey:string, newUrl:string) {
   if (propertyPhotoPath(source,origin)!==oldKey) return source;
   const canonical = source.startsWith(origin+renderedPhotoRoot)

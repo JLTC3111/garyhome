@@ -1,5 +1,4 @@
 import { backendConfig } from "@/lib/server";
-import { PROPERTY_IMAGE_ORIGIN } from "@/lib/property-photo-files";
 import { staffRequest, StaffRequestError } from "@/lib/staff-server";
 import { request, RequestTimeoutError } from "@/lib/requests";
 import { executeStorageMedia, storageMediaActions } from "@/lib/home-media-request";
@@ -11,7 +10,9 @@ export async function POST(req:Request) {
   try {
     return await request(async signal=>{
       const {url,key}=backendConfig();
-      if(!key||!URL.canParse(url)||new URL(url).origin!==PROPERTY_IMAGE_ORIGIN) return json({error:"backend_config"},503);
+      const backend=URL.canParse(url)?new URL(url):null;
+      // Forward the verified owner's session only to this deployment's configured backend.
+      if(!key||!backend||backend.protocol!=="https:"||backend.username||backend.password) return json({error:"backend_config"},503);
       const {db,role}=await staffRequest(req,signal);
       if(role!=="owner")return json({error:"forbidden"},403);
       const raw:unknown=await req.json().catch(()=>null);
@@ -19,7 +20,7 @@ export async function POST(req:Request) {
       const input=raw as Record<string,unknown>;
       if(typeof input.action!=="string"||!storageMediaActions.has(input.action))
         return json({error:"invalid_request"},400);
-      const response=await executeStorageMedia(db,{...input,action:input.action},signal,()=>fetch(PROPERTY_IMAGE_ORIGIN+"/functions/v1/media-orphan-cleanup",{
+      const response=await executeStorageMedia(db,{...input,action:input.action},signal,()=>fetch(new URL("/functions/v1/media-orphan-cleanup",backend).href,{
         method:"POST",signal,redirect:"error",cache:"no-store",headers:{
           Authorization:req.headers.get("authorization")!,apikey:key,"Content-Type":"application/json",
         },body:JSON.stringify({action:input.action==="worker_status"?"health":input.action,id:input.id,offset:input.offset,

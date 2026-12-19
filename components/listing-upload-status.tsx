@@ -41,8 +41,8 @@ export function ListingUploadStatus({ progress, filename, cancel }: { progress: 
 
 export type ListingPhotoUploadProgress = PropertyImageUploadProgress | { phase: "done"; count: number } | { phase: "error"; percent?: number; failed?: number; total?: number };
 
-export function ListingPhotoUploadStatus({ progress, filename, cancel }: {
-  progress: ListingPhotoUploadProgress; filename: string; cancel: () => void;
+export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileCount, cancel }: {
+  progress: ListingPhotoUploadProgress; filename: string; fileNumber?:number; fileCount?:number; cancel: () => void;
 }) {
   const text = useStudioText();
   const { t } = useSite();
@@ -51,10 +51,12 @@ export function ListingPhotoUploadStatus({ progress, filename, cancel }: {
   const { elapsed, idle, remaining } = useUploadTiming(transfer);
   const percent = phase === "done" ? 100 : phase === "uploading" || phase === "error" ? progress.percent : undefined;
   const hasProgress = phase !== "done" && (phase !== "error" || percent !== undefined);
+  const indeterminate = hasProgress && (percent === undefined || (phase === "uploading" && percent === 0));
   const label = {
     preparing: t(`Preparing upload for ${filename}…`, `Đang chuẩn bị tải ảnh ${filename}…`),
     optimizing: t(`Optimizing ${filename}…`, `Đang tối ưu ảnh ${filename}…`),
     uploading: text("Uploading {filename}", { filename }),
+    verifying: t(`Storing and verifying ${filename}…`, `Đang lưu và xác minh ảnh ${filename}…`),
     done: phase === "done" ? t(progress.count === 1 ? "Photo uploaded" : `${progress.count} photos uploaded`, `Đã tải lên ${progress.count} ảnh`) : "",
     error: phase === "error" && progress.failed !== undefined ? t(`${progress.failed} of ${progress.total} photos need retry`, `${progress.failed}/${progress.total} ảnh cần tải lại`) : t(`Couldn’t upload ${filename}`, `Không thể tải ảnh ${filename} lên`),
   }[phase];
@@ -62,12 +64,13 @@ export function ListingPhotoUploadStatus({ progress, filename, cancel }: {
   return <div className="listing-upload-status listing-photo-upload" data-phase={phase}>
     <div className="listing-photo-upload-row">
       <p role="status">{label}</p>
+      {phase!=="done"&&phase!=="error"&&fileNumber&&fileCount&&fileCount>1&&<span className="small muted">{t(`Photo ${fileNumber} of ${fileCount}`,`Ảnh ${fileNumber}/${fileCount}`)}</span>}
       {phase !== "done" && percent !== undefined && <span className="listing-photo-upload-percent" aria-hidden="true">{percent}%</span>}
       {transfer && <span className="small muted">{text("Elapsed time")} · {elapsed} {text("seconds")}</span>}
       {phase !== "done" && phase !== "error" && <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>}
     </div>
-    <div className="listing-photo-upload-bar" role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
-      aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress?percent:undefined}>
+    <div className="listing-photo-upload-bar" data-indeterminate={indeterminate||undefined} role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
+      aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress&&!indeterminate?percent:undefined}>
       <span style={{ transform: `scaleX(${(percent ?? 0) / 100})` }}/>
       <Check className="listing-photo-upload-check" size={20} strokeWidth={2.5} aria-hidden="true"/>
     </div>

@@ -189,3 +189,36 @@ test('R2 client retries one transient failure with the same reserved key and enc
   await assert.rejects(upload(),{status:503,providerStatus:411});
   assert.equal(requests.length,4);
 });
+
+
+test('R2 browser uploads report real transferred bytes and verification before completing',async()=>{
+  const compiled=ts.transpileModule(readFileSync(new URL('../lib/r2-listing-photo-client.ts',import.meta.url),'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  const body=new Blob([new Uint8Array(100)],{type:'image/png'});
+  const plan={provider:'r2',bucket,path,url:`${publicOrigin}/${path}`,filename:'room.png',bytes:body.size,mime:body.type};
+  const requests=[],progress=[];
+  class XHR {
+    constructor(){this.upload={};this.headers={};requests.push(this);}
+    open(method,url){this.method=method;this.url=url;}
+    setRequestHeader(name,value){this.headers[name]=value;}
+    send(value){this.body=value;}
+    abort(){this.onabort();}
+  }
+  const dependencies={'./requests':{RequestTimeoutError:class extends Error{},fetchWithDeadline:()=>assert.fail('browser PUT should report XHR progress')}};
+  const exports={};vm.runInNewContext(compiled,{exports,require:id=>dependencies[id],Response,Date,XMLHttpRequest:XHR});
+  const client={auth:{async getSession(){return {data:{session:{access_token:'fixture',user:{id:actor}}}};}}};
+  const controller=new AbortController();
+  const pending=exports.uploadR2ListingPhoto(client,body,listingId,plan,actor,controller.signal,state=>progress.push(state));
+  await new Promise(resolve=>setImmediate(resolve));
+  const xhr=requests[0];assert.equal(xhr.body,body);assert.equal(xhr.method,'PUT');assert.equal(xhr.headers['X-Gary-Photo-Key'],path);
+  xhr.upload.onprogress({loaded:35});
+  assert.equal(progress.at(-1).percent,35);assert.equal(progress.at(-1).bytes,35);
+  xhr.upload.onload();assert.equal(progress.at(-1).phase,'verifying');
+  xhr.status=200;xhr.responseText=JSON.stringify({photo:plan});xhr.onload();
+  assert.equal(await pending,plan.url);assert.equal(progress.at(-1).percent,100);
+  const cancelled=new AbortController();
+  const cancelledUpload=exports.uploadR2ListingPhoto(client,body,listingId,plan,actor,cancelled.signal,()=>{});
+  await new Promise(resolve=>setImmediate(resolve));cancelled.abort();
+  await assert.rejects(cancelledUpload,{name:'AbortError'});assert.equal(requests.length,2);
+});

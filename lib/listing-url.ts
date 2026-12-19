@@ -21,6 +21,15 @@ export function publishedListingUrl(property: Pick<Property, "slug" | "status" |
   return url.href;
 }
 
+export function studioListingLink(property: Pick<Property, "id" | "slug" | "status" | "listing_type" | "availability">, language: Language, origins: { public: string; staff: string }) {
+  const href = publishedListingUrl(property, language, origins.public);
+  if (href) return {href, preview: false};
+  if (property.status !== "draft" || !property.id) return;
+  const url = new URL("/admin", origins.staff);
+  url.searchParams.set("preview", property.id);
+  return {href: url.href, preview: true};
+}
+
 function addressWords(value: string): string {
   return value.normalize("NFKD").toLowerCase().replace(/đ/g, "d")
     .replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

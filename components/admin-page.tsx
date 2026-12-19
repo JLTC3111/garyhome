@@ -30,7 +30,8 @@ import { useStudioText } from "./use-studio-text";
 import { PropertyPriceFields } from "./property-price-fields";
 import { PublicUrlField } from "./public-url-field";
 import { ListingUrlField } from "./listing-url-field";
-import { generateListingSlug, isListingUrlAutomatic, publishedListingUrl } from "@/lib/listing-url";
+import { StaffListingPreview } from "./staff-listing-preview";
+import { generateListingSlug, isListingUrlAutomatic, studioListingLink } from "@/lib/listing-url";
 import { PropertyVideoField } from "./property-video-field";
 import { PropertyPhotoGrid } from "./property-photo-grid";
 import { addImageFilename, imageFilename, imageFilenameKey, imageOriginalFilename, pruneImageFilenames } from "@/lib/image-filenames";
@@ -81,8 +82,11 @@ const tabs:[Tab,string,typeof Building2][]=[["overview","Overview",LayoutDashboa
 const amenityOptions=Object.keys(AMENITIES);
 const emptyProperty=():Property=>({id:crypto.randomUUID(),slug:"",title_en:"",title_vi:"",description_en:"",description_vi:"",district_slug:"tay-ho",address:"",price:null,price_max:null,price_vnd:null,price_vnd_max:null,currency:"USD",listing_type:"rent",property_type:"Apartment",bedrooms:1,bathrooms:null,area_sqm:null,amenities:[],images:[],featured:false,status:"draft",availability:"on_request",source_url:null,sort_order:100,created_at:new Date().toISOString(),updated_at:new Date().toISOString()});
 
-export function AdminPage() {
-  const {user,editor,demo}=useSite();
+export function AdminPage({previewId}:{previewId?:string}={}) {
+  const {user,editor,demo,sessionResolved,sessionPhase}=useSite();
+  if(previewId&&!demo&&user&&editor&&sessionResolved&&sessionPhase==="ready"){
+    return <StaffListingPreview key={`${user.id}:${previewId}`} listingId={previewId}/>;
+  }
   const workspace=demo?"preview":user&&editor?user.id:"signed-out";
   return <AdminWorkspace key={workspace}/>;
 }
@@ -354,12 +358,12 @@ function AdminWorkspace() {
       else record={...record,listing_code:code||previewListingId(content.properties)};
       if(actor!==currentAccount.current)return;
       gallery.confirm(p,record);
-      const listingHref=demo?undefined:publishedListingUrl(record,language,site.portalOrigins.public);
+      const listingLink=demo?undefined:studioListingLink(record,language,site.portalOrigins);
       setNewPropertyId(previous=>previous===p.id?null:previous);setContent(previous=>({...previous,properties:previous.properties.some(x=>x.id===p.id)?previous.properties.map(x=>x.id===p.id?record:x):[...previous.properties,record]}));setEditing(previous=>previous===p?null:previous?.id===p.id?{...previous,updated_at:record.updated_at,slug:previous.slug===p.slug?record.slug:previous.slug,author_id:previous.author_id===p.author_id?record.author_id:previous.author_id,listing_code:previous.listing_code===p.listing_code?record.listing_code:previous.listing_code}:previous);notice(demo ? text("Property saved in this browser’s CMS preview.") : record.status === "published"
         ? site.t("Published listing saved.", "Đã lưu tin đăng đã xuất bản.")
         : record.status === "archived" ? site.t("Listing archived.", "Đã lưu trữ tin đăng.")
           : saved?.status === "published" ? site.t("Listing unpublished.", "Đã gỡ tin đăng.") : site.t("Listing draft saved.", "Đã lưu bản nháp tin đăng."), "success",
-          listingHref ? {label:site.t("View listing", "Xem tin đăng"),run:()=>window.open(listingHref,"_blank","noopener,noreferrer")} : undefined);
+          listingLink ? {label:listingLink.preview?site.t("Preview listing", "Xem trước tin đăng"):site.t("View listing", "Xem tin đăng"),run:()=>window.open(listingLink.href,"_blank","noopener,noreferrer")} : undefined);
     }catch(e){if(actor===currentAccount.current)setError(e instanceof Error?e.message:"Couldn’t save property.");}finally{propertySaveFlight.current=false;if(actor===currentAccount.current)setBusy(false);}
   }
   async function restoreSavedPhotos(p:Property,photos:SavedPhotoRemoval[],working:WorkingPhotoRemoval[]) {
@@ -588,8 +592,9 @@ function AdminWorkspace() {
   {tab==="properties"&&<section className="admin-panel"><div className="admin-table-tools listing-search-tools"><label><Search size={17}/><input placeholder={text("Search an ID, title or address…")} value={query} onChange={e=>setQuery(e.target.value)}/></label></div><div className="admin-table-scroll"><table className="admin-table admin-table--listings"><thead><tr><th>{text("Property")}</th><th>{text("Neighbourhood")}</th><th aria-sort={priceSort==="low"?"ascending":priceSort==="high"?"descending":"none"}><span className="listing-column-label">{text("Price")}<ListingPriceFilter sort={priceSort} min={priceMin} max={priceMax} currency={site.currency} onSort={setPriceSort} onMin={setPriceMin} onMax={setPriceMax} onReset={()=>{setPriceSort("");setPriceMin("");setPriceMax("");}} text={text}/></span></th><th><span className="listing-column-label">{text("Status")}<ListingStatusFilter status={status} onStatus={setStatus} text={text}/></span></th><th>{text("Created")}</th><th>{text("Posted by")}</th><th>{text("Actions")}</th></tr></thead><tbody>{filtered.map(p=>{
     const created=listingCreationTime(posting.records[p.id]?.created_at||p.created_at,language);
     const title=language==="vi"?p.title_vi||p.title_en:p.title_en;
-    const href=demo?undefined:publishedListingUrl(p,language,site.portalOrigins.public);
-    const viewLabel=text("View {title}",{title});
+    const listingLink=demo?undefined:studioListingLink(p,language,site.portalOrigins);
+    const href=listingLink?.href;
+    const viewLabel=listingLink?.preview?site.t(`Preview ${title}`,`Xem trước ${title}`):text("View {title}",{title});
     const thumbnail=p.images[0]?<ContentImage src={p.images[0]} alt="" width={120} height={80} sizes="64px" loading="lazy"/>:
       <span className="listing-thumbnail-placeholder" role="img" aria-label={site.t("No listing photos saved", "Chưa lưu ảnh tin đăng")}>
         <ImageIcon size={18} aria-hidden="true"/>
@@ -640,7 +645,7 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
   const [videoUploading,setVideoUploading]=useState(false);
   const [uploading,setUploading]=useState(false);const [uploadError,setUploadError]=useState("");const [imageUrl,setImageUrl]=useState("");
   const uploadAttempt=useRef(0);
-  const [photoUpload,setPhotoUpload]=useState<{id:number;filename:string;progress:ListingPhotoUploadProgress}|null>(null);
+  const [photoUpload,setPhotoUpload]=useState<{id:number;filename:string;fileNumber:number;fileCount:number;progress:ListingPhotoUploadProgress}|null>(null);
   const [failedUploads,setFailedUploads]=useState<{file:File;message?:string}[]>([]);
   const [savedPhotos,setSavedPhotos]=useState<SavedPhotoRemoval[]>([]);
   const [restoring,setRestoring]=useState(false),[recoveryIssue,setRecoveryIssue]=useState("");
@@ -722,7 +727,7 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
       for(const [index,file] of files.entries()){
         if(!uploadsActive.current||controller.signal.aborted){failures.push(...files.slice(index).map(file=>({file})));break;}
         const filename=imageOriginalFilename(file.name);
-        const attempt={id:++uploadAttempt.current,filename};
+        const attempt={id:++uploadAttempt.current,filename,fileNumber:index+1,fileCount:files.length};
         setPhotoUpload({...attempt,progress:{phase:"preparing"}});
         try{
           const url=await upload(file,{listingId:p.id,onPlanned,signal:controller.signal,onProgress:progress=>{
@@ -773,8 +778,8 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
   {galleryChanged&&<p className="form-info" role="status">{galleryUnavailable?t("Recovery protection couldn’t be confirmed. Leave the editor open until you confirm the save.","Chưa xác nhận được bảo vệ phiên khôi phục. Hãy giữ trình chỉnh sửa mở đến khi xác nhận đã lưu."):
     t("Save the listing to attach these changes. Unsaved media edits are available for recovery.","Lưu tin đăng để đính kèm thay đổi. Các chỉnh sửa tệp chưa lưu có thể được khôi phục.")}</p>}
   <label className="upload-label"><Upload size={18}/>{uploading?t("Processing photos…","Đang xử lý ảnh…"):text("Upload original photos")}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple disabled={busy||uploading} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value="";return uploadPhotos(files);}}/></label>
-    {photoUpload&&<ListingPhotoUploadStatus key={photoUpload.id} progress={photoUpload.progress} filename={photoUpload.filename} cancel={cancelPhotoUpload}/>}
-    {!uploading&&failedUploads.length>0&&<button type="button" className="button button-outline button-small" disabled={busy} onClick={()=>void uploadPhotos(failedUploads.map(failure=>failure.file))}>{text("Retry upload")}</button>}<div className="image-url-input"><input type="url" aria-label={text("External photo URL")} value={imageUrl} onChange={e=>setImageUrl(e.target.value)} placeholder={text("Or add a photo URL (https://…)")}/><button className="button button-outline button-small" type="button" disabled={busy||uploading} onClick={()=>{if(busy||uploading)return;if(p.images.length>=40){setUploadError("A listing can contain up to 40 photos.");return;}try{const url=new URL(imageUrl);if(url.protocol!=="https:")throw new Error();patch("images",[...p.images,url.href]);setImageUrl("");setUploadError("");}catch{setUploadError("Enter a valid HTTPS image URL.");}}}>{text("Add")}</button></div>{(uploadError||failedUploads.length>0)&&<div className="form-error image-upload-error" role="alert">{uploadError&&<span>{text(uploadError)}</span>}{failedUploads.map(({file,message},index)=><div className="image-upload-error-item" key={`${file.name}:${index}`}><strong>{imageOriginalFilename(file.name)}</strong><span>{message?text(message):t("Upload interrupted. Retry this photo.","Quá trình tải lên bị gián đoạn. Hãy tải lại ảnh này.")}</span></div>)}</div>}<PropertyVideoField property={p} disabled={busy} onChange={url=>patch("video_url",url)} onUploadingChange={setVideoUploading}/><div className="editor-section-title">{text("Ready for its next chapter?")}</div><div className="form-row"><label>{text("Publication status")}<SelectField value={p.status} onValueChange={value=>patch("status",value)}><option value="draft">{text("Draft")}</option><option value="published">{text("Published")}</option><option value="archived">{text("Archived")}</option></SelectField></label><label>{text("Availability")}<SelectField value={p.availability} onValueChange={value=>patch("availability",value)}><option value="on_request">{text("Confirm with team")}</option><option value="available">{text("Available")}</option><option value="rented">{text("Rented")}</option></SelectField></label></div><label className="consent-label"><input type="checkbox" checked={p.featured} onChange={e=>patch("featured",e.target.checked)}/>{text("Feature as a Gary’s pick")}</label><p className="small muted">{text("Drafts and archived listings stay out of search. Rented homes are also hidden from results. No photo is deleted from storage when removed from a listing.")}</p>{error&&<div className="form-error" role="alert">{text(error)}</div>}<PropertySeoPanel property={p} automatic={automaticUrl}/><div className="editor-actions gw-editor-actions listing-editor-actions">
+    {photoUpload&&<ListingPhotoUploadStatus key={photoUpload.id} progress={photoUpload.progress} filename={photoUpload.filename} fileNumber={photoUpload.fileNumber} fileCount={photoUpload.fileCount} cancel={cancelPhotoUpload}/>}
+    {!uploading&&failedUploads.length>0&&<button type="button" className="button button-outline button-small" disabled={busy} onClick={()=>void uploadPhotos(failedUploads.map(failure=>failure.file))}>{text("Retry upload")}</button>}<div className="image-url-input"><input type="url" aria-label={text("External photo URL")} value={imageUrl} onChange={e=>setImageUrl(e.target.value)} placeholder={text("Or add a photo URL (https://…)")}/><button className="button button-outline button-small" type="button" disabled={busy||uploading} onClick={()=>{if(busy||uploading)return;if(p.images.length>=40){setUploadError("A listing can contain up to 40 photos.");return;}try{const url=new URL(imageUrl);if(url.protocol!=="https:")throw new Error();patch("images",[...p.images,url.href]);setImageUrl("");setUploadError("");}catch{setUploadError("Enter a valid HTTPS image URL.");}}}>{text("Add")}</button></div>{(uploadError||failedUploads.length>0)&&<div className="form-error image-upload-error" role="alert">{uploadError&&<span>{text(uploadError)}</span>}{failedUploads.map(({file,message},index)=><div className="image-upload-error-item" key={`${file.name}:${index}`}><strong>{imageOriginalFilename(file.name)}</strong><span>{message?text(message):t("Upload interrupted. Retry this photo.","Quá trình tải lên bị gián đoạn. Hãy tải lại ảnh này.")}</span></div>)}</div>}<PropertyVideoField property={p} disabled={busy} onChange={url=>patch("video_url",url)} onUploadingChange={setVideoUploading}/><div className="editor-section-title">{text("Ready to Publish?")}</div><div className="form-row"><label>{text("Publication status")}<SelectField value={p.status} onValueChange={value=>patch("status",value)}><option value="draft">{text("Draft")}</option><option value="published">{text("Published")}</option><option value="archived">{text("Archived")}</option></SelectField></label><label>{text("Availability")}<SelectField value={p.availability} onValueChange={value=>patch("availability",value)}><option value="on_request">{text("Confirm with team")}</option><option value="available">{text("Available")}</option><option value="rented">{text("Rented")}</option></SelectField></label></div><label className="consent-label"><input type="checkbox" checked={p.featured} onChange={e=>patch("featured",e.target.checked)}/>{text("Feature as a Gary’s pick")}</label><p className="small muted">{text("Drafts and archived listings stay out of search. Rented homes are also hidden from results. No photo is deleted from storage when removed from a listing.")}</p>{error&&<div className="form-error" role="alert">{text(error)}</div>}<PropertySeoPanel property={p} automatic={automaticUrl}/><div className="editor-actions gw-editor-actions listing-editor-actions">
     {PublicationButton?<PublicationButton className="button listing-save" icon={Save} variant={saveVariant}
       disabled={mediaBusy} aria-busy={busy||undefined} onHold={button=>{if(button.form?.reportValidity())return onSave(p);}}/>:
     <button data-button-variant={saveVariant} type="submit" className="button listing-save" disabled={mediaBusy} aria-busy={busy||undefined}><Save size={17} aria-hidden="true"/>{busy?text("Saving…"):<><span className="listing-action-wide">{t("Save Listing","Lưu tin đăng")}</span><span className="listing-action-short">{t("Save","Lưu")}</span></>}</button>}

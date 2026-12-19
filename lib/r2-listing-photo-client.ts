@@ -31,16 +31,48 @@ async function readResponse(response: Response) {
   return data?.photo;
 }
 
+export type R2ListingPhotoProgress = ListingUploadProgress | {phase:"verifying";retrying:boolean};
+
+function putWithUploadProgress(body: Blob, headers: Record<string,string>, signal: AbortSignal,
+  onBytes: (loaded: number) => void, onSent: () => void): Promise<Response> {
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    const cleanup = () => signal.removeEventListener("abort",abort);
+    const fail = (error: unknown) => {cleanup();reject(error);};
+    xhr.upload.onprogress=event=>onBytes(Math.min(body.size,event.loaded));
+    xhr.upload.onload=onSent;
+    xhr.open("PUT","/api/admin/r2-listing-photos");
+    xhr.timeout=60000;
+    for (const [name,value] of Object.entries(headers)) xhr.setRequestHeader(name,value);
+    xhr.onload=()=>{
+      cleanup();
+      if (!xhr.status) {reject(new TypeError("R2 upload connection failed"));return;}
+      resolve(new Response([204,205,304].includes(xhr.status)?null:xhr.responseText,{status:xhr.status}));
+    };
+    xhr.onerror=()=>fail(new TypeError("R2 upload connection failed"));
+    xhr.ontimeout=()=>fail(new RequestTimeoutError());
+    xhr.onabort=()=>fail(signal.reason??new DOMException("Upload cancelled","AbortError"));
+    signal.addEventListener("abort",abort,{once:true});
+    if (signal.aborted) {fail(signal.reason);return;}
+    try {xhr.send(body);}catch(error){fail(error);}
+  });
+}
+
 export async function uploadR2ListingPhoto(client: SupabaseClient, body: Blob, listingId: string, plan: R2PlannedListingPhoto,
-  expectedUserId: string | undefined, signal: AbortSignal, onProgress?: (progress: ListingUploadProgress) => void) {
+  expectedUserId: string | undefined, signal: AbortSignal, onProgress?: (progress: R2ListingPhotoProgress) => void) {
   const startedAt = Date.now();
   const send = async (retrying: boolean) => {
     const auth = await sessionHeaders(client,expectedUserId,signal);
-    onProgress?.({phase:"uploading",bytes:0,total:body.size,percent:0,startedAt,lastActivityAt:Date.now(),retrying});
-    const response = await fetchWithDeadline("/api/admin/r2-listing-photos",{
-      method:"PUT",signal,credentials:"omit",body,headers:{...auth,"Content-Type":plan.mime,
-        "X-Gary-Listing-Id":listingId,"X-Gary-Photo-Key":plan.path,"X-Gary-Photo-Filename":encodeURIComponent(plan.filename)},
-    },60000);
+    const reportBytes = (bytes: number) => onProgress?.({phase:"uploading",bytes,total:body.size,
+      percent:Math.min(100,Math.round(bytes/body.size*100)),startedAt,lastActivityAt:Date.now(),retrying});
+    reportBytes(0);
+    const headers = {...auth,"Content-Type":plan.mime,"X-Gary-Listing-Id":listingId,
+      "X-Gary-Photo-Key":plan.path,"X-Gary-Photo-Filename":encodeURIComponent(plan.filename)};
+    const response = onProgress && typeof XMLHttpRequest !== "undefined"
+      ? await putWithUploadProgress(body,headers,signal,reportBytes,()=>onProgress({phase:"verifying",retrying}))
+      : await fetchWithDeadline("/api/admin/r2-listing-photos",{method:"PUT",signal,credentials:"omit",body,headers},60000);
     const photo = await readResponse(response);
     if (!samePhoto(photo,plan)) throw new R2ListingUploadError("r2_upload_unconfirmed");
   };

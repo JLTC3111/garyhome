@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { imageOriginalFilename } from "./image-filenames";
 import { imageOptimizationErrorText, optimizeImage, propertyPhoto } from "./image-optimization.mjs";
-import { uploadListingFile, type ListingUploadProgress } from "./listing-file-upload";
+import { uploadListingFile } from "./listing-file-upload";
 import { browserBackendConfig } from "./browser-client";
-import { uploadR2ListingPhoto } from "./r2-listing-photo-client";
+import { uploadR2ListingPhoto, type R2ListingPhotoProgress } from "./r2-listing-photo-client";
 import { PROPERTY_IMAGE_MAX_BYTES, PROPERTY_IMAGE_SOURCE_MAX_BYTES, PROPERTY_IMAGE_BUCKET, propertyImageFormat, propertyPhotoStorageKey } from "./property-photo-files";
 import { matchesPlannedPhoto, type PlannedListingPhoto } from "./listing-gallery-checkpoint";
 
@@ -83,7 +83,7 @@ export function imageUploadError(error: unknown, language = "en"): string {
   return unknownUpload;
 }
 
-export type PropertyImageUploadProgress = ListingUploadProgress | { phase: "optimizing" | "preparing" };
+export type PropertyImageUploadProgress = R2ListingPhotoProgress | { phase: "optimizing" | "preparing" };
 export type PropertyImageUploadOptions = {
   signal?: AbortSignal;
   onProgress?: (progress: PropertyImageUploadProgress) => void;

@@ -267,7 +267,7 @@ html[data-home-theme="dark"] .listing-photo-upload { --photo-upload-success:var(
 .listing-photo-upload .upload-idle-note { display:block; }
 .listing-photo-upload-bar {
   position:relative;
-  width:100%; height:6px;
+  width:100%; height:8px;
   justify-self:center;
   overflow:hidden;
   border-radius:999px;
@@ -280,6 +280,15 @@ html[data-home-theme="dark"] .listing-photo-upload { --photo-upload-success:var(
   background:var(--photo-upload-ink);
   transform-origin:left center;
   transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 160ms ease;
+}
+/* Compression and server-side verification don't expose byte progress. */
+.listing-photo-upload-bar[data-indeterminate=true] > span {
+  width:35%;
+  animation:listing-photo-upload-indeterminate 1.2s ease-in-out infinite;
+}
+@keyframes listing-photo-upload-indeterminate {
+  0% { transform:translateX(-100%); }
+  100% { transform:translateX(286%); }
 }
 .listing-photo-upload[data-phase="done"] { --photo-upload-ink:var(--photo-upload-success); }
 .listing-photo-upload-check {
@@ -303,6 +312,7 @@ html[data-home-theme="dark"] .listing-photo-upload { --photo-upload-success:var(
 }
 @media (prefers-reduced-motion:reduce) {
   .listing-photo-upload-bar,.listing-photo-upload-bar > span,.listing-photo-upload-check { animation:none!important; transition:none!important; }
+  .listing-photo-upload-bar[data-indeterminate=true] > span { transform:none!important; }
 }
 @media (forced-colors:active) {
   .listing-photo-upload-bar { forced-color-adjust:none; border:1px solid CanvasText; background:Canvas; }

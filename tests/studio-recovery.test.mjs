@@ -97,6 +97,7 @@ async function harness(t, options={}){
  let session=options.guest?null:authSession(options.teamBackend?.owner.id??(options.customer?'customer':'owner')),callback;
  let pathname=options.path??(options.customer?'/account':'/admin'),sessionReads=0;
  const backend={exchangeRate:Object.hasOwn(options,'exchangeRate')?options.exchangeRate:currencyTestRate,role:options.role??(options.customer||options.guest?null:'owner'),roleError:false,readErrors:new Map(Object.entries(options.readErrors??{})),pending:new Map(),writes:new Map(),writeErrors:new Map(),upload:null,rows:{editorial_articles:structuredClone(fixture.editorial),enquiries:[],customer_profiles:[],customer_records:[],saved_homes:[],portal_guides:JSON.parse(fs.readFileSync(path.join(base,'data/portal-guides.json'),'utf8')).map(row=>({...row,created_at:'2026-10-28T00:00:00Z',updated_at:'2026-10-28T00:00:00Z'})),portal_guide_files:[]},calls:[],publicCalls:[],publicError:options.publicError??false,publicPending:options.publicPending,publicRows:structuredClone(options.publicContent??fixture),sessionRead:options.authPending,authCalls:[],passwordCalls:[],navigation:[],rpcCalls:[],rpcPending:new Map(),teamCalls:[],teamRows:[{user_id:'owner',display_name:'Project Owner',email:'owner@protonmail.com',role:'owner',active:true,confirmed:true}]};
+ if(options.staffProperties)backend.rows.properties=structuredClone(options.staffProperties);
  const publicClient={from(table){
   const filters={},query={};let range;
   query.range=(from,to)=>{range=[from,to];return query;};
@@ -225,6 +226,7 @@ async function harness(t, options={}){
   }};
   if(file.endsWith('/lib/listing-file-upload.ts'))return {LISTING_UPLOAD_IDLE_MS:120000,uploadListingFile:async input=>{
    backend.imageUploads??=[];backend.imageUploads.push({bucket:input.bucket,path:input.path,file:input.file,options:{metadata:{original_filename:input.originalFilename}}});
+   backend.lastPhotoProgress=input.onProgress;
    input.onProgress?.({phase:'uploading',bytes:0,total:input.file.size,percent:0,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false});
    const result=await backend.upload.promise;input.signal?.throwIfAborted();if(result.error)throw result.error;
    return 'https://uploads.example.invalid/'+input.path;
@@ -284,7 +286,7 @@ async function harness(t, options={}){
   if(renderer)await act(async()=>{renderer.unmount();});
   for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
  });
- const render=showPage=>React.createElement(SiteProvider,{initial:{content:structuredClone(fixture),configured:true,error:!!options.initialError,exchangeRate:backend.exchangeRate,portalOrigins:options.portalOrigins}},React.createElement(React.Fragment,null,React.createElement(Probe),options.publicOnly||!showPage?null:React.createElement(Page,{invitation:options.page==='invite'||options.page==='callback',articles:options.editorialPageRows,slug:options.propertyPage?.slug,property:options.propertyPage,neighbourhood:options.propertyArea,retry:options.retry})));
+ const render=showPage=>React.createElement(SiteProvider,{initial:{content:structuredClone(fixture),configured:true,error:!!options.initialError,exchangeRate:backend.exchangeRate,portalOrigins:options.portalOrigins}},React.createElement(React.Fragment,null,React.createElement(Probe),options.publicOnly||!showPage?null:React.createElement(Page,{invitation:options.page==='invite'||options.page==='callback',articles:options.editorialPageRows,slug:options.propertyPage?.slug,property:options.propertyPage,neighbourhood:options.propertyArea,retry:options.retry,previewId:options.previewId})));
  await act(async()=>{renderer=TestRenderer.create(render(!options.deferPage),options.createNodeMock?{createNodeMock:options.createNodeMock}:undefined);await delay(10);});
  await act(async()=>{await delay(5);});
  assert.equal(site.editor,!options.authPending&&!options.configPending&&!options.customer&&!options.guest&&!options.offline);
@@ -2869,6 +2871,12 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
   await act(async()=>{pending=picker().props.onChange({target:{files,value:'selected'}});await delay(5);});
   assert.equal(uploadStatus().props['data-phase'],'uploading');
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,1);
+  assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
+  await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:5,total:10,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
+  assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['aria-valuenow'],50);
+  await act(async()=>h.backend.lastPhotoProgress({phase:'verifying',retrying:false}));
+  assert.equal(uploadStatus().props['data-phase'],'verifying');
+  assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
   await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});
   assert.equal(uploadStatus().props['data-phase'],'done');
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,0);
@@ -2877,6 +2885,17 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
  }
  await batch([jpegFile('first.jpg'),jpegFile('second.jpg')],2);
  await batch([jpegFile('third.jpg')],1);
+ await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});
+ const savedDraft=h.backend.calls.filter(call=>call.table==='properties'&&call.method==='insert').at(-1).payload;
+ const previewHref=origin+'/admin?preview='+savedDraft.id;
+ const draftLink=h.renderer.root.findAllByProps({className:'listing-title-link'}).find(node=>node.children.includes('Staging photo pilot'));
+ assert.equal(draftLink.props.href,previewHref);assert.equal(draftLink.props.target,'_blank');
+ const previewAction=h.renderer.root.findAllByType('button').find(node=>node.children.includes('Preview listing'));
+ await act(async()=>previewAction.props.onClick({detail:0}));
+ assert.deepEqual(opened,[[previewHref,'_blank','noopener,noreferrer']]);
+ const draftRow=h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('a').some(link=>link.props.href===previewHref));
+ await act(async()=>draftRow.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+
  const publication=form().findAllByType('label').find(node=>node.children.includes('Publication status')).findAll(node=>typeof node.props.onValueChange==='function')[0];
  await act(async()=>publication.props.onValueChange('published'));
  const publish=form().findByProps({'data-hold-to-confirm':'publish'});
@@ -2886,7 +2905,28 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
  assert.equal(link.props.href,href);assert.equal(link.props.target,'_blank');
  const view=h.renderer.root.findAllByType('button').find(node=>node.children.includes('View listing'));
  await act(async()=>view.props.onClick({detail:0}));
- assert.deepEqual(opened,[[href,'_blank','noopener,noreferrer']]);
+ assert.deepEqual(opened,[[previewHref,'_blank','noopener,noreferrer'],[href,'_blank','noopener,noreferrer']]);
+});
+
+test('a signed-in staff member can preview a saved draft without publishing or customer actions',async t=>{
+ const id='20000000-0000-4000-8000-000000000001',origin='https://r2migration--garyhomerental.netlify.app';
+ const draft={...fixture.properties[0],id,status:'draft',published_at:null,slug:'private-draft',title_en:'Private draft preview',images:['https://pub-test.r2.dev/test.webp']};
+ const h=await harness(t,{path:'/admin',url:origin+'/admin?preview='+id,portalOrigins:{public:origin,staff:origin},previewId:id,staffProperties:[draft]});
+ const preview=()=>h.renderer.root.findByProps({className:'staff-listing-preview'});
+ assert.equal(preview().findByType('h1').children.join(''),'Private draft preview');
+ assert.ok(h.backend.selects.some(row=>row.table==='properties'&&row.filters.id===id));
+ assert.ok(preview().findAllByType('img').some(node=>node.props.src===draft.images[0]));
+ assert.equal(preview().findAllByProps({className:'rental-detail-actions'}).length,0);
+ assert.equal(preview().findAllByProps({className:'rental-detail-sidebar'}).length,0);
+ await h.emit(null);
+ assert.equal(h.renderer.root.findAllByProps({className:'staff-listing-preview'}).length,0);
+});
+
+test('opening a draft preview while signed out does not query its private listing',async t=>{
+ const id='20000000-0000-4000-8000-000000000002';
+ const h=await harness(t,{guest:true,path:'/admin',previewId:id});
+ assert.equal(h.renderer.root.findAllByProps({className:'staff-listing-preview'}).length,0);
+ assert.ok(!(h.backend.selects??[]).some(row=>row.table==='properties'&&row.filters.id===id));
 });
 
 test('listing thumbnails and titles use the same canonical localized URL and leave editing separate',async t=>{
@@ -2917,7 +2957,9 @@ test('listing thumbnails and titles use the same canonical localized URL and lea
   assert.ok(actions.findAllByType('button').some(button=>button.children.includes(language==='en'?'Edit':'Chỉnh sửa')));
  };
  check('en','Renamed listing','View Renamed listing');
- assert.equal(cell(draft.title_en).parent.parent.findAllByType('a').length,0);
+ const previewLink=cell(draft.title_en).findByProps({className:'listing-title-link'});
+ assert.equal(previewLink.props.href,`https://staff.garyhome.vn/admin?preview=${draft.id}`);
+ assert.equal(previewLink.props.target,'_blank');
  assert.equal(cell(unavailable.title_en).parent.parent.findAllByType('a').length,0);
  await act(async()=>h.site.setLanguage('vi'));
  check('vi','Tin đã đổi tên','Xem Tin đã đổi tên');

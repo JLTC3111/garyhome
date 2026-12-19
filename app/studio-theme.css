@@ -295,3 +295,8 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   & :is(.help-intro-icon, .portal-manual-badge) { background-color: var(--paper); color: var(--green); border-color: var(--line); }
   & :is(.help-quick-start:hover, .help-file:hover) { background-color: var(--paper); }
 }
+
+.staff-listing-preview-bar{background:var(--warm);border-bottom:1px solid var(--line);color:var(--ink)}
+.staff-listing-preview-bar>.container{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:12px}
+.staff-listing-preview-bar>.container>span{font-weight:600;font-size:12px}
+.rental-detail-columns[data-staff-preview=true]{grid-template-columns:1fr}

@@ -209,10 +209,10 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     .landlord-queue-help, .landlord-facts dt, .landlord-records small, .landlord-review-header small,
     .landlord-attachments small, .landlord-maintenance small, .rental-cms-row small) { color: var(--muted); }
   & :is(.status-badge, .empty-state) { background-color: var(--warm); border-color: var(--line); }
-  & :is(.staff-password-reminder, .customer-filter-note, .help-owner-note, .team-state:not(.active)) {
+  & :is(.staff-password-reminder, .staff-password-reminder-toggle, .customer-filter-note, .help-owner-note, .team-state:not(.active)) {
     color: var(--studio-warning); background-color: var(--studio-warning-surface); border-color: var(--studio-warning);
   }
-  & .staff-password-reminder > .icon-button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--studio-warning) 18%, var(--studio-warning-surface)); }
+  & :is(.staff-password-reminder > .icon-button,.staff-password-reminder-toggle):hover:not(:disabled) { background-color: color-mix(in srgb, var(--studio-warning) 18%, var(--studio-warning-surface)); }
   & :is(.enquiry-row[data-unread="true"] .enquiry-read-state, .upload-idle-note, .customer-row-meta .followup-due) { color: var(--studio-warning); }
   & .admin-connection.demo .live-dot { background-color: var(--studio-warning); }
   & .notification-count { background-color: var(--home-copper); color: var(--studio-on-action); }

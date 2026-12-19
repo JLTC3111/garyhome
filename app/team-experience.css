@@ -144,6 +144,13 @@
 .staff-password-reminder>.text-link{margin-left:auto;white-space:nowrap;min-height:35px;font-size:12px}
 .staff-password-reminder>.icon-button{display:inline-grid;place-items:center;flex-shrink:0;width:35px;height:35px;border-radius:7px;color:inherit}
 .staff-password-reminder>.icon-button:hover:not(:disabled){background:#ead7b4}
+.staff-password-reminder-motion{overflow:hidden}
+.staff-password-reminder-compact-motion{transform-origin:top right}
+.staff-password-reminder-compact{display:flex;justify-content:flex-end;padding:6px 8px 12px}
+.staff-password-reminder-toggle{width:40px;height:40px;border-radius:50%;background:#fff5e3;color:#705123;border:1px solid #e0c7a1;transition:background-color .18s,transform .18s}
+.staff-password-reminder-toggle:hover{background:#ead7b4}
+@media(prefers-reduced-motion:reduce){.staff-password-reminder-toggle{transition:none}}
+
 .studio-notifications{position:relative}
 .studio-notification-trigger{position:relative;min-width:38px;min-height:38px}
 .notification-count{position:absolute;right:-3px;top:-2px;background:#b36346;color:#fff;border-radius:99px;font-size:9px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px;line-height:1}

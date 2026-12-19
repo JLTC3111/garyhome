@@ -1,5 +1,5 @@
 "use client";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { EditorModal } from "./editor-modal";
 import { HeaderAccountMenu } from "./header-account-menu";
 import { PasswordInput } from "./password-input";
@@ -7,7 +7,8 @@ import { useEffect,useLayoutEffect,useRef,useState,type FormEvent } from "react"
 import { createPortal } from "react-dom";
 import { Camera,KeyRound,LoaderCircle,Save,X } from "lucide-react";
 import { useSite } from "./site-context";
-import { setAccountPassword } from "@/lib/password-actions";
+import { setAccountPassword, staffPasswordReminderDismissalKey } from "@/lib/password-actions";
+import { useMotionPreference } from "./use-motion-preference";
 import { managedAvatarBucket, mountProfilePhoto, readAvatarReferences, saveProfilePhoto } from "@/lib/profile-photo-editor.mjs";
 import { AvatarImage } from "./staff-avatar-image";
 
@@ -47,21 +48,48 @@ export function StaffAccountMenu({ onDashboard, onSignedOut, profileHost, mobile
  </>;
 }
 export function StaffPasswordReminder(){
- const {showStaffPasswordReminder,t,user,editorTask,confirmStaffPasswordChange,refreshStaffProfile,notice}=useSite();
- const [closing,setClosing]=useState(false);
- if(!showStaffPasswordReminder)return null;
+ const {staffPasswordReminderAvailable,showStaffPasswordReminder,t,user,editorTask,refreshStaffProfile,notice}=useSite();
+ const [closing,setClosing]=useState(false),[dismissed,setDismissed]=useState(false),[reopened,setReopened]=useState(false);
+ const reduceMotion=useMotionPreference();
+ const focusNext=useRef<"icon"|"banner"|null>(null);
+ const banner=useRef<HTMLDivElement>(null);
+ const visible=staffPasswordReminderAvailable&&(showStaffPasswordReminder||dismissed);
+ const expanded=visible&&(!dismissed||reopened);
+ const duration=reduceMotion?0:.26;
+ const transition={duration,ease:[.23,1,.32,1] as const};
+ useEffect(()=>{
+  if(!user?.id)return;
+  try{setDismissed(window.sessionStorage.getItem(staffPasswordReminderDismissalKey(user.id))==="true");}catch{}
+ },[user?.id]);
+ function collapse(restoreFocus=false){
+  if(restoreFocus||banner.current?.contains(document.activeElement))focusNext.current="icon";
+  setReopened(false);setDismissed(true);
+ }
  async function closeReminder(){
   if(!user||closing)return;
+  if(dismissed){collapse();return;}
+  const hadFocus=!!banner.current?.contains(document.activeElement);
   setClosing(true);
   try{
    const result=await editorTask((db,signal)=>db.rpc("acknowledge_staff_password_reminder").abortSignal(signal));
    if(result.error)throw result.error;
-   confirmStaffPasswordChange(user.id);
+   try{window.sessionStorage.setItem(staffPasswordReminderDismissalKey(user.id),"true");}catch{}
+   collapse(hadFocus&&document.activeElement===document.body);
    try{await refreshStaffProfile();}catch{}
   }catch{notice(t("Couldn’t close the password reminder. Try again.","Chưa đóng được lời nhắc đổi mật khẩu. Hãy thử lại."),"warning");}
   finally{setClosing(false);}
  }
- return <div className="staff-password-reminder" role="status"><KeyRound size={18}/><span>{t("Please change your staff password after your first login.","Hãy đổi mật khẩu nhân viên sau lần đăng nhập đầu tiên.")}</span><button type="button" className="text-link" onClick={()=>window.dispatchEvent(new Event("gary-open-staff-profile"))}>{t("Change password","Đổi mật khẩu")}</button><button type="button" className="icon-button" aria-label={t("Close password reminder","Đóng lời nhắc đổi mật khẩu")} disabled={closing} onClick={()=>void closeReminder()}><X size={16} aria-hidden="true"/></button></div>;
+ return <AnimatePresence initial={false} mode="wait">
+  {visible&&(expanded?<m.div key="banner" className="staff-password-reminder-motion" initial={{height:0,opacity:0,y:-8}} animate={{height:"auto",opacity:1,y:0}} exit={{height:0,opacity:0,y:-12}} transition={transition}>
+   <div ref={banner} className="staff-password-reminder" role="status">
+    <KeyRound size={18} aria-hidden="true"/><span>{t("Please change your staff password after your first login.","Hãy đổi mật khẩu nhân viên sau lần đăng nhập đầu tiên.")}</span>
+    <button ref={node=>{if(node&&focusNext.current==="banner"){focusNext.current=null;node.focus({preventScroll:true});}}} type="button" className="text-link" onClick={()=>window.dispatchEvent(new Event("gary-open-staff-profile"))}>{t("Change password","Đổi mật khẩu")}</button>
+    <button type="button" className="icon-button" aria-label={t("Close password reminder","Đóng lời nhắc đổi mật khẩu")} disabled={closing} onClick={()=>void closeReminder()}><X size={16} aria-hidden="true"/></button>
+   </div>
+  </m.div>:<m.div key="icon" className="staff-password-reminder-motion staff-password-reminder-compact-motion" initial={{height:0,opacity:0,scale:.8,y:-8}} animate={{height:"auto",opacity:1,scale:1,y:0}} exit={{height:0,opacity:0,scale:.8,y:-6}} transition={transition}>
+   <div className="staff-password-reminder-compact"><button ref={node=>{if(node&&focusNext.current==="icon"){focusNext.current=null;node.focus({preventScroll:true});}}} type="button" className="icon-button staff-password-reminder-toggle" aria-label={t("Reopen password reminder","Mở lại lời nhắc đổi mật khẩu")} title={t("Reopen password reminder","Mở lại lời nhắc đổi mật khẩu")} aria-expanded={false} onClick={()=>{focusNext.current="banner";setReopened(true);}}><KeyRound size={19} aria-hidden="true"/></button></div>
+  </m.div>)}
+ </AnimatePresence>;
 }
 function StaffProfileDialog({close}:{close:()=>void}){
  const { user,staffProfile,staffPhoto,t,language,editorTask,accountTask,confirmStaffPasswordChange,confirmStaffPhoto,notice }=useSite();

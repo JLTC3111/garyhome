@@ -41,6 +41,7 @@ async function harness(t, options={}){
  setGlobal('requestAnimationFrame',requestFrame);setGlobal('cancelAnimationFrame',clearTimeout);
  setGlobal('IS_REACT_ACT_ENVIRONMENT',true);setGlobal('window',browser);setGlobal('document',page);setGlobal('navigator',network);
  setGlobal('localStorage',{getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)});
+ const sessionStored=new Map();browser.sessionStorage={getItem:k=>sessionStored.get(k)??null,setItem:(k,v)=>sessionStored.set(k,v),removeItem:k=>sessionStored.delete(k)};
  setGlobal('FormData',class{
   constructor(form){this.form=form;}
   get(key){return this.form.fields?.[key]??null;}
@@ -283,7 +284,7 @@ async function harness(t, options={}){
   if(renderer)await act(async()=>{renderer.unmount();});
   for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
  });
- const render=showPage=>React.createElement(SiteProvider,{initial:{content:structuredClone(fixture),configured:true,error:!!options.initialError,exchangeRate:backend.exchangeRate}},React.createElement(React.Fragment,null,React.createElement(Probe),options.publicOnly||!showPage?null:React.createElement(Page,{invitation:options.page==='invite'||options.page==='callback',articles:options.editorialPageRows,slug:options.propertyPage?.slug,property:options.propertyPage,neighbourhood:options.propertyArea,retry:options.retry})));
+ const render=showPage=>React.createElement(SiteProvider,{initial:{content:structuredClone(fixture),configured:true,error:!!options.initialError,exchangeRate:backend.exchangeRate,portalOrigins:options.portalOrigins}},React.createElement(React.Fragment,null,React.createElement(Probe),options.publicOnly||!showPage?null:React.createElement(Page,{invitation:options.page==='invite'||options.page==='callback',articles:options.editorialPageRows,slug:options.propertyPage?.slug,property:options.propertyPage,neighbourhood:options.propertyArea,retry:options.retry})));
  await act(async()=>{renderer=TestRenderer.create(render(!options.deferPage),options.createNodeMock?{createNodeMock:options.createNodeMock}:undefined);await delay(10);});
  await act(async()=>{await delay(5);});
  assert.equal(site.editor,!options.authPending&&!options.configPending&&!options.customer&&!options.guest&&!options.offline);
@@ -1923,8 +1924,22 @@ test('staff can close the first-login password reminder during the first five da
  assert.equal(h.backend.passwordCalls.length,0);assert.equal(h.backend.passwordReminder,false);
  assert.equal(h.backend.rpcCalls.some(c=>c.name==='acknowledge_staff_password_reminder'),true);
  assert.equal(banner().length,0);
+ const compact=()=>h.renderer.root.findByProps({'aria-label':'Reopen password reminder'});
+ assert.equal(compact().props['aria-expanded'],false);
+ await act(async()=>compact().props.onClick());
+ assert.equal(banner().length,1);
+ await act(async()=>banner()[0].findByProps({className:'icon-button'}).props.onClick());
+ assert.equal(banner().length,0);
+ assert.equal(h.backend.rpcCalls.filter(c=>c.name==='acknowledge_staff_password_reminder').length,1);
  await h.emit(null);await h.emit(authSession('owner'));
  assert.equal(banner().length,0);
+ await act(async()=>compact().props.onClick());
+ await act(async()=>banner()[0].findByProps({className:'text-link'}).props.onClick());
+ const form=h.renderer.root.findByProps({className:'enquiry-form staff-password-form'});
+ await act(async()=>{form.findByProps({name:'password'}).props.onChange({target:{value:'A new personal staff password'}});form.findByProps({name:'confirm_password'}).props.onChange({target:{value:'A new personal staff password'}});});
+ await act(async()=>{await form.props.onSubmit({preventDefault(){}});await delay(5);});
+ assert.equal(banner().length,0);
+ assert.equal(h.renderer.root.findAllByProps({'aria-label':'Reopen password reminder'}).length,0);
 });
 test('profile upload persists a staff-owned path and the sidebar follows the saved photo',async t=>{
  const h=await harness(t);h.backend.upload=deferred();
@@ -2836,6 +2851,42 @@ test('cancelling a listing upload stops the remaining files before closing the e
  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Cancel upload')).props.onClick());
  await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});assert.equal(h.backend.imageUploads.length,1);
  assert.equal(close().props.disabled,false);await act(async()=>close().props.onClick());
+});
+
+test('a successful photo batch morphs to completion, repeats, and the new published listing links to staging',async t=>{
+ const origin='https://r2migration--garyhomerental.netlify.app';
+ const h=await harness(t,{url:origin+'/admin',path:'/admin',portalOrigins:{public:origin,staff:origin}}),opened=[];
+ h.browser.open=(...args)=>opened.push(args);
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'}),picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
+ const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
+ for(const [label,value] of [['Property title · English','Staging photo pilot'],['Property title · Vietnamese','Tin thử nghiệm'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
+ assert.equal(form().findByProps({name:'listing_url'}).props.value,origin+'/homes/staging-photo-pilot');
+ const uploadStatus=()=>form().findByProps({className:'listing-upload-status listing-photo-upload'});
+ async function batch(files,count){
+  h.backend.upload=deferred();let pending;
+  await act(async()=>{pending=picker().props.onChange({target:{files,value:'selected'}});await delay(5);});
+  assert.equal(uploadStatus().props['data-phase'],'uploading');
+  assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,1);
+  await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});
+  assert.equal(uploadStatus().props['data-phase'],'done');
+  assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,0);
+  assert.equal(uploadStatus().findByProps({role:'status'}).children.join(''),count===1?'Photo uploaded':`${count} photos uploaded`);
+  assert.ok(uploadStatus().findAllByProps({className:'listing-photo-upload-check'}).length>0);
+ }
+ await batch([jpegFile('first.jpg'),jpegFile('second.jpg')],2);
+ await batch([jpegFile('third.jpg')],1);
+ const publication=form().findAllByType('label').find(node=>node.children.includes('Publication status')).findAll(node=>typeof node.props.onValueChange==='function')[0];
+ await act(async()=>publication.props.onValueChange('published'));
+ const publish=form().findByProps({'data-hold-to-confirm':'publish'});
+ await act(async()=>{await publish.parent.props.onHold({form:{reportValidity:()=>true}});await delay(10);});
+ const href=origin+'/en/homes/staging-photo-pilot';
+ const link=h.renderer.root.findAllByProps({className:'listing-title-link'}).find(node=>node.children.includes('Staging photo pilot'));
+ assert.equal(link.props.href,href);assert.equal(link.props.target,'_blank');
+ const view=h.renderer.root.findAllByType('button').find(node=>node.children.includes('View listing'));
+ await act(async()=>view.props.onClick({detail:0}));
+ assert.deepEqual(opened,[[href,'_blank','noopener,noreferrer']]);
 });
 
 test('listing thumbnails and titles use the same canonical localized URL and leave editing separate',async t=>{

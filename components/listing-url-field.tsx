@@ -8,10 +8,10 @@ import { useSite } from "./site-context";
 import { ListingCopyButton } from "./listing-copy-button";
 
 export function ListingUrlField({ property, automatic }: { property: Property; automatic: boolean }) {
-  const { content, publicOrigin, t } = useSite(), fieldId = useId(), hintId = useId();
+  const { content, portalOrigins, t } = useSite(), fieldId = useId(), hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const slug = automatic ? generateListingSlug(property, content.properties) : property.slug;
-  const url = publicUrlFor(slug, publicOrigin || "https://garyhome.vn");
+  const url = publicUrlFor(slug, portalOrigins.public);
   return <div className="property-slug-field">
     <div className="listing-url-heading"><label htmlFor={fieldId}>{automatic ? t("Listing URL (automatic)", "Đường dẫn tin đăng (tự động)") : t("Listing URL", "Đường dẫn tin đăng")}</label>
       <ListingCopyButton value={url} label={t("Copy link", "Sao chép")} field={field}/></div>

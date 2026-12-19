@@ -354,10 +354,12 @@ function AdminWorkspace() {
       else record={...record,listing_code:code||previewListingId(content.properties)};
       if(actor!==currentAccount.current)return;
       gallery.confirm(p,record);
+      const listingHref=demo?undefined:publishedListingUrl(record,language,site.portalOrigins.public);
       setNewPropertyId(previous=>previous===p.id?null:previous);setContent(previous=>({...previous,properties:previous.properties.some(x=>x.id===p.id)?previous.properties.map(x=>x.id===p.id?record:x):[...previous.properties,record]}));setEditing(previous=>previous===p?null:previous?.id===p.id?{...previous,updated_at:record.updated_at,slug:previous.slug===p.slug?record.slug:previous.slug,author_id:previous.author_id===p.author_id?record.author_id:previous.author_id,listing_code:previous.listing_code===p.listing_code?record.listing_code:previous.listing_code}:previous);notice(demo ? text("Property saved in this browser’s CMS preview.") : record.status === "published"
         ? site.t("Published listing saved.", "Đã lưu tin đăng đã xuất bản.")
         : record.status === "archived" ? site.t("Listing archived.", "Đã lưu trữ tin đăng.")
-          : saved?.status === "published" ? site.t("Listing unpublished.", "Đã gỡ tin đăng.") : site.t("Listing draft saved.", "Đã lưu bản nháp tin đăng."));
+          : saved?.status === "published" ? site.t("Listing unpublished.", "Đã gỡ tin đăng.") : site.t("Listing draft saved.", "Đã lưu bản nháp tin đăng."), "success",
+          listingHref ? {label:site.t("View listing", "Xem tin đăng"),run:()=>window.open(listingHref,"_blank","noopener,noreferrer")} : undefined);
     }catch(e){if(actor===currentAccount.current)setError(e instanceof Error?e.message:"Couldn’t save property.");}finally{propertySaveFlight.current=false;if(actor===currentAccount.current)setBusy(false);}
   }
   async function restoreSavedPhotos(p:Property,photos:SavedPhotoRemoval[],working:WorkingPhotoRemoval[]) {
@@ -569,7 +571,7 @@ function AdminWorkspace() {
           </>}</StudioNotifications>}
         </div>
       </header>
-      <div className="admin-content">{!demo&&<StaffPasswordReminder/>}<div className="admin-page-heading"><div><div className="eyebrow">{tab==="overview"?text("A LITTLE OVERVIEW"): "GARY HOME STUDIO"}</div><h1>{tab==="overview"?text("Good homes. Well looked after."):text(tabs.find(([id])=>id===(tab==="media"?"properties":tab))?.[1]||"")}</h1><p>{tab==="overview"?text("Here’s what’s happening in your corner of Hanoi."):tab==="properties"?text("From a first draft to someone’s next chapter."):tab==="enquiries"?text("Every good move starts with a conversation."):tab==="customers"?text("Every customer deserves a little care."):tab==="media"?text("Original photos. An honest first impression."):tab==="neighbourhoods"?text("Help people find their kind of Hanoi."):tab==="team"?text("Invite team members and manage staff permissions."):text("The details that make this website yours.")}</p></div>{(tab==="properties"||tab==="media"||tab==="overview")&&<SpecularButton autoAnimate disabled={!workspaceReady} onClick={newListing}><Plus size={17} aria-hidden="true"/>{text("Add new listing")}</SpecularButton>}{tab==="neighbourhoods"&&<button className="button" disabled={!workspaceReady} onClick={()=>{setNewArea(true);setArea({slug:"",name:"",tagline_en:"",tagline_vi:"",description_en:"",description_vi:"",image:"",sort_order:content.neighbourhoods.length});setError("");}}><Plus size={17}/>{text("Add neighbourhood")}</button>}</div>{error&&workspaceReady&&<div className="form-error admin-error" role="alert">{text(error)}<button onClick={()=>setError("")} aria-label={text("Dismiss error")}><X size={15}/></button></div>}
+      <div className="admin-content">{!demo&&<StaffPasswordReminder key={user?.id}/>}<div className="admin-page-heading"><div><div className="eyebrow">{tab==="overview"?text("A LITTLE OVERVIEW"): "GARY HOME STUDIO"}</div><h1>{tab==="overview"?text("Good homes. Well looked after."):text(tabs.find(([id])=>id===(tab==="media"?"properties":tab))?.[1]||"")}</h1><p>{tab==="overview"?text("Here’s what’s happening in your corner of Hanoi."):tab==="properties"?text("From a first draft to someone’s next chapter."):tab==="enquiries"?text("Every good move starts with a conversation."):tab==="customers"?text("Every customer deserves a little care."):tab==="media"?text("Original photos. An honest first impression."):tab==="neighbourhoods"?text("Help people find their kind of Hanoi."):tab==="team"?text("Invite team members and manage staff permissions."):text("The details that make this website yours.")}</p></div>{(tab==="properties"||tab==="media"||tab==="overview")&&<SpecularButton autoAnimate disabled={!workspaceReady} onClick={newListing}><Plus size={17} aria-hidden="true"/>{text("Add new listing")}</SpecularButton>}{tab==="neighbourhoods"&&<button className="button" disabled={!workspaceReady} onClick={()=>{setNewArea(true);setArea({slug:"",name:"",tagline_en:"",tagline_vi:"",description_en:"",description_vi:"",image:"",sort_order:content.neighbourhoods.length});setError("");}}><Plus size={17}/>{text("Add neighbourhood")}</button>}</div>{error&&workspaceReady&&<div className="form-error admin-error" role="alert">{text(error)}<button onClick={()=>setError("")} aria-label={text("Dismiss error")}><X size={15}/></button></div>}
   {!workspaceReady ? (
     sessionPhase!=="ready" ? null : workspaceLoadFailed ? <>
       <div className="form-error" role="alert">{site.t("Couldn’t load the staff workspace. Check your connection and try again.", "Chưa thể tải không gian làm việc của nhân viên. Hãy kiểm tra kết nối rồi thử lại.")}</div>
@@ -586,7 +588,7 @@ function AdminWorkspace() {
   {tab==="properties"&&<section className="admin-panel"><div className="admin-table-tools listing-search-tools"><label><Search size={17}/><input placeholder={text("Search an ID, title or address…")} value={query} onChange={e=>setQuery(e.target.value)}/></label></div><div className="admin-table-scroll"><table className="admin-table admin-table--listings"><thead><tr><th>{text("Property")}</th><th>{text("Neighbourhood")}</th><th aria-sort={priceSort==="low"?"ascending":priceSort==="high"?"descending":"none"}><span className="listing-column-label">{text("Price")}<ListingPriceFilter sort={priceSort} min={priceMin} max={priceMax} currency={site.currency} onSort={setPriceSort} onMin={setPriceMin} onMax={setPriceMax} onReset={()=>{setPriceSort("");setPriceMin("");setPriceMax("");}} text={text}/></span></th><th><span className="listing-column-label">{text("Status")}<ListingStatusFilter status={status} onStatus={setStatus} text={text}/></span></th><th>{text("Created")}</th><th>{text("Posted by")}</th><th>{text("Actions")}</th></tr></thead><tbody>{filtered.map(p=>{
     const created=listingCreationTime(posting.records[p.id]?.created_at||p.created_at,language);
     const title=language==="vi"?p.title_vi||p.title_en:p.title_en;
-    const href=demo?undefined:publishedListingUrl(p,language);
+    const href=demo?undefined:publishedListingUrl(p,language,site.portalOrigins.public);
     const viewLabel=text("View {title}",{title});
     const thumbnail=p.images[0]?<ContentImage src={p.images[0]} alt="" width={120} height={80} sizes="64px" loading="lazy"/>:
       <span className="listing-thumbnail-placeholder" role="img" aria-label={site.t("No listing photos saved", "Chưa lưu ảnh tin đăng")}>
@@ -715,6 +717,7 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
     const controller=new AbortController();uploadController.current=controller;
     onPhotoTransfer(true);setUploading(true);setUploadError("");setFailedUploads([]);
     const failures:{file:File;message?:string}[]=[];
+    let completed=0;
     try{
       for(const [index,file] of files.entries()){
         if(!uploadsActive.current||controller.signal.aborted){failures.push(...files.slice(index).map(file=>({file})));break;}
@@ -728,7 +731,7 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
           if(!uploadsActive.current)break;
           setProperty(previous=>previous.images.includes(url)?previous:({...previous,images:[...previous.images,url],
             image_filenames:addImageFilename(pruneImageFilenames(previous.images,previous.image_filenames),url,file.name)}));
-          setPhotoUpload({...attempt,progress:{phase:"done"}});
+          completed++;
         }catch(error){
           const message=error instanceof Error?error.message:"Upload failed.";
           failures.push(controller.signal.aborted?{file}:{file,message});
@@ -742,6 +745,8 @@ function PropertyEditor({property:p,isNew,setProperty,onSave,onCancel,neighbourh
       if(uploadsActive.current){
         setFailedUploads(failures);onPhotoTransfer(false);setUploading(false);
         if(controller.signal.aborted)setPhotoUpload(null);
+        else setPhotoUpload(previous=>previous?{...previous,progress:completed===files.length
+          ?{phase:"done",count:completed}:{phase:"error",failed:failures.length,total:files.length}}:null);
       }
     }
   }

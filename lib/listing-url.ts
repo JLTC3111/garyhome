@@ -12,9 +12,9 @@ export function isListingUrlAutomatic(isNew: boolean, original?: Pick<Property, 
   return isNew || !!original && original.status === "draft" && !original.published_at;
 }
 
-export function publishedListingUrl(property: Pick<Property, "slug" | "status" | "listing_type" | "availability">, language: Language): string | undefined {
+export function publishedListingUrl(property: Pick<Property, "slug" | "status" | "listing_type" | "availability">, language: Language, origin = CANONICAL_SITE_ORIGIN): string | undefined {
   if (!isPublicRental(property)) return;
-  const address = publicUrlFor(property.slug, CANONICAL_SITE_ORIGIN);
+  const address = publicUrlFor(property.slug, origin);
   if (address === property.slug) return;
   const url = new URL(address);
   url.pathname = localizedPath(url.pathname, language);

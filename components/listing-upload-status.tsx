@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { LISTING_UPLOAD_IDLE_MS, type ListingUploadProgress } from "@/lib/listing-file-upload";
 import type { PropertyImageUploadProgress } from "@/lib/property-image-upload";
 import Counter from "./react-bits/counter";
@@ -38,7 +39,7 @@ export function ListingUploadStatus({ progress, filename, cancel }: { progress: 
   </div>;
 }
 
-export type ListingPhotoUploadProgress = PropertyImageUploadProgress | { phase: "done" } | { phase: "error"; percent?: number };
+export type ListingPhotoUploadProgress = PropertyImageUploadProgress | { phase: "done"; count: number } | { phase: "error"; percent?: number; failed?: number; total?: number };
 
 export function ListingPhotoUploadStatus({ progress, filename, cancel }: {
   progress: ListingPhotoUploadProgress; filename: string; cancel: () => void;
@@ -49,25 +50,26 @@ export function ListingPhotoUploadStatus({ progress, filename, cancel }: {
   const transfer = phase === "uploading" ? progress : undefined;
   const { elapsed, idle, remaining } = useUploadTiming(transfer);
   const percent = phase === "done" ? 100 : phase === "uploading" || phase === "error" ? progress.percent : undefined;
-  const hasProgress = phase !== "error" || percent !== undefined;
+  const hasProgress = phase !== "done" && (phase !== "error" || percent !== undefined);
   const label = {
     preparing: t(`Preparing upload for ${filename}…`, `Đang chuẩn bị tải ảnh ${filename}…`),
     optimizing: t(`Optimizing ${filename}…`, `Đang tối ưu ảnh ${filename}…`),
     uploading: text("Uploading {filename}", { filename }),
-    done: t(`Uploaded ${filename}`, `Đã tải ảnh ${filename} lên`),
-    error: t(`Couldn’t upload ${filename}`, `Không thể tải ảnh ${filename} lên`),
+    done: phase === "done" ? t(progress.count === 1 ? "Photo uploaded" : `${progress.count} photos uploaded`, `Đã tải lên ${progress.count} ảnh`) : "",
+    error: phase === "error" && progress.failed !== undefined ? t(`${progress.failed} of ${progress.total} photos need retry`, `${progress.failed}/${progress.total} ảnh cần tải lại`) : t(`Couldn’t upload ${filename}`, `Không thể tải ảnh ${filename} lên`),
   }[phase];
 
   return <div className="listing-upload-status listing-photo-upload" data-phase={phase}>
     <div className="listing-photo-upload-row">
       <p role="status">{label}</p>
-      {percent !== undefined && <span className="listing-photo-upload-percent" aria-hidden="true">{percent}%</span>}
+      {phase !== "done" && percent !== undefined && <span className="listing-photo-upload-percent" aria-hidden="true">{percent}%</span>}
       {transfer && <span className="small muted">{text("Elapsed time")} · {elapsed} {text("seconds")}</span>}
       {phase !== "done" && phase !== "error" && <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>}
     </div>
     <div className="listing-photo-upload-bar" role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
-      aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={percent}>
+      aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress?percent:undefined}>
       <span style={{ transform: `scaleX(${(percent ?? 0) / 100})` }}/>
+      <Check className="listing-photo-upload-check" size={20} strokeWidth={2.5} aria-hidden="true"/>
     </div>
     {transfer && <p className="small muted" role="status">{text(transfer.retrying ? "Connection interrupted. Resuming upload…" : "Uploads can continue beyond 120 seconds while making progress.")}</p>}
     {idle >= 15000 && <p className="upload-idle-note" aria-live="off">{text("Waiting for progress. Retry becomes available in")} {remaining} {text("seconds")}</p>}

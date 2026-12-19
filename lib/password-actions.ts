@@ -6,6 +6,10 @@ export function staffPasswordReminderRemaining(createdAt: string | undefined, no
   return age >= 0 ? Math.max(0, 120 * 60 * 60 * 1000 - age) : 0;
 }
 
+export function staffPasswordReminderDismissalKey(id: string) {
+  return `gary-home:password-reminder-collapsed:${id}`;
+}
+
 export type PasswordLink={type:"invite"|"recovery";userId:string};
 export type EmailLinkIssue="expired"|"invalid";
 export type EmailTokenLink={type:PasswordLink["type"];tokenHash:string};

@@ -2,7 +2,7 @@
 
 This application includes adapted components from the following projects. Existing dependency licenses remain with their respective packages.
 
-## React Bits — Spotlight Card, Tech Text, Branched Menu, Bounce Cards, Squish Switch, Rubber Segment, Swipe Row, Swipe Toast, Lattice Loader, Counter, Pulse Heart, Specular Button and Call Chip
+## React Bits — Spotlight Card, Tech Text, Branched Menu, Bounce Cards, Squish Switch, Rubber Segment, Swipe Row, Swipe Toast, Lattice Loader, Counter, Pulse Heart, Specular Button, Call Chip and Status Mark
 
 Source: https://github.com/DavidHDev/react-bits
 
@@ -22,7 +22,9 @@ Pulse Heart is adapted for the homepage favourite control (reviewed 2026-11-24).
 
 Specular Button is adapted from https://reactbits.dev/components/specular-button (reviewed 2026-12-19). The adaptation uses a masked CSS rim highlight with automatic rotation and pointer steering, themed copper/gold tints, native button semantics and reduced-motion support.
 
-Call Chip (https://reactbits.dev/micro/call-chip, reviewed 2026-12-20) inspired the animated upload indicator, with an elapsed timer, a real-byte progress fill and an indeterminate server-verification sweep.
+Call Chip (https://reactbits.dev/micro/call-chip, reviewed 2026-12-20) is adapted for the upload indicator, with an elapsed timer, a timed background fill, a real-byte progress bar, an indeterminate server-verification sweep and a success wash.
+
+Status Mark (https://reactbits.dev/micro/status-mark, reviewed 2026-12-20) is adapted for listing upload confirmation. Its progress arc closes into a circle, followed by the drawn check stroke and a brief settling animation.
 
 The following notice is retained from the upstream `LICENSE.md` reviewed on 2026-10-22:
 

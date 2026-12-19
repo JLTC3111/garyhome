@@ -1309,6 +1309,11 @@ test('new listing price ranges survive translation, save both bounds and reopen 
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'});
+ assert.equal(form().props['data-listing-form'],true);
+ const keyLabels=form().findAllByProps({className:'listing-key-field'});
+ for(const label of ['Property title · English','Property title · Vietnamese','Neighbourhood','Property type','Public location / street','Publication status','Availability']){
+  assert.ok(keyLabels.some(node=>node.children.includes(label)),`${label} is emphasized`);
+ }
  for(const [label,value] of [['Property title · English','Price range home'],['Property title · Vietnamese','Căn hộ khoảng giá'],['Public location / street','Tây Hồ']]){
   await act(async()=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input').props.onChange({target:{value}}));
  }
@@ -1323,7 +1328,7 @@ test('new listing price ranges survive translation, save both bounds and reopen 
  const saved=h.backend.calls.find(call=>call.table==='properties');assert.equal(saved.method,'insert');assert.equal(saved.payload.price,600);assert.equal(saved.payload.price_max,800);assert.equal(saved.payload.author_id,'owner');assert.equal(h.site.content.authors.find(row=>row.id==='owner').staff_user_id,'owner');
  assert.equal(h.site.content.properties.find(row=>row.slug==='price-range-home').price_max,800);
  await act(async()=>h.site.setLanguage('en'));
- const row=()=>h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(item=>item.children.includes('Price range home')));
+ const row=()=>h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(item=>item.children.includes('Price range home')||item.findAllByType('a').some(link=>link.children.includes('Price range home'))));
  assert.ok(row().findAllByType('td').some(node=>node.children.includes('$600–$800')));
  await act(async()=>row().findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
  assert.equal(input('price').props.value,600);assert.equal(input('price_max').props.value,800);
@@ -2872,6 +2877,8 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
   h.backend.upload=deferred();let pending;
   await act(async()=>{pending=picker().props.onChange({target:{files,value:'selected'}});await delay(5);});
   assert.equal(uploadStatus().props['data-phase'],'uploading');
+  assert.equal(uploadStatus().findByProps({className:'status-mark'}).props['data-status'],'running');
+  assert.ok(uploadStatus().findByProps({className:'listing-photo-upload-chip-fill'}).props['aria-hidden']);
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,1);
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
   await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:5,total:10,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
@@ -2887,9 +2894,13 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,0);
   assert.equal(uploadStatus().findByProps({role:'status'}).children.join(''),count===1?'Photo uploaded':`${count} photos uploaded`);
   assert.ok(uploadStatus().findAllByProps({className:'listing-photo-upload-check'}).length>0);
+  assert.equal(uploadStatus().findByProps({className:'status-mark'}).props['data-status'],'done');
+  assert.equal(uploadStatus().findByProps({className:'status-mark-ring'}).props.strokeDasharray,'1 0');
  }
  await batch([jpegFile('first.jpg'),jpegFile('second.jpg')],2);
  await batch([jpegFile('third.jpg')],1);
+ await act(async()=>{await delay(2450);});
+ assert.equal(form().findAllByProps({className:'listing-upload-status listing-photo-upload'}).length,0);
  await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});
  const savedDraft=h.backend.calls.filter(call=>call.table==='properties'&&call.method==='insert').at(-1).payload;
  const previewHref=origin+'/admin?preview='+savedDraft.id;

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, m } from "motion/react";
+import { StatusMark } from "./react-bits/status-mark";
+import { useMotionPreference } from "./use-motion-preference";
 import { LISTING_UPLOAD_IDLE_MS, type ListingUploadProgress } from "@/lib/listing-file-upload";
 import type { PropertyImageUploadProgress } from "@/lib/property-image-upload";
 import Counter from "./react-bits/counter";
@@ -51,7 +53,30 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
   const { phase } = progress;
   const transfer = phase === "uploading" ? progress : undefined;
   const active = phase !== "done" && phase !== "error";
+  const completed = phase === "done";
+  const reduceMotion = useMotionPreference();
+  const chipFill = useRef<HTMLSpanElement>(null);
+  const [visible,setVisible] = useState(true);
   const { elapsedMs, idle, remaining } = useUploadTiming(transfer,active?startedAt:undefined);
+
+  // Call Chip's timed fill is decorative; the separate bar still reports
+  // measured transfer progress and server-side verification status.
+  useLayoutEffect(()=>{
+    const fill=chipFill.current;
+    if(!fill)return;
+    if(active){
+      fill.style.transition="none";
+      fill.style.transform="scaleX(0)";
+      fill.getBoundingClientRect();
+      fill.style.transition="";
+      fill.style.transform=reduceMotion?"scaleX(.3)":"scaleX(.9)";
+    }else fill.style.transform="scaleX(1)";
+  },[active,completed,reduceMotion]);
+  useEffect(()=>{
+    if(!completed){setVisible(true);return;}
+    const timer=setTimeout(()=>setVisible(false),2100);
+    return ()=>clearTimeout(timer);
+  },[completed]);
   const percent = phase === "done" ? 100 : phase === "uploading" || phase === "error" ? progress.percent : undefined;
   const hasProgress = phase !== "done" && (phase !== "error" || percent !== undefined);
   const indeterminate = hasProgress && (percent === undefined || (phase === "uploading" && percent === 0));
@@ -64,7 +89,11 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
     error: phase === "error" && progress.failed !== undefined ? t(`${progress.failed} of ${progress.total} photos need retry`, `${progress.failed}/${progress.total} ảnh cần tải lại`) : t(`Couldn’t upload ${filename}`, `Không thể tải ảnh ${filename} lên`),
   }[phase];
 
-  return <div className="listing-upload-status listing-photo-upload" data-phase={phase}>
+  return <AnimatePresence initial={false}>{visible&&<m.div key="upload-status" className="listing-photo-upload-shell"
+    initial={false} animate={{height:"auto",opacity:1,y:0}} exit={{height:0,opacity:0,y:-8}}
+    transition={{duration:reduceMotion?0:.26,ease:[.23,1,.32,1]}}>
+  <div className="listing-upload-status listing-photo-upload" data-phase={phase}>
+    <span ref={chipFill} className="listing-photo-upload-chip-fill" aria-hidden="true"/>
     <div className="listing-photo-upload-row">
       <p role="status">{label}</p>
       {phase!=="done"&&phase!=="error"&&fileNumber&&fileCount&&fileCount>1&&<span className="small muted">{t(`Photo ${fileNumber} of ${fileCount}`,`Ảnh ${fileNumber}/${fileCount}`)}</span>}
@@ -75,9 +104,11 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
     <div className="listing-photo-upload-bar" data-indeterminate={indeterminate||undefined} role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
       aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress&&!indeterminate?percent:undefined}>
       <span className="listing-photo-upload-fill" style={{width:indeterminate?undefined:`${percent??0}%`}}/>
-      <Check className="listing-photo-upload-check" size={20} strokeWidth={2.5} aria-hidden="true"/>
+      <span className="listing-photo-upload-check" aria-hidden="true"><StatusMark
+        status={completed?"done":phase==="error"?"failed":"running"}
+        progress={indeterminate||percent===undefined?undefined:percent/100}/></span>
     </div>
     {transfer?.retrying && <p className="small muted" role="status">{text("Connection interrupted. Resuming upload…")}</p>}
     {idle >= 15000 && <p className="upload-idle-note" aria-live="off">{text("Waiting for progress. Retry becomes available in")} {remaining} {text("seconds")}</p>}
-  </div>;
+  </div></m.div>}</AnimatePresence>;
 }

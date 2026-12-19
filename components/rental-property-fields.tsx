@@ -25,13 +25,13 @@ export function RentalPropertyFields({ property: p, patch, isNew = false }: {
     <div className="editor-section-title">{t("Rental details & listing contact", "Thời hạn thuê & chuyên viên phụ trách")}</div>
     <PropertyListingIdField property={p} patch={patch} isNew={isNew}/>
     <div className="form-row">
-      <label>{t("Rental duration", "Thời hạn thuê")}<SelectField value={p.rental_term || "on_request"} onValueChange={value => patch("rental_term", value)}>
+      <label className="listing-key-field">{t("Rental duration", "Thời hạn thuê")}<SelectField value={p.rental_term || "on_request"} onValueChange={value => patch("rental_term", value)}>
         <option value="on_request">{t("Confirm with the team", "Xác nhận với đội ngũ")}</option>
         <option value="short">{t("Short-term", "Ngắn hạn")}</option>
         <option value="long">{t("Long-term", "Dài hạn")}</option>
         <option value="both">{t("Short & long-term", "Ngắn & dài hạn")}</option>
       </SelectField></label>
-      <label>{t("Price period", "Đơn vị giá thuê")}<SelectField value={p.price_period || "month"} onValueChange={value => patch("price_period", value)}>
+      <label className="listing-key-field">{t("Price period", "Đơn vị giá thuê")}<SelectField value={p.price_period || "month"} onValueChange={value => patch("price_period", value)}>
         <option value="month">{t("Per month", "Mỗi tháng")}</option>
         <option value="week">{t("Per week", "Mỗi tuần")}</option>
         <option value="night">{t("Per night", "Mỗi đêm")}</option>

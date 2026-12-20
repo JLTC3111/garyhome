@@ -635,3 +635,12 @@ button.storage-review-thumb { cursor:zoom-in; }
   .storage-review-row__actions { justify-content:flex-start; justify-self:start; }
   .storage-review-evidence input { font-size:1rem; }
 }
+
+.r2-media-management .r2-bucket-cards {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:10px;
+}
+.r2-media-management .r2-bucket-cards > section { align-content:start; }
+.r2-media-management .storage-control-heading small { color:var(--muted); overflow-wrap:anywhere; }
+.r2-media-management .r2-bucket-cards .storage-file-status { justify-self:start; }
+.r2-media-management .storage-file-actions { flex:0 1 auto; }
+.r2-media-management .storage-file-detail { max-width:100%; overflow-wrap:anywhere; }

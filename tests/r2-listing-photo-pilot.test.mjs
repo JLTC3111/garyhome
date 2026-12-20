@@ -44,7 +44,7 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
     create schema private; create schema auth; create schema storage;
     create role anon; create role authenticated; create role service_role;
     create table public.properties(id uuid primary key,images text[] not null default '{}',video_url text,source_url text,status text not null default 'draft',
-      updated_at timestamptz default now(),title_en text,image_filenames jsonb default '{}',image_metadata jsonb default '{}');
+      updated_at timestamptz default now(),title_en text,title_vi text,listing_code text,image_filenames jsonb default '{}',image_metadata jsonb default '{}');
     create table private.home_listing_deletions(property_id uuid primary key);
     create table public.shared_media(doc jsonb);
     create function private.home_media_reference_documents() returns setof jsonb language sql stable as $$
@@ -187,6 +187,64 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
   const [strandedJob]=await sql('recovery_claim',[bucket,publicOrigin,stranded.id]);
   assert.equal(await sql('recovery_allowed',[stranded.id,strandedJob.lease]),false);
   assert.equal((await sql('media_overview',[actor,bucket,publicOrigin,0])).recoveryCount,1);
+
+  // Upgrade the checkpoint again and exercise the actual audit SQL.
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261220075352_home_r2_media_management_audit.sql',import.meta.url),'utf8'));
+  assert.equal(await sql('storage_scope',[bucket,publicOrigin,draftBucket,deletionBucket]),true);
+  // Existing confirmed public/draft tombstones reopen if a physical copy reappears.
+  const observed={key:newPath,sizeBytes:100,etag:'"fixture"',modifiedAt:'2020-01-01T00:00:00Z'};
+  await db.query("update private.home_r2_inventory_scans set completed_at=now()-interval '31 minutes' where bucket=$1",[draftBucket]);
+  const rescan=await sql('inventory_cursor',[bucket,draftBucket]);
+  assert.equal(await sql('inventory_page',[bucket,draftBucket,rescan.cycle,null,null,JSON.stringify([observed])]),true);
+  const reopened=await targets(newId);
+  assert.deepEqual(reopened.keys,[newPath]);assert.deepEqual(reopened.extras[newPath],[{bucket:draftBucket,key:newPath}]);
+  assert.equal(await confirm(newPath),false);
+  assert.equal(await sql('cleanup_extras_confirm',[bucket,publicOrigin,newPath,JSON.stringify(reopened.extras[newPath])]),true);
+  assert.equal(await confirm(newPath),true);
+
+  // Generic listing-owned media must include the exact private scope even
+  // when it was never inventoried in that bucket.
+  const genericKey=`properties/listings/${newId}/${revision}/tour.mp4`;
+  await db.query('update properties set video_url=$2 where id=$1',[newId,`${publicOrigin}/${genericKey}`]);
+  await db.query('update properties set video_url=null where id=$1',[newId]);
+  const generic=await targets(newId);
+  assert.deepEqual(generic.extras[genericKey],[{bucket:draftBucket,key:genericKey}]);
+  assert.equal(await confirm(genericKey),false);
+  assert.equal(await sql('cleanup_extras_confirm',[bucket,publicOrigin,genericKey,JSON.stringify(generic.extras[genericKey])]),true);
+  assert.equal(await confirm(genericKey),true);
+  const items=await sql('media_page',[actor,bucket,publicOrigin,'history','all',genericKey,0]);
+  assert.equal(items.total,1);assert.equal(items.items[0].key,genericKey);
+  await assert.rejects(sql('media_page',[other,bucket,publicOrigin,'history','all','',0]),error=>error.code==='42501');
+  assert.equal((await sql('media_page',[actor,bucket,publicOrigin,'history','all',genericKey,30])).items.length,0);
+  assert.equal(await sql('object_locator',[actor,bucket,bucket,'unobserved-key']),null);
+  // A rejected continuation restarts without discarding the last good scan.
+  const previous=(await sql('inventory_status',[actor,bucket])).find(item=>item.bucket===draftBucket).completedAt;
+  await db.query("update private.home_r2_inventory_scans set completed_at=now()-interval '31 minutes' where bucket=$1",[draftBucket]);
+  const partial=await sql('inventory_cursor',[bucket,draftBucket]);
+  await sql('inventory_page',[bucket,draftBucket,partial.cycle,null,'expired',JSON.stringify([])]);
+  await sql('inventory_failure',[bucket,draftBucket,partial.cycle,'expired','invalid_response',true]);
+  const failed=(await sql('inventory_status',[actor,bucket])).find(item=>item.bucket===draftBucket);
+  assert.equal(failed.completedAt,previous);assert.ok(failed.failedAt);
+  const restarted=await sql('inventory_cursor',[bucket,draftBucket]);assert.equal(restarted.cursor,null);assert.notEqual(restarted.cycle,partial.cycle);
+  // An interrupted recovery with only its source still present remains recoverable.
+  await sql('recovery_advance',[stranded.id,strandedJob.lease,'review',null,null]);
+  const review=await sql('media_page',[actor,bucket,publicOrigin,'review','all','inspection.pdf',0]);
+  assert.ok(review.items.some(item=>item.can_restore));
+  assert.equal((await sql('recovery_restore',[actor,bucket,stranded.id])).state,'restoring');
+  // A previously expired generic recovery never becomes an uncollectable orphan
+  // if either its source or its verified trash object reappears.
+  const expiredKey=`properties/listings/${newId}/${revision}/expired.bin`;
+  const expired=(await db.query("insert into private.home_r2_recovery(bucket,public_origin,listing_id,object_key,source_bucket,deletion_bucket,registered,expected_bytes,expected_etag,state,finished_at) values($1,$2,$3,$4,$5,$6,false,100,$7,'purged',now()) returning id,trash_key",[bucket,publicOrigin,newId,expiredKey,draftBucket,deletionBucket,'"expired"'])).rows[0];
+  await sql('inventory_page',[bucket,draftBucket,restarted.cycle,null,null,JSON.stringify([{...observed,key:expiredKey}])]);
+  const trashScan=await sql('inventory_cursor',[bucket,deletionBucket]);
+  await sql('inventory_page',[bucket,deletionBucket,trashScan.cycle,null,null,JSON.stringify([{...observed,key:expired.trash_key}])]);
+  const expiredTargets=await targets(newId);
+  assert.deepEqual(new Set(expiredTargets.extras[expiredKey].map(extra=>extra.bucket)),new Set([draftBucket,deletionBucket]));
+  assert.equal(await confirm(expiredKey),false);
+  assert.equal(await sql('cleanup_extras_confirm',[bucket,publicOrigin,expiredKey,JSON.stringify(expiredTargets.extras[expiredKey])]),true);
+  assert.equal(await confirm(expiredKey),true);
+  await assert.rejects(sql('recovery_purge',[other,bucket,stranded.id]),error=>error.code==='42501');
+  assert.equal((await db.query("select has_function_privilege('authenticated','public.home_r2_media_page(uuid,text,text,text,text,text,integer)','EXECUTE') as allowed")).rows[0].allowed,false);
 });
 
 test('R2 cleanup deletes extension-independent keys and retries unconfirmed provider removal',async()=>{

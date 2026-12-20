@@ -104,3 +104,62 @@ test('signed R2 adapter scopes both copy endpoints and parses object inventory p
  const page=await storage.list(draft,{cursor:'next'});assert.equal(page.cursor,'x&y');assert.equal(page.items[0].key,'properties/listings/video.mp4');
  assert.equal(new URL(requests[1].url).searchParams.get('continuation-token'),'next');
 });
+
+test('inventory isolates a bad bucket cursor and continues scanning the other buckets',async()=>{
+ const {storage}=memoryStorage(),seen=[],failures=[];
+ storage.list=async(source)=>{if(source===draft)throw new StorageOperationError('invalid_response',400);return {items:[{key,sizeBytes:4,etag:'"fixture"',modifiedAt:'2020-01-01T00:00:00Z'}],cursor:null};};
+ const result=await runR2Lifecycle({storage,bucket,publicOrigin,lifecycle,signal:new AbortController().signal,rpc:async(action,args)=>{
+  if(action==='recovery_claim'||action==='copy_tasks')return [];
+  if(action==='inventory_cursor')return {cycle:'fixture',cursor:args.p_source===draft?'expired':null};
+  if(action==='inventory_page'){seen.push(args.p_source);return true;}
+  if(action==='inventory_failure'){failures.push(args);return;}
+  if(action==='schedule_abandoned')return 0;
+  assert.fail(action);
+ }});
+ assert.deepEqual(seen,[bucket,deletion]);assert.equal(result.observed,2);
+ assert.deepEqual(result.scanFailures,[{bucket:draft,reason:'invalid_response'}]);
+ assert.equal(failures[0].p_reset,true);
+});
+
+test('restoration from review accepts an intact source without a trash copy',async()=>{
+ const {storage,put,calls}=memoryStorage(),source=locator(draft,key);
+ put(source);const advances=[];
+ const job={id:'fixture',lease:'lease',state:'restoring',bucket,public_origin:publicOrigin,listing_id:listingId,object_key:key,source_bucket:draft,deletion_bucket:deletion,trash_key:trashKey,
+   registered:true,expected_bytes:bytes.length,expected_sha256:hash,mime_type:'image/png',trash_etag:null};
+ const result=await runR2Recovery({storage,bucket,publicOrigin,lifecycle,signal:new AbortController().signal,rpc:async(action,args)=>{
+  if(action==='recovery_claim')return [job];
+  if(action==='recovery_advance'){advances.push(args.p_action);return true;}
+  assert.fail(action);
+ }});
+ assert.equal(result[0].state,'restored');assert.deepEqual(advances,['restored','finish_restore','release']);
+ assert.ok(!calls.some(call=>call[0]==='copy'||call[0]==='remove'));
+});
+
+test('incomplete R2 list responses never become completed inventory observations',async()=>{
+ const signer=new AwsClient({accessKeyId:'fixture',secretAccessKey:'fixture',region:'auto',service:'s3',retries:0});
+ let xml='<ListBucketResult><IsTruncated>false</IsTruncated>';
+ const adapter=createR2Adapter({accountId:'a'.repeat(32),signer,publicOrigins:{[bucket]:publicOrigin},fetcher:async()=>new Response(xml)});
+ await assert.rejects(adapter.list(bucket),{code:'invalid_response'});
+ xml='<ListBucketResult><IsTruncated>false</IsTruncated><KeyCount>1</KeyCount></ListBucketResult>';
+ await assert.rejects(adapter.list(bucket),{code:'invalid_response'});
+ xml='<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>room.png</Key><ETag>"fixture"</ETag><LastModified>2020-01-01T00:00:00Z</LastModified></Contents></ListBucketResult>';
+ await assert.rejects(adapter.list(bucket),{code:'invalid_response'});
+});
+
+test('expiry holds a changed trash identity and never reports an unacknowledged purge',async()=>{
+ const {storage,put,objects}=memoryStorage(),trash=locator(deletion,trashKey);
+ put(trash,new Uint8Array([9,9,9,9]));
+ const actions=[];
+ const job={id:'fixture',lease:'lease',state:'trashed',bucket,public_origin:publicOrigin,listing_id:listingId,object_key:key,source_bucket:draft,deletion_bucket:deletion,trash_key:trashKey,
+   registered:true,expected_bytes:bytes.length,expected_sha256:hash,mime_type:'image/png',trash_bytes:bytes.length,trash_etag:'"original"'};
+ const context={storage,bucket,publicOrigin,lifecycle,signal:new AbortController().signal,rpc:async(action,args)=>{
+  if(action==='recovery_claim')return [job];
+  if(action==='recovery_allowed')return true;
+  if(action==='recovery_advance'){actions.push(args.p_action);return args.p_action!=='purged';}
+  assert.fail(action);
+ }};
+ assert.equal((await runR2Recovery(context))[0].state,'review');
+ assert.ok(objects.has(identity(trash)));assert.deepEqual(actions,['review','release']);
+ objects.delete(identity(trash));job.state='queued';actions.length=0;
+ assert.equal((await runR2Recovery(context))[0].state,'pending');assert.deepEqual(actions,['purged','release']);
+});

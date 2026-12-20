@@ -109,13 +109,13 @@ export function PropertyGallery({images,title,metadata,variant="property",vertic
     if (moved && !reducedMotion) return () => strip.scrollTo({ left: strip.scrollLeft, behavior: "auto" });
   }, [open, feedback, sideCarousel, index, source, images.length]);
   function picture(src:string,alt:string,priority=false,variant:"display"|"thumbnail"|"original"="display",displaySizes="(max-width: 860px) 100vw, 70vw"){
-    const key=variant+":"+src;
-    if(failed.includes(key))return <div className="photo-unavailable"><ImageOff size={28}/><span>{t("This photo is unavailable.","Ảnh này hiện chưa xem được.")}</span></div>;
     const preview=previewFor?.(src,variant==="thumbnail"?"thumbnail":"display");
+    const lightboxPreview=variant==="original"?lightboxPreviewFor?.(src):undefined;
+    const key=variant+":"+(lightboxPreview?.src??(variant!=="original"?preview?.src:undefined)??src);
+    if(failed.includes(key))return <div className="photo-unavailable"><ImageOff size={28}/><span>{t("This photo is unavailable.","Ảnh này hiện chưa xem được.")}</span></div>;
     const attributes={src,alt,width:preview?.width??(feedback?900:1200),height:preview?.height??(feedback?1600:800),
       loading:priority?"eager" as const:"lazy" as const,fetchPriority:priority?"high" as const:"auto" as const,
       onError:()=>setFailed(previous=>[...new Set([...previous,key])])};
-    const lightboxPreview=variant==="original"?lightboxPreviewFor?.(src):undefined;
     if(lightboxPreview)return <ContentImage {...attributes} {...lightboxPreview}/>;
     return variant==="original" ? <img {...attributes} src={publicPropertyImageSource(src)}/> :
       <ContentImage {...attributes} {...preview} sizes={variant==="thumbnail"?"72px":displaySizes}/>;

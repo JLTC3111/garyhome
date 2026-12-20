@@ -50,6 +50,12 @@ async function harness(t, options={}){
  setGlobal('fetch',async(input,init)=>{
   if(String(input)==='/api/admin/r2-media'){
    const payload=JSON.parse(init.body);
+   if(payload.action==='overview'||payload.action==='page'||payload.action==='scan'){
+    (backend.r2ManagementCalls??=[]).push(payload);
+    if(payload.action==='overview')return Response.json({buckets:[],scans:[],recoveryCount:0,missingRegistered:0,schedule:null});
+    if(payload.action==='scan')return Response.json({observed:0,failures:[]});
+    return Response.json({total:0,items:[]});
+   }
    if(payload.action==='preview')return Response.json({urls:Object.fromEntries(payload.urls.map(url=>[url,'https://private.example.invalid/signed-preview?source='+encodeURIComponent(url)]))});
    if(payload.action==='rename'){
     const src=new URL(payload.source),key=`properties/listings/${payload.listingId}/30000000-0000-4000-8000-000000000009/${payload.filename}`;
@@ -3187,4 +3193,24 @@ test('staff reminder uses 120 hours from Auth creation through repeated logins',
  assert.equal(banner(),1);
  await act(async()=>{await delay(510);});
  assert.equal(banner(),0);
+});
+
+test('R2 management uses separate observation, recovery, history and search controls',async t=>{
+ const bucket='garyhome-r2-staging',r2Config={provider:'r2',configured:true,bucket,publicOrigin:'https://fixture.r2.dev',lifecycle:{draftBucket:bucket+'-drafts',deletionBucket:bucket+'-deletion'}};
+ const h=await harness(t,{r2Config});
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ const panel=()=>h.renderer.root.findByProps({className:'admin-panel storage-media r2-media-management'});
+ await act(async()=>{panel().props.onToggle({currentTarget:{open:true}});await delay(20);});
+ assert.deepEqual(h.backend.r2ManagementCalls.map(call=>call.action),['overview','page']);
+ const buttons=()=>panel().findAllByType('button');
+ await act(async()=>{buttons().find(button=>button.children.includes('Recovery queue')).props.onClick();await delay(20);});
+ assert.equal(h.backend.r2ManagementCalls.at(-1).view,'recovery');
+ await act(async()=>{buttons().find(button=>button.children.includes('Draft media')).props.onClick();await delay(20);});
+ assert.equal(h.backend.r2ManagementCalls.at(-1).filter,'drafts');
+ await act(async()=>panel().findByProps({'aria-label':'Search R2 media'}).props.onChange({target:{value:'room.png'}}));
+ await act(async()=>{panel().findByProps({className:'storage-media-search-form'}).props.onSubmit({preventDefault(){}});await delay(20);});
+ assert.equal(h.backend.r2ManagementCalls.at(-1).query,'room.png');
+ await act(async()=>{buttons().find(button=>button.props.title==='Inspect bucket objects without deleting files.').props.onClick();await delay(20);});
+ assert.ok(h.backend.r2ManagementCalls.some(call=>call.action==='scan'));
+ assert.ok(!h.backend.r2ManagementCalls.some(call=>call.action==='reconcile'));
 });

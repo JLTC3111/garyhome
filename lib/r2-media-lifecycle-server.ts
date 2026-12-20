@@ -9,7 +9,7 @@ import { PROPERTY_IMAGE_CACHE_SECONDS,propertyPhotoExtension,propertyPhotoFilena
 export function r2MediaRpc(system:SupabaseClient,signal:AbortSignal) {
   return async(action:string,args:Record<string,unknown>)=>{
     const {data,error}=await system.rpc(`home_r2_${action}`,args).abortSignal(signal);
-    if(error)throw Object.assign(new Error('r2_media_unavailable'),{status:error.code==='42501'?403:error.code==='PT409'?409:503});
+    if(error)throw Object.assign(new Error(['PGRST202','42883'].includes(error.code)?'r2_media_migration_required':'r2_media_unavailable'),{status:error.code==='42501'?403:error.code==='PT409'?409:503});
     return data;
   };
 }

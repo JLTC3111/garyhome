@@ -57,9 +57,19 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
       const deadline=AbortSignal.any([signal,AbortSignal.timeout(40_000)]);
       const call=async(action,args)=>{
         const response=await request('/rest/v1/rpc/home_r2_'+action,service,service,{method:'POST',body:JSON.stringify(args)});
-        if (!response.ok) throw new Error('r2_cleanup_unavailable');
+        if (!response.ok) {
+          const error=await response.json().catch(()=>null);
+          throw Object.assign(new Error('r2_cleanup_unavailable'),{migrationMissing:['PGRST202','42883'].includes(error?.code)});
+        }
         return response.json();
       };
+      if(r2.lifecycle){
+        await call('storage_scope',{p_bucket:r2.bucket,p_origin:r2.publicOrigin,p_draft:r2.lifecycle.draftBucket,
+          p_deletion:r2.lifecycle.deletionBucket}).catch(error=>{
+            if(!error.migrationMissing)throw error;
+            warn('Home R2 storage scope requires the pending migration');
+          });
+      }
       const direct=await cleanR2ListingMedia({...r2,signal:deadline,rpc:(action,args)=>call('cleanup_'+action,args)});
       if(!r2.lifecycle||deadline.aborted)return direct;
       try {

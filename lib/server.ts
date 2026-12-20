@@ -1,4 +1,5 @@
 import { runtimeEnv } from "./runtime-env";
+import { homeRuntimeValue as value, usesStagingBackend } from "./home-deployment";
 import { createClient } from "@supabase/supabase-js";
 import { seed } from "./seed";
 import type { Content } from "./types";
@@ -7,14 +8,8 @@ import { ContentReadError, readPublishedContent } from "./public-content";
 import { unstable_cache } from "next/cache";
 
 function backendCredentials() {
-  const runtime = runtimeEnv as unknown as Record<string, string | undefined>;
-  const value = (name: string) => runtime[name] || process.env[name] || "";
-  const migrationKeys = ["SUPABASE_URL_R2MIGRATION", "SUPABASE_PUBLISHABLE_KEY_R2MIGRATION", "SUPABASE_SECRET_KEY_R2MIGRATION"];
-  const migrationConfigured = migrationKeys.some(name => runtime[name] !== undefined || process.env[name] !== undefined);
-
-  // Netlify supplies the suffixed credentials only to the migration branch.
-  // Select them together, even when one is missing, to avoid using live keys.
-  if (migrationConfigured || value("BRANCH").toLowerCase() === "r2migration") {
+  // Keep the URL and keys together in the selected deployment environment.
+  if (usesStagingBackend()) {
     return {
       url: value("SUPABASE_URL_R2MIGRATION"),
       key: value("SUPABASE_PUBLISHABLE_KEY_R2MIGRATION"),

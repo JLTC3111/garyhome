@@ -1,4 +1,4 @@
-import { runtimeEnv } from "./runtime-env";
+import { explicitHomeDeployment, homeRuntimeValue as read, usesStagingBackend } from "./home-deployment";
 
 export type R2ListingBuckets = { draftBucket: string; deletionBucket: string };
 
@@ -19,13 +19,13 @@ export function r2ListingPhotoSettings(): {
   config: R2ListingPhotoConfig;
   credentials: R2ListingPhotoCredentials | null;
 } | null {
-  const runtime = runtimeEnv as Record<string, string | undefined>;
-  const read = (name: string) => runtime[name] || process.env[name] || "";
+  const deployment = explicitHomeDeployment();
   const branch = read("BRANCH").toLowerCase();
   const bases = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_ORIGIN"];
-  const present = (name:string) => runtime[name]!==undefined||process.env[name]!==undefined;
-  const staging = branch === "r2migration" || (!branch && bases.some(name=>present(`${name}_R2MIGRATION`)));
-  const production = !staging && (branch === "main" || (!branch && bases.some(name=>present(`${name}_PRODUCTION`))));
+  const present = (name:string) => Boolean(read(name).trim());
+  const stagingBackendSelected = usesStagingBackend();
+  const staging = deployment === "staging" || (!deployment && !branch && stagingBackendSelected && bases.some(name=>present(`${name}_R2MIGRATION`)));
+  const production = deployment === "production" || (!deployment && !branch && !stagingBackendSelected && bases.some(name=>present(`${name}_PRODUCTION`)));
   if (!staging && !production) return null;
   const suffix = staging ? "R2MIGRATION" : "PRODUCTION";
   const names = bases.map(name=>`${name}_${suffix}`);
@@ -36,8 +36,7 @@ export function r2ListingPhotoSettings(): {
   const stagingBackend = read("SUPABASE_URL_R2MIGRATION");
   const validBackend = staging
     ? Boolean(stagingBackend && stagingBackend !== read("SUPABASE_URL") && read("SUPABASE_PUBLISHABLE_KEY_R2MIGRATION") && read("SUPABASE_SECRET_KEY_R2MIGRATION"))
-    : Boolean(!["SUPABASE_URL_R2MIGRATION","SUPABASE_PUBLISHABLE_KEY_R2MIGRATION","SUPABASE_SECRET_KEY_R2MIGRATION"].some(present) &&
-        read("SUPABASE_URL") && read("SUPABASE_PUBLISHABLE_KEY") && (read("SUPABASE_SECRET_KEY")||read("SUPABASE_SERVICE_ROLE_KEY")));
+    : Boolean(!stagingBackendSelected && read("SUPABASE_URL") && read("SUPABASE_PUBLISHABLE_KEY") && (read("SUPABASE_SECRET_KEY")||read("SUPABASE_SERVICE_ROLE_KEY")));
   if (!validBackend || !/^[a-f0-9]{32}$/.test(accountId) || !accessKeyId || !secretAccessKey ||
     bucket !== (staging ? "garyhome-r2-staging" : "garyhome-r2-production") ||
     !origin || origin.protocol !== "https:" || origin.username || origin.password || origin.port ||

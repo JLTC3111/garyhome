@@ -2,7 +2,12 @@ import type { NextConfig } from "next";
 import movedAssets from "./data/asset-paths.json";
 import { LOCAL_STAFF_HOST } from "./lib/site-origin";
 
+const branch = process.env.BRANCH?.toLowerCase();
+const deployment = branch === "r2migration" ? "staging"
+  : branch === "main" || process.env.CONTEXT === "production" ? "production" : "";
+
 const nextConfig: NextConfig = {
+  env: { GARY_HOME_DEPLOYMENT: deployment },
   allowedDevOrigins: [LOCAL_STAFF_HOST],
   images: { unoptimized: true },
   // Return the final localized Metadata API result in the initial HTML head

@@ -15,6 +15,7 @@ function runtime(platform, values = {}, nodeFallback = {}) {
     const source = ts.transpileModule(fs.readFileSync(path.join(base, relative), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
     const dependency = id => {
       if (id === 'cloudflare:workers') return { env: values };
+      if (id === './home-deployment') return load('lib/home-deployment.ts');
       if (id === './runtime-env') return load(platform === 'node' ? 'lib/runtime-env.ts' : 'lib/runtime-env.cloudflare.ts');
       if (id === '@/lib/server') return load('lib/server.ts');
       if (id === '@/lib/r2-listing-photo-config') return load('lib/r2-listing-photo-config.ts');
@@ -132,6 +133,21 @@ test('R2 exposes only the configured environment bucket and public origin', asyn
   assert.deepEqual(live.listingPhotoStorage,{provider:'r2',configured:true,bucket:'garyhome-r2-production',publicOrigin:'https://media.example.invalid'});
   assert.ok(!JSON.stringify(live).includes(productionR2.R2_SECRET_ACCESS_KEY_PRODUCTION));
   assert.deepEqual((await (await runtime('node',{...productionR2,BRANCH:'',CONTEXT:''}).config.GET()).json()).listingPhotoStorage,live.listingPhotoStorage);
+  const blankStaging=Object.fromEntries(Object.keys(values).filter(key=>key.endsWith('_R2MIGRATION')).map(key=>[key,'']));
+  const merged=runtime('node',{...productionR2,...blankStaging,BRANCH:'',CONTEXT:''});
+  assert.deepEqual(await (await merged.config.GET()).json(),live,'empty staging placeholders must not disable production');
+  assert.equal(merged.server.staffAdminClient().key,production.SUPABASE_SECRET_KEY);
+  const builtProduction=runtime('node',{...values,...productionR2,BRANCH:'',CONTEXT:'',GARY_HOME_DEPLOYMENT:'production'});
+  assert.deepEqual(await (await builtProduction.config.GET()).json(),live,'compiled production selection must ignore staging variables');
+  const builtStaging=runtime('node',{...values,...productionR2,BRANCH:'',CONTEXT:'',GARY_HOME_DEPLOYMENT:'staging'});
+  assert.equal((await (await builtStaging.config.GET()).json()).url,values.SUPABASE_URL_R2MIGRATION);
+  assert.equal((await (await builtStaging.config.GET()).json()).listingPhotoStorage.bucket,values.R2_BUCKET_R2MIGRATION);
+  const brokenStage=runtime('node',{...productionR2,...blankStaging,BRANCH:'',CONTEXT:'',GARY_HOME_DEPLOYMENT:'staging'});
+  assert.equal((await (await brokenStage.config.GET()).json()).configured,false);
+  assert.equal(brokenStage.server.staffAdminClient(),null);
+  const missingStageKeys=runtime('node',{...productionR2,...blankStaging,BRANCH:'',CONTEXT:'',R2_BUCKET_R2MIGRATION:'garyhome-r2-staging'});
+  assert.equal((await (await missingStageKeys.config.GET()).json()).configured,false);
+  assert.equal(missingStageKeys.server.staffAdminClient(),null);
   assert.deepEqual((await (await runtime('node',{...productionR2,R2_BUCKET_PRODUCTION:'garyhome-r2-staging'}).config.GET()).json()).listingPhotoStorage,{provider:'r2',configured:false});
 });
 

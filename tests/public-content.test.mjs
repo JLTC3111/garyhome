@@ -139,7 +139,7 @@ test('a missing production backend leaves sample listings out of the published r
  const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const result={exports:{}},process={env:{NODE_ENV:'production'}},seed={...content,editorial:[{id:'example'}]};
  vm.runInNewContext('(function(exports,require,process){'+code+'\n})')(
-  result.exports,name=>({'./runtime-env':{runtimeEnv:{}},'./seed':{seed}}[name]||{}),process
+  result.exports,name=>({'./runtime-env':{runtimeEnv:{}},'./home-deployment':{homeRuntimeValue:()=>'',usesStagingBackend:()=>false},'./seed':{seed}}[name]||{}),process
  );
  const live=await result.exports.loadContent();
  assert.equal(live.error,true);

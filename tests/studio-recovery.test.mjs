@@ -2941,7 +2941,7 @@ test('cancelling a listing upload stops the remaining files before closing the e
  assert.equal(close().props.disabled,false);await act(async()=>close().props.onClick());
 });
 
-test('a successful photo batch morphs to completion, repeats, and the new published listing links to staging',async t=>{
+test('a successful photo batch completes without a circle mark, repeats, and the new published listing links to staging',async t=>{
  const origin='https://r2migration--garyhomerental.netlify.app';
  const h=await harness(t,{url:origin+'/admin',path:'/admin',portalOrigins:{public:origin,staff:origin}}),opened=[];
  h.browser.open=(...args)=>opened.push(args);
@@ -2953,32 +2953,44 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
  for(const [label,value] of [['Property title · English','Staging photo pilot'],['Property title · Vietnamese','Tin thử nghiệm'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  assert.equal(form().findByProps({name:'listing_url'}).props.value,origin+'/homes/staging-photo-pilot');
  const uploadStatus=()=>form().findByProps({className:'listing-upload-status listing-photo-upload'});
+ const statusRow=()=>uploadStatus().children.find(node=>node.props?.className==='listing-photo-upload-row');
+ const filledContent=()=>uploadStatus().findByProps({className:'listing-photo-upload-filled-content'});
  async function batch(files,count){
   h.backend.upload=deferred();let pending;
   await act(async()=>{pending=picker().props.onChange({target:{files,value:'selected'}});await delay(5);});
   assert.equal(uploadStatus().props['data-phase'],'uploading');
-  assert.equal(uploadStatus().findByProps({className:'status-mark'}).props['data-status'],'running');
+  assert.equal(uploadStatus().findAllByProps({className:'status-mark'}).length,0);
   assert.ok(uploadStatus().findByProps({className:'listing-photo-upload-chip-fill'}).props['aria-hidden']);
+  assert.equal(filledContent().findByType('p').children.join(''),statusRow().findByType('p').children.join(''));
+  assert.equal(filledContent().findAllByProps({role:'status'}).length,0);
+  assert.equal(filledContent().findAllByType('button').length,0);
+  assert.equal(uploadStatus().findAllByType('button').length,1);
+  if(count>1){
+    assert.equal(statusRow().findByProps({className:'small muted'}).children.join(''),`Photo 1 of ${count}`);
+    assert.equal(filledContent().findByProps({className:'small muted'}).children.join(''),`Photo 1 of ${count}`);
+  }
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,1);
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
   await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:5,total:10,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['aria-valuenow'],50);
-  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-percent'}).children.join(''),'50%');
-  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-fill'}).parent.props.className,'listing-photo-upload-chip-fill');
+  assert.equal(statusRow().findByProps({className:'listing-photo-upload-percent'}).children.join(''),'50%');
+  assert.equal(filledContent().findByProps({className:'listing-photo-upload-percent'}).children.join(''),'50%');
+  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-fill'}).parent,filledContent().parent);
   const photoControls=picker().parent.parent;
   assert.equal(photoControls.findByProps({className:'listing-upload-status listing-photo-upload'}),uploadStatus());
   await act(async()=>h.backend.lastPhotoProgress({phase:'verifying',retrying:false}));
   assert.equal(uploadStatus().props['data-phase'],'verifying');
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
-  const timer=()=>uploadStatus().findByProps({className:'listing-photo-upload-time'}).children[0];
+  const timer=()=>statusRow().findByProps({className:'listing-photo-upload-time'}).children[0];
   const before=timer();await act(async()=>{await delay(150);});assert.notEqual(timer(),before);
+  assert.equal(filledContent().findByProps({className:'listing-photo-upload-time'}).children[0],timer());
   await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});
   assert.equal(uploadStatus().props['data-phase'],'done');
   assert.equal(uploadStatus().findAllByProps({role:'progressbar'}).length,0);
   assert.equal(uploadStatus().findByProps({role:'status'}).children.join(''),count===1?'Photo uploaded':`${count} photos uploaded`);
-  assert.ok(uploadStatus().findAllByProps({className:'listing-photo-upload-check'}).length>0);
-  assert.equal(uploadStatus().findByProps({className:'status-mark'}).props['data-status'],'done');
-  assert.equal(uploadStatus().findByProps({className:'status-mark-ring'}).props.strokeDasharray,'1 0');
+  assert.equal(uploadStatus().findAllByProps({className:'listing-photo-upload-check'}).length,0);
+  assert.equal(uploadStatus().findAllByProps({className:'status-mark'}).length,0);
+  assert.equal(filledContent().findByType('p').children.join(''),count===1?'Photo uploaded':`${count} photos uploaded`);
  }
  await batch([jpegFile('first.jpg'),jpegFile('second.jpg')],2);
  await batch([jpegFile('third.jpg')],1);

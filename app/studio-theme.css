@@ -232,6 +232,16 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   & .site-select-list { scrollbar-color: var(--studio-control-border) transparent; }
   & :is(.team-account-modes, .upload-label, .listing-upload-status, .editor-photo-grid > div > span,
     .editor-photo-grid button:not([data-button-variant]), .editor-photo-order, .editor-photo-card, .staff-photo-editor) { background-color: var(--warm); border-color: var(--line); }
+  & .listing-photo-upload { background-color: color-mix(in srgb, var(--home-surface) 60%, var(--home-elevated)); color: var(--ink); }
+  & .listing-photo-upload > .upload-idle-note { color: var(--studio-warning); }
+  & .listing-photo-upload-row > button.button-outline {
+    position: relative;
+    z-index: 2;
+    background-color: var(--home-surface);
+    color: var(--home-text);
+    &:hover { background-color: var(--studio-quiet-hover); }
+    &:active { background-color: var(--studio-quiet-active); }
+  }
   & :is(.property-video, .rental-cms-row) { border-color: var(--line); }
   & .upload-label { border-color: var(--studio-control-border); }
   & :is(.upload-label:hover, .editor-photo-grid button:not([data-button-variant]):hover) { background-color: var(--paper); }

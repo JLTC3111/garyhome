@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { StatusMark } from "./react-bits/status-mark";
 import { useMotionPreference } from "./use-motion-preference";
 import { LISTING_UPLOAD_IDLE_MS, type ListingUploadProgress } from "@/lib/listing-file-upload";
 import type { PropertyImageUploadProgress } from "@/lib/property-image-upload";
@@ -55,7 +54,7 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
   const active = phase !== "done" && phase !== "error";
   const completed = phase === "done";
   const reduceMotion = useMotionPreference();
-  const chipFill = useRef<HTMLSpanElement>(null);
+  const chipFill = useRef<HTMLDivElement>(null);
   const [visible,setVisible] = useState(true);
   const { elapsedMs, idle, remaining } = useUploadTiming(transfer,active?startedAt:undefined);
 
@@ -66,11 +65,11 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
     if(!fill)return;
     if(active){
       fill.style.transition="none";
-      fill.style.transform="scaleX(0)";
+      fill.style.clipPath="inset(0 100% 0 0)";
       fill.getBoundingClientRect();
       fill.style.transition="";
-      fill.style.transform=reduceMotion?"scaleX(.3)":"scaleX(.9)";
-    }else fill.style.transform="scaleX(1)";
+      fill.style.clipPath=reduceMotion?"inset(0 70% 0 0)":"inset(0 10% 0 0)";
+    }else fill.style.clipPath="inset(0)";
   },[active,completed,reduceMotion]);
   useEffect(()=>{
     if(!completed){setVisible(true);return;}
@@ -89,27 +88,33 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
     error: phase === "error" && progress.failed !== undefined ? t(`${progress.failed} of ${progress.total} photos need retry`, `${progress.failed}/${progress.total} ảnh cần tải lại`) : t(`Couldn’t upload ${filename}`, `Không thể tải ảnh ${filename} lên`),
   }[phase];
 
+  // Both layers share the same wrapping and text. The clipped copy is decorative.
+  const details = (decorative = false) => <>
+    <div className="listing-photo-upload-row">
+      <p role={decorative?undefined:"status"}>{label}</p>
+      {active&&fileNumber&&fileCount&&fileCount>1&&<span className="small muted">{t(`Photo ${fileNumber} of ${fileCount}`,`Ảnh ${fileNumber}/${fileCount}`)}</span>}
+      {phase !== "done" && percent !== undefined && <span className="listing-photo-upload-percent" aria-hidden="true">{percent}%</span>}
+      {active && <span className="listing-photo-upload-time" aria-live={decorative?undefined:"off"} aria-label={decorative?undefined:text("Elapsed time")}>{(elapsedMs/1000).toFixed(1)} <span>{text("seconds")}</span></span>}
+      {active && (decorative
+        ? <span className="button button-outline button-small listing-photo-upload-cancel-placeholder">{text("Cancel upload")}</span>
+        : <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>)}
+    </div>
+    {transfer?.retrying && <p className="small muted" role={decorative?undefined:"status"}>{text("Connection interrupted. Resuming upload…")}</p>}
+    {idle >= 15000 && <p className="upload-idle-note" aria-live={decorative?undefined:"off"}>{text("Waiting for progress. Retry becomes available in")} {remaining} {text("seconds")}</p>}
+  </>;
+
   return <AnimatePresence initial={false}>{visible&&<m.div key="upload-status" className="listing-photo-upload-shell"
     initial={false} animate={{height:"auto",opacity:1,y:0}} exit={{height:0,opacity:0,y:-8}}
     transition={{duration:reduceMotion?0:.26,ease:[.23,1,.32,1]}}>
   <div className="listing-upload-status listing-photo-upload" data-phase={phase}>
-    <span ref={chipFill} className="listing-photo-upload-chip-fill" aria-hidden="true">
-      <span className="listing-photo-upload-fill"/>
-    </span>
-    <div className="listing-photo-upload-row">
-      <p role="status">{label}</p>
-      {phase!=="done"&&phase!=="error"&&fileNumber&&fileCount&&fileCount>1&&<span className="small muted">{t(`Photo ${fileNumber} of ${fileCount}`,`Ảnh ${fileNumber}/${fileCount}`)}</span>}
-      {phase !== "done" && percent !== undefined && <span className="listing-photo-upload-percent" aria-hidden="true">{percent}%</span>}
-      {active && <span className="listing-photo-upload-time" aria-live="off" aria-label={text("Elapsed time")}>{(elapsedMs/1000).toFixed(1)} <span>{text("seconds")}</span></span>}
-      {phase !== "done" && phase !== "error" && <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>}
+    <div ref={chipFill} className="listing-photo-upload-chip-fill" aria-hidden="true">
+      <div className="listing-photo-upload-fill-surface">
+        <span className="listing-photo-upload-fill"/>
+        <div className="listing-photo-upload-filled-content">{details(true)}</div>
+      </div>
     </div>
-    <div className="listing-photo-upload-result" data-indeterminate={indeterminate||undefined} role={hasProgress ? "progressbar" : undefined} aria-hidden={hasProgress ? undefined : true}
-      aria-label={hasProgress ? text("Upload progress for {filename}", { filename }) : undefined} aria-valuenow={hasProgress&&!indeterminate?percent:undefined}>
-      <span className="listing-photo-upload-check" aria-hidden="true"><StatusMark
-        status={completed?"done":phase==="error"?"failed":"running"}
-        progress={indeterminate||percent===undefined?undefined:percent/100}/></span>
-    </div>
-    {transfer?.retrying && <p className="small muted" role="status">{text("Connection interrupted. Resuming upload…")}</p>}
-    {idle >= 15000 && <p className="upload-idle-note" aria-live="off">{text("Waiting for progress. Retry becomes available in")} {remaining} {text("seconds")}</p>}
+    {details()}
+    {hasProgress && <span className="sr-only" data-indeterminate={indeterminate||undefined} role="progressbar"
+      aria-label={text("Upload progress for {filename}", { filename })} aria-valuenow={indeterminate?undefined:percent}/>}
   </div></m.div>}</AnimatePresence>;
 }

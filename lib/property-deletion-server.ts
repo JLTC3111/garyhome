@@ -5,6 +5,7 @@ import { isConflictResponse } from "./conflict-response.ts";
 export type ListingDeletion = {
   propertyId: string; listingCode: string; requestedAt: string;
   pending: number; removed: number; retained: number; review: number;
+  r2Cleanup?: { removed: number; pending: number; unavailable?: boolean };
 };
 export type ReviewedListingObject = { bucket: "property-media" | "listing-videos"; name: string; id: string; version: string | null };
 

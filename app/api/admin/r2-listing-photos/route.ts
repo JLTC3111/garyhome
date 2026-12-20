@@ -1,4 +1,5 @@
 import { staffRequest, StaffRequestError } from "@/lib/staff-server";
+import { cleanListingR2Media } from "@/lib/r2-listing-photo-cleanup";
 import { staffAdminClient } from "@/lib/server";
 import { r2ListingPhotoSettings } from "@/lib/r2-listing-photo-config";
 import { createListingR2Storage, recoverR2ListingPhoto, R2ListingPhotoError, saveR2ListingPhoto } from "@/lib/r2-listing-photo-server";
@@ -50,3 +51,26 @@ async function handle(req: Request, recover: boolean) {
 
 export const PUT = (req: Request) => handle(req,false);
 export const POST = (req: Request) => handle(req,true);
+
+// Only the committed database retirement queue can select storage keys.
+export async function DELETE(req: Request) {
+  try {
+    return await request(async deadline=>{
+      const signal=AbortSignal.any([deadline,req.signal]);
+      await staffRequest(req,signal,"view");
+      const system=staffAdminClient();
+      if (!system) return json({error:"r2_cleanup_unavailable"},503);
+      const raw=await readJsonBody(req,8000);
+      if (!raw || typeof raw!=="object" || Array.isArray(raw)) return json({error:"invalid_request"},400);
+      const {listingId}=raw as Record<string,unknown>;
+      if (typeof listingId!=="string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(listingId))
+        return json({error:"invalid_request"},400);
+      const result=await cleanListingR2Media(system,listingId,signal);
+      return json(result??{removed:0,pending:0});
+    },35000);
+  } catch (error) {
+    if (error instanceof StaffRequestError) return json({error:error.status===401?"session_expired":"forbidden"},error.status);
+    if (error instanceof BodyReadError) return json({error:"invalid_request"},400);
+    return json({error:"r2_cleanup_unavailable"},503);
+  }
+}

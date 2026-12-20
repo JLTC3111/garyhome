@@ -38,7 +38,11 @@ On the Netlify `R2migration` branch, configure these branch-specific environment
 
 Apply `supabase/migrations/20261219144559_home_r2_listing_photo_pilot.sql` to the existing staging database before deploying the branch. Redeploy after configuring the variables and confirm `/api/config` reports `listingPhotoStorage` with `configured: true` and the staging bucket. New listing photos pass through the existing browser optimizer and an authenticated server-mediated R2 upload, with a verified reservation before publication. Test an upload, reload the draft, and publish a test listing to confirm its public photo URL. Interrupted transfers can retry the reserved object without overwriting it.
 
-The pilot supports new listing photos and draft recovery. Existing media continues to use Supabase. R2 objects remain in the staging bucket when removed from the gallery; R2-specific rename, trash, retention, inventory and historical media migration require further integration. Production R2 activation requires its own configuration and rollout.
+Existing Supabase media keeps its current recovery workflow. Apply `supabase/migrations/20261220043142_home_r2_listing_photo_deletion.sql` before deploying the R2 deletion integration. A saved removal retires a managed R2 media object, and deleting a listing retires its registered R2 uploads and detached references in its managed listing namespace. The application checks for remaining content references and confirms the exact R2 key is gone. Failed or interrupted removals stay queued. Undo remains available while editing an unsaved gallery.
+
+The Netlify functions use the five variables above for immediate R2 deletion. For automatic retries, configure those same five suffixed secrets on the staging Supabase project and redeploy `media-orphan-cleanup`; it processes the queue during the existing scheduled cleanup and Owner-initiated cleanup. Confirm the existing cleanup schedule is enabled. The R2 credentials must permit object deletion and reading metadata in the staging bucket.
+
+Production R2 activation is opt-in. When ready, configure the five corresponding `*_PRODUCTION` variables for the production Netlify context and the production Supabase cleanup worker, using `garyhome-r2-production` and its HTTPS public origin. Apply the required migrations in that project before activation. Existing Supabase media is unaffected. R2-specific rename, trash, inventory, video uploads and historical migration remain separate integrations.
 
 ## Proposed Storage limits
 

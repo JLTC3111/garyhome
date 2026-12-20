@@ -101,7 +101,7 @@ test('incomplete R2migration configuration cannot inherit production credentials
   assert.equal(missing.server.backendSecret(), '');
 });
 
-test('the R2 pilot exposes only the staging photo bucket and public origin', async () => {
+test('R2 exposes only the configured environment bucket and public origin', async () => {
   const values = {BRANCH:'R2migration', SUPABASE_URL:'https://production.example.invalid',
     SUPABASE_URL_R2MIGRATION:'https://staging.example.invalid', SUPABASE_PUBLISHABLE_KEY_R2MIGRATION:'staging-public', SUPABASE_SECRET_KEY_R2MIGRATION:'staging-secret',
     R2_ACCOUNT_ID_R2MIGRATION:'a'.repeat(32), R2_ACCESS_KEY_ID_R2MIGRATION:'fixture-access-key', R2_SECRET_ACCESS_KEY_R2MIGRATION:'fixture-r2-secret',
@@ -116,6 +116,15 @@ test('the R2 pilot exposes only the staging photo bucket and public origin', asy
   assert.deepEqual(wrongBucket.listingPhotoStorage,{provider:'r2',configured:false});
   const wrongDatabase=await (await runtime('node',{...values,SUPABASE_URL_R2MIGRATION:values.SUPABASE_URL}).config.GET()).json();
   assert.deepEqual(wrongDatabase.listingPhotoStorage,{provider:'r2',configured:false});
+  const production={BRANCH:'main',CONTEXT:'production',SUPABASE_URL:values.SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY:'production-public',SUPABASE_SECRET_KEY:'production-secret'};
+  assert.equal((await (await runtime('node',production).config.GET()).json()).listingPhotoStorage,undefined);
+  const productionR2={...production,R2_ACCOUNT_ID_PRODUCTION:'b'.repeat(32),R2_ACCESS_KEY_ID_PRODUCTION:'production-r2-access',R2_SECRET_ACCESS_KEY_PRODUCTION:'production-r2-secret',
+    R2_BUCKET_PRODUCTION:'garyhome-r2-production',R2_PUBLIC_ORIGIN_PRODUCTION:'https://media.example.invalid'};
+  const live=await (await runtime('node',productionR2).config.GET()).json();
+  assert.deepEqual(live.listingPhotoStorage,{provider:'r2',configured:true,bucket:'garyhome-r2-production',publicOrigin:'https://media.example.invalid'});
+  assert.ok(!JSON.stringify(live).includes(productionR2.R2_SECRET_ACCESS_KEY_PRODUCTION));
+  assert.deepEqual((await (await runtime('node',{...productionR2,BRANCH:'',CONTEXT:''}).config.GET()).json()).listingPhotoStorage,live.listingPhotoStorage);
+  assert.deepEqual((await (await runtime('node',{...productionR2,R2_BUCKET_PRODUCTION:'garyhome-r2-staging'}).config.GET()).json()).listingPhotoStorage,{provider:'r2',configured:false});
 });
 
 

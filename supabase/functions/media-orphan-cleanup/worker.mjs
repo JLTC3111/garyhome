@@ -1,3 +1,5 @@
+import { cleanR2ListingMedia } from '../_shared/storage/r2-listing-cleanup.mjs';
+
 const mediaBuckets = new Set(['property-media','listing-videos']);
 const actions = new Set(['status','scan','trash','restore','run','purge','purge_unused','purge_recovery','health']);
 const json = (body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -19,7 +21,7 @@ async function matchesSecret(supplied,expected) {
   return left.reduce((different,byte,index)=>different|(byte^right[index]),0)===0;
 }
 
-export function createMediaCleanup({url,publishable,service,cronSecret,fetcher=fetch,warn=console.warn}) {
+export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetcher=fetch,warn=console.warn}) {
   async function request(path,key,token,options={}) {
     return fetcher(url+path,{...options,redirect:'error',signal:AbortSignal.timeout(8_000),headers:{
       apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',
@@ -47,6 +49,21 @@ export function createMediaCleanup({url,publishable,service,cronSecret,fetcher=f
     return result;
   }
   const internal=(action,args)=>rpc(action,service,args,true);
+
+  async function runR2(signal) {
+    if (!r2) return undefined;
+    try {
+      return await cleanR2ListingMedia({...r2,signal:AbortSignal.any([signal,AbortSignal.timeout(40_000)]),rpc:async(action,args)=>{
+        const response=await request('/rest/v1/rpc/home_r2_cleanup_'+action,service,service,{method:'POST',body:JSON.stringify(args)});
+        if (!response.ok) throw new Error('r2_cleanup_unavailable');
+        return response.json();
+      }});
+    } catch {
+      warn('Home R2 cleanup requires attention');
+      return {unavailable:true};
+    }
+  }
+
 
   async function verifyReplacement(item) {
     if(!item.replacementKey) return true;
@@ -135,10 +152,12 @@ export function createMediaCleanup({url,publishable,service,cronSecret,fetcher=f
       const cron=req.headers.get('x-gary-home-cleanup');
       if(cron!==null) {
         if(body.action!=='run'||!await matchesSecret(cron,cronSecret))return json({error:'forbidden'},403);
+        const r2Work=runR2(req.signal);
         let cleanup;
         try { cleanup=await run(null,req.signal); }
-        catch(error) { await observeHourly(req.signal); throw error; }
-        return json({...cleanup,observation:await observeHourly(req.signal)});
+        catch(error) { await Promise.all([observeHourly(req.signal),r2Work]); throw error; }
+        const [observation,r2Cleanup]=await Promise.all([observeHourly(req.signal),r2Work]);
+        return json({...cleanup,observation,...(r2Cleanup?{r2Cleanup}:{})});
       }
       const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
       if(!token)return json({error:'session_expired'},401);
@@ -150,9 +169,11 @@ export function createMediaCleanup({url,publishable,service,cronSecret,fetcher=f
         const owner=await rpc('management',token,{p_action:'authorize'});
         if(owner?.actor!==id) return json({error:'forbidden'},403);
         if(body.action==='health')return json({status:'ok',cronConfigured:Boolean(cronSecret),manualUnused:true,manualRecovery:true});
+        const r2Work=early?Promise.resolve(undefined):runR2(req.signal);
         const result=await run(id,req.signal,early);
         if(early&&result.status==='ok'&&result.removed!==1) return json({error:'purge_unconfirmed'},409);
-        return json(result);
+        const r2Cleanup=await r2Work;
+        return json({...result,...(r2Cleanup?{r2Cleanup}:{})});
       }
       return json(await rpc('management',token,{p_action:body.action,p_id:body.action==='restore'?body.id:null,
         p_offset:Number.isInteger(body.offset)?body.offset:0}));

@@ -10,6 +10,7 @@ import ts from 'typescript';
 import sharp from 'sharp';
 import { PGlite } from '@electric-sql/pglite';
 import * as storageModule from '../supabase/functions/_shared/storage/index.mjs';
+import { cleanR2ListingMedia } from '../supabase/functions/_shared/storage/r2-listing-cleanup.mjs';
 import * as photoFiles from '../lib/property-photo-files.ts';
 import * as filenames from '../lib/image-filenames.ts';
 import * as optimizer from '../lib/image-optimization.mjs';
@@ -42,7 +43,11 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
   await db.exec(`
     create schema private; create schema auth; create schema storage;
     create role anon; create role authenticated; create role service_role;
-    create table public.properties(id uuid primary key,images text[] not null default '{}');
+    create table public.properties(id uuid primary key,images text[] not null default '{}',video_url text,source_url text);
+    create table private.home_listing_deletions(property_id uuid primary key);
+    create table public.shared_media(doc jsonb);
+    create function private.home_media_reference_documents() returns setof jsonb language sql stable as $$
+      select to_jsonb(p) from public.properties p union all select doc from public.shared_media $$;
     create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.actor',true)::uuid $$;
     create function private.home_staff_role_for(actor uuid) returns text language sql stable as $$
       select case when actor in ('${actor}'::uuid,'${other}'::uuid) then 'editor' end $$;
@@ -86,6 +91,64 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
   const stored=(await db.query('select links,checkpoint from private.home_media_edit_checkpoints')).rows[0];
   assert.deepEqual(stored.links,[`property-media/${supabasePath}`]);
   assert.equal(stored.checkpoint.pending[0].provider,'r2');
+
+  const deletionMigration=readFileSync(new URL('../supabase/migrations/20261220043142_home_r2_listing_photo_deletion.sql',import.meta.url),'utf8');
+  await db.exec(deletionMigration);
+  const targets=async(id=listingId,selectedBucket=bucket)=>(await db.query('select public.home_r2_cleanup_targets($1,$2,$3) as value',[selectedBucket,publicOrigin,id])).rows[0].value;
+  const confirm=async(key)=>(await db.query('select public.home_r2_cleanup_confirm($1,$2,$3) as value',[bucket,publicOrigin,key])).rows[0].value;
+  assert.equal((await db.query("select has_function_privilege('authenticated','public.home_r2_cleanup_targets(text,text,uuid)','EXECUTE') as allowed")).rows[0].allowed,false);
+  assert.deepEqual(await targets(),{keys:[],pending:0});
+  const movieKey=`properties/listings/${listingId}/${revision}/tour.mp4`,documentKey=`properties/listings/${listingId}/${revision}/floorplan.pdf`;
+  const movieUrl=`${publicOrigin}/${movieKey}`,documentUrl=`${publicOrigin}/${documentKey}`;
+  await db.query('update properties set video_url=$1,source_url=$2 where id=$3',[movieUrl,documentUrl,listingId]);
+  await db.query('insert into shared_media values($1)',[JSON.stringify({photo:ready.public_url})]);
+  await db.query("update properties set images='{}',video_url=null where id=$1",[listingId]);
+  assert.deepEqual(await targets(),{keys:[movieKey],pending:2},'another reference protects the photo, and a detached video is eligible');
+  await assert.rejects(call('reserve'),error=>error.code==='PT409');
+  await assert.rejects(db.query('update properties set video_url=$1 where id=$2',[movieUrl,listingId]),error=>error.code==='PT409');
+  await db.exec('delete from shared_media');
+  assert.deepEqual(new Set((await targets()).keys),new Set([path,movieKey]));
+  assert.deepEqual(await targets(listingId,'garyhome-r2-production'),{keys:[],pending:0});
+  assert.equal(await confirm(path),true);assert.equal(await confirm(movieKey),true);
+  assert.equal(await confirm(path),true,'settlement is idempotent');
+  assert.deepEqual(await targets(),{keys:[],pending:0});
+  // A verified upload removed before its first saved draft is still retired by the checkpoint.
+  const draftId='20000000-0000-4000-8000-000000000003',draftPath=photoFiles.propertyPhotoStorageKey('room.png','png',revision,draftId);
+  const draftPayload={...payload,listingId:draftId,path:draftPath};
+  await call('reserve',draftPayload);const draftPhoto=await call('ready',draftPayload);
+  await db.query('select public.home_media_gallery_checkpoints($1::uuid,$2::jsonb,false)',[actor,JSON.stringify({...checkpoint,key:'30000000-0000-4000-8000-000000000003',listingId:draftId,
+    gallery:{images:[]},pending:[],removed:[{src:draftPhoto.public_url}]})]);
+  await db.query("insert into properties(id,images) values($1,'{}')",[draftId]);
+  assert.deepEqual(await targets(draftId),{keys:[draftPath],pending:1});
+  // Listing deletion queues all its registered uploads and other managed references.
+  const abandonedPath=photoFiles.propertyPhotoStorageKey('extra.png','png','30000000-0000-4000-8000-000000000004',listingId);
+  await call('reserve',{...payload,path:abandonedPath,filename:'extra.png'});
+  await db.query('insert into private.home_listing_deletions values($1)',[listingId]);
+  await db.query('delete from properties where id=$1',[listingId]);
+  assert.deepEqual(await targets(),{keys:[documentKey],pending:2},'in-flight reservations wait for their bounded write lease');
+  await db.query("update private.home_r2_listing_photos set write_until=now()-interval '1 second' where object_key=$1",[abandonedPath]);
+  assert.deepEqual(new Set((await targets()).keys),new Set([documentKey,abandonedPath]));
+  await assert.rejects(call('reserve',{...payload,path:abandonedPath,filename:'extra.png'}),error=>error.code==='PT409');
+  assert.equal((await db.query('select images from properties where id=$1',[otherListing])).rows[0].images[0],'https://legacy.example/storage/v1/object/public/property-media/old.jpg');
+});
+
+test('R2 cleanup deletes extension-independent keys and retries unconfirmed provider removal',async()=>{
+  const movie=`properties/listings/${listingId}/${revision}/tour.mp4`,document=`properties/listings/${listingId}/${revision}/floorplan.pdf`;
+  const pending=new Set([path,movie,document]),objects=new Set(pending),attempts=[];
+  let fail=true;
+  const storage={async remove(ref){assert.equal(ref.bucket,bucket);attempts.push(ref.key);
+    if(ref.key===movie&&fail)return {acknowledged:false};
+    objects.delete(ref.key);return {acknowledged:true};},
+    async stat(ref){if(!objects.has(ref.key))throw new storageModule.StorageOperationError('not_found');return {ref};}};
+  const rpc=async(action,args)=>{
+    assert.equal(args.p_bucket,bucket);assert.equal(args.p_origin,publicOrigin);
+    if(action==='targets')return {keys:[...pending],pending:pending.size};
+    assert.equal(action,'confirm');pending.delete(args.p_key);return true;
+  };
+  const run=()=>cleanR2ListingMedia({storage,bucket,publicOrigin,listingId,rpc,signal:new AbortController().signal});
+  assert.deepEqual(await run(),{removed:2,pending:1});assert.deepEqual([...pending],[movie]);
+  fail=false;assert.deepEqual(await run(),{removed:1,pending:0});assert.equal(objects.size,0);
+  assert.equal(attempts.filter(key=>key===movie).length,2);
 });
 
 test('listing R2 transport sends a signed fixed-length PUT and reads the exact bytes of a larger photo',async()=>{

@@ -48,6 +48,12 @@ async function harness(t, options={}){
   forEach(callback){for(const [key,value] of Object.entries(this.form.fields))callback(value,key,this);}
  });
  setGlobal('fetch',async(input,init)=>{
+  if(String(input)==='/api/admin/r2-listing-photos'&&init?.method==='DELETE'){
+   const {listingId}=JSON.parse(init.body);
+   (backend.r2CleanupCalls??=[]).push({listingId,images:structuredClone(backend.rows.properties.find(row=>row.id===listingId)?.images),
+    removed:[...(backend.galleryCheckpoints?.values()??[])].flatMap(checkpoint=>checkpoint.removed??[]).map(row=>row.src)});
+   return options.r2CleanupFails?Response.json({error:'r2_cleanup_unavailable'},{status:503}):Response.json({removed:1,pending:0});
+  }
   if(String(input)==='/api/admin/property-deletions'){
    const body=JSON.parse(init.body);backend.listingDeleteCalls??=[];backend.listingDeleteCalls.push(body);
    if(body.action==='queue')return Response.json({jobs:backend.cleanupJob?.pending?[backend.cleanupJob]:[]});
@@ -247,7 +253,7 @@ async function harness(t, options={}){
    if(id==='next/link')return {__esModule:true,default:({href,children,...props})=>React.createElement('a',{...props,href},children)};
    if(id==='next/navigation')return {usePathname:()=>pathname,useSearchParams:()=>browser.location.searchParams,useRouter:()=>({back(){},push(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);},replace(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);}})};
    if(id==='@supabase/supabase-js')return {createClient:(_url,_key,options)=>({storage:{from:bucket=>({upload:async(path,file,uploadOptions)=>{backend.imageUploads??=[];backend.imageUploads.push({bucket,path,file,options:uploadOptions,clientOptions:options});return backend.upload.promise;},getPublicUrl:path=>({data:{publicUrl:'https://uploads.example.invalid/'+path}}),uploadToSignedUrl:async(path,token,file)=>{backend.privateUploads??=[];backend.privateUploads.push({path,token,name:file.name});return {error:backend.privateUploadError===file.name?{statusCode:'503'}:null};}})}})};
-   if(id==='@/lib/browser-client'||id==='./browser-client')return {browserClient:()=>{if(options.clearHashOnClient)browser.location.hash='';return client;},publicBrowserClient:()=>publicClient,browserBackendConfig:()=>({url:options.authApiUrl??'https://unit-test.invalid',publishableKey:'sb_publishable_fake'})};
+   if(id==='@/lib/browser-client'||id==='./browser-client')return {browserClient:()=>{if(options.clearHashOnClient)browser.location.hash='';return client;},publicBrowserClient:()=>publicClient,browserBackendConfig:()=>({url:options.authApiUrl??'https://unit-test.invalid',publishableKey:'sb_publishable_fake',listingPhotoStorage:options.r2Config})};
    if(id.startsWith('.')||id.startsWith('@/')){
     const target=id.startsWith('@/')?path.join(base,id.slice(2)):path.resolve(path.dirname(file),id);
     const resolved=[target,target+'.tsx',target+'.ts',target+'.json'].find(x=>fs.existsSync(x)&&fs.statSync(x).isFile());
@@ -2723,6 +2729,24 @@ test('public navigation reveals Orbit after a delay with one accessible status',
  assert.equal(h.sessionReads,1);
  assert.equal(h.renderer.root.findAllByProps({className:'session-banner'}).length,0);
  assert.equal(h.renderer.root.findAllByProps({className:'session-placeholder'}).length,0);
+});
+
+test('saved R2 gallery removal persists the checkpoint and starts cleanup after the confirmed save',async t=>{
+ const publicOrigin='https://fixture.r2.dev',r2Config={provider:'r2',configured:true,bucket:'garyhome-r2-staging',publicOrigin};
+ const original=fixture.properties.find(row=>row.status==='published'),url=`${publicOrigin}/properties/listings/${original.id}/30000000-0000-4000-8000-000000000001/room.jpg`;
+ const property={...original,images:[url,original.images[0]]};
+ const target={ownerDocument:{hidden:false},disabled:false,closest:()=>null,focus(){}};
+ const h=await harness(t,{staffProperties:[property],r2Config,r2CleanupFails:true,createNodeMock:node=>node.props['aria-label']==='Remove photo 1'?target:null});
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'});
+ await act(async()=>form().findByProps({'aria-label':'Remove photo 1'}).props.onClick({currentTarget:target,detail:0,preventDefault(){},stopPropagation(){}}));
+ await act(async()=>form().findByProps({'aria-label':'Confirm removal of photo 1'}).props.onClick());
+ assert.equal(h.backend.r2CleanupCalls,undefined,'editing keeps undo available until save');
+ await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(20);});
+ assert.deepEqual(h.backend.r2CleanupCalls,[{listingId:original.id,images:[original.images[0]],removed:[url]}]);
+ assert.deepEqual(h.site.content.properties.find(row=>row.id===original.id).images,[original.images[0]]);
+ assert.match(JSON.stringify(h.renderer.toJSON()),/R2 media deletion is queued for retry/);
 });
 
 test('admin image uploads retain originals and metadata through cover changes, reordering, saving and reopening',async t=>{

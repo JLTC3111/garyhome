@@ -19,18 +19,24 @@ export function r2ListingPhotoSettings(): {
   const runtime = runtimeEnv as Record<string, string | undefined>;
   const read = (name: string) => runtime[name] || process.env[name] || "";
   const branch = read("BRANCH").toLowerCase();
-  const names = ["R2_ACCOUNT_ID_R2MIGRATION", "R2_ACCESS_KEY_ID_R2MIGRATION", "R2_SECRET_ACCESS_KEY_R2MIGRATION",
-    "R2_BUCKET_R2MIGRATION", "R2_PUBLIC_ORIGIN_R2MIGRATION"];
-  if (branch && branch !== "r2migration") return null;
-  if (branch !== "r2migration" && !names.some(name => runtime[name] !== undefined || process.env[name] !== undefined)) return null;
+  const bases = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_ORIGIN"];
+  const present = (name:string) => runtime[name]!==undefined||process.env[name]!==undefined;
+  const staging = branch === "r2migration" || (!branch && bases.some(name=>present(`${name}_R2MIGRATION`)));
+  const production = !staging && (branch === "main" || (!branch && bases.some(name=>present(`${name}_PRODUCTION`))));
+  if (!staging && !production) return null;
+  const suffix = staging ? "R2MIGRATION" : "PRODUCTION";
+  const names = bases.map(name=>`${name}_${suffix}`);
+  if (!staging && !names.some(present)) return null;
 
   const [accountId, accessKeyId, secretAccessKey, bucket, rawOrigin] = names.map(read);
   const origin = URL.canParse(rawOrigin) ? new URL(rawOrigin) : null;
-  // This first pilot is scoped to the dedicated test bucket. The production
-  // application continues to use its existing storage configuration.
   const stagingBackend = read("SUPABASE_URL_R2MIGRATION");
-  if (!stagingBackend || stagingBackend === read("SUPABASE_URL") || !read("SUPABASE_PUBLISHABLE_KEY_R2MIGRATION") || !read("SUPABASE_SECRET_KEY_R2MIGRATION") ||
-    !/^[a-f0-9]{32}$/.test(accountId) || !accessKeyId || !secretAccessKey || bucket !== "garyhome-r2-staging" ||
+  const validBackend = staging
+    ? Boolean(stagingBackend && stagingBackend !== read("SUPABASE_URL") && read("SUPABASE_PUBLISHABLE_KEY_R2MIGRATION") && read("SUPABASE_SECRET_KEY_R2MIGRATION"))
+    : Boolean(!["SUPABASE_URL_R2MIGRATION","SUPABASE_PUBLISHABLE_KEY_R2MIGRATION","SUPABASE_SECRET_KEY_R2MIGRATION"].some(present) &&
+        read("SUPABASE_URL") && read("SUPABASE_PUBLISHABLE_KEY") && (read("SUPABASE_SECRET_KEY")||read("SUPABASE_SERVICE_ROLE_KEY")));
+  if (!validBackend || !/^[a-f0-9]{32}$/.test(accountId) || !accessKeyId || !secretAccessKey ||
+    bucket !== (staging ? "garyhome-r2-staging" : "garyhome-r2-production") ||
     !origin || origin.protocol !== "https:" || origin.username || origin.password || origin.port ||
     origin.pathname !== "/" || origin.search || origin.hash || origin.hostname.endsWith(".r2.cloudflarestorage.com")) {
     return { config: { provider: "r2", configured: false }, credentials: null };

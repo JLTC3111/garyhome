@@ -42,7 +42,20 @@ Existing Supabase media keeps its current recovery workflow. Apply `supabase/mig
 
 The Netlify functions use the five variables above for immediate R2 deletion. For automatic retries, configure those same five suffixed secrets on the staging Supabase project and redeploy `media-orphan-cleanup`; it processes the queue during the existing scheduled cleanup and Owner-initiated cleanup. Confirm the existing cleanup schedule is enabled. The R2 credentials must permit object deletion and reading metadata in the staging bucket.
 
-Production R2 activation is opt-in. When ready, configure the five corresponding `*_PRODUCTION` variables for the production Netlify context and the production Supabase cleanup worker, using `garyhome-r2-production` and its HTTPS public origin. Apply the required migrations in that project before activation. Existing Supabase media is unaffected. R2-specific rename, trash, inventory, video uploads and historical migration remain separate integrations.
+## Three-bucket R2 media lifecycle
+
+The tested permanent-deletion checkpoint is Git commit `4aff75f`. Apply `supabase/migrations/20261220071322_home_r2_media_lifecycle.sql` to the staging database before deploying the new branch and cleanup worker. Create private R2 Standard buckets `garyhome-r2-staging-drafts` and `garyhome-r2-staging-deletion`. The staging R2 Object Read & Write token must cover those buckets and the existing published bucket. Add the following secrets in both Netlify's `R2migration` branch and the staging Supabase Edge Function environment:
+
+| Variable | Value |
+| --- | --- |
+| `R2_DRAFT_BUCKET_R2MIGRATION` | `garyhome-r2-staging-drafts` |
+| `R2_DELETION_BUCKET_R2MIGRATION` | `garyhome-r2-staging-deletion` |
+
+Both exact bucket names activate the complete lifecycle. Without them the existing single-bucket pilot remains available. Keep the draft and deletion buckets private; the application creates short-lived authenticated draft previews. Do not apply a blanket expiry rule to saved drafts or published objects. The application schedules verified abandoned and unreferenced listing-owned media after seven days of inactivity, transfers verified copies into the private deletion bucket, and purges them seven days after transfer. Ambiguous keys and mismatched bytes stay available for review. R2's default incomplete multipart upload lifecycle can remain enabled.
+
+Explicit removal on save and whole-listing deletion permanently remove all managed copies, including private and abandoned copies, after checking saved references. Confirmed publication copies and validates draft objects before the listing is published. Redundant private copies and uncommitted publication copies are reconciled by the worker. Staff can restore recoverable stranded photo uploads to the gallery recovery workflow. The new R2 management panel shows bucket inventory, missing references, recovery jobs and unrecognized objects; its Owner-triggered reconciliation uses the same bounded worker as the automatic schedule. Photos use the private upload path. R2 photo renames create verified draft replacements and retire the previous key only when the listing save is confirmed. Existing video uploads continue through Supabase, and inventory and cleanup handle listing-scoped R2 media without limiting object extensions.
+
+For production, use the equivalent seven `*_PRODUCTION` variables, `garyhome-r2-production`, `garyhome-r2-production-drafts` and `garyhome-r2-production-deletion`, with a separate production token. Apply the migrations and deploy the updated worker in that project before activation. Reconcile inventory after restoring a database backup. Historical Supabase media continues under its existing retention policy.
 
 ## Proposed Storage limits
 

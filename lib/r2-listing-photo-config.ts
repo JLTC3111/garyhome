@@ -1,8 +1,10 @@
 import { runtimeEnv } from "./runtime-env";
 
+export type R2ListingBuckets = { draftBucket: string; deletionBucket: string };
+
 export type R2ListingPhotoConfig =
   | { provider: "r2"; configured: false }
-  | { provider: "r2"; configured: true; bucket: string; publicOrigin: string };
+  | { provider: "r2"; configured: true; bucket: string; publicOrigin: string; lifecycle?: R2ListingBuckets; lifecycleConfigured?: boolean };
 
 export type R2ListingPhotoCredentials = {
   accountId: string;
@@ -10,6 +12,7 @@ export type R2ListingPhotoCredentials = {
   secretAccessKey: string;
   bucket: string;
   publicOrigin: string;
+  lifecycle?: R2ListingBuckets;
 };
 
 export function r2ListingPhotoSettings(): {
@@ -42,8 +45,11 @@ export function r2ListingPhotoSettings(): {
     return { config: { provider: "r2", configured: false }, credentials: null };
   }
   const publicOrigin = origin.origin;
+  const draftBucket=read(`R2_DRAFT_BUCKET_${suffix}`),deletionBucket=read(`R2_DELETION_BUCKET_${suffix}`);
+  const lifecycle=draftBucket===`${bucket}-drafts`&&deletionBucket===`${bucket}-deletion`?{draftBucket,deletionBucket}:undefined;
   return {
-    config: { provider: "r2", configured: true, bucket, publicOrigin },
-    credentials: { accountId, accessKeyId, secretAccessKey, bucket, publicOrigin },
+    config: {provider:"r2",configured:true,bucket,publicOrigin,
+      ...(draftBucket||deletionBucket?{lifecycleConfigured:!!lifecycle}:{}),...(lifecycle?{lifecycle}:{})},
+    credentials: {accountId,accessKeyId,secretAccessKey,bucket,publicOrigin,...(lifecycle?{lifecycle}:{})},
   };
 }

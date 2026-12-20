@@ -20,6 +20,8 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, Co
 import { StudioShell } from "./studio-sidebar";
 import { useSite } from "./site-context";
 import { browserBackendConfig } from "@/lib/browser-client";
+import { useR2StaffMediaSources } from "./use-r2-staff-media";
+import { R2MediaManagement } from "./r2-media-management";
 import { BranchedMenu,type BranchedMenuItem } from "./react-bits/branched-menu";
 import Counter from "./react-bits/counter";
 import { SpecularButton } from "./react-bits/specular-button";
@@ -44,6 +46,7 @@ import { photoMetadata, pruneImageMetadata, type PhotoMetadata } from "@/lib/ima
 import { ListingPhotoUploadStatus, type ListingPhotoUploadProgress } from "./listing-upload-status";
 import { useListingGalleryCheckpoint } from "./use-listing-gallery-checkpoint";
 import { canResumeGallery, confirmedListingWrite, isR2PlannedPhoto, listingGallery, matchesPlannedPhoto, sameJson, type GalleryCheckpoint, type PlannedListingPhoto } from "@/lib/listing-gallery-checkpoint";
+import type { R2PlannedListingPhoto } from "@/lib/listing-gallery-checkpoint";
 import { recoverR2ListingPhoto } from "@/lib/r2-listing-photo-client";
 import { mergeSavedPhotoRestoration, removeWorkingPhotos, restoreWorkingPhotos, type SavedPhotoRemoval,
   type SavedPhotoRestoration, type WorkingPhotoRemoval } from "@/lib/listing-photo-recovery";
@@ -312,6 +315,15 @@ function AdminWorkspace() {
       let record={...p,slug,image_filenames:pruneImageFilenames(p.images,p.image_filenames),
         ...(p.image_metadata?{image_metadata:pruneImageMetadata(p.images,p.image_metadata)}:{}),video_url:p.video_url||null,author_id:resolvedAuthor.authorId,map_address:mapAddress,listing_code:code,updated_at:new Date().toISOString(),seo_features:(p.seo_features||[]).filter(value=>p.amenities.includes(value))};
       if(!demo){
+        if(r2?.configured&&r2.lifecycle&&p.status==="published"&&p.images.some(url=>url.startsWith(r2.publicOrigin+"/"))){
+          await editorTask(async(db,signal)=>{
+            const {data}=await db.auth.getSession();
+            if(!data.session?.access_token)throw new Error("session_expired");
+            const response=await fetch("/api/admin/r2-media",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:`Bearer ${data.session.access_token}`},
+              body:JSON.stringify({action:"publish",listingId:p.id,urls:p.images})});
+            if(!response.ok)throw new Error(site.t("Couldn’t confirm published media. Your listing and draft are still available. Try saving again.","Chưa thể xác nhận tệp xuất bản. Tin đăng và bản nháp vẫn còn. Hãy lưu lại."));
+          },58000);
+        }
         let attempted:Property|undefined;
         let checked=false;
         let latest:Property|null=null;
@@ -552,6 +564,7 @@ function AdminWorkspace() {
     } catch(error) { throw new Error(imageUploadError(error, language)); }
   }
 
+  const draftPreviews=useR2StaffMediaSources(tab==="properties"||tab==="media"?content.properties.filter(p=>p.status!=="published").flatMap(p=>tab==="media"?p.images:p.images.slice(0,1)):[],!demo&&editor);
   const authConnectionLabel=site.t("Connecting to sign-in…", "Đang kết nối để đăng nhập…");
   if(!demo&&configured&&(!site.sessionResolved||site.staffPasswordReminderPending))return <SessionGate label={site.t("Checking staff access…", "Đang kiểm tra quyền truy cập nhân viên…")}
     connectionLabel={authConnectionLabel}/>;
@@ -606,6 +619,7 @@ function AdminWorkspace() {
   {tab==="help"&&<PortalHelp key={(user?.id||"demo")+"-"+site.staffRole} portal="staff"/>}
   {tab==="overview"&&<PortalHelpStart open={()=>setTab("help")}/>}<div className="admin-stats" hidden={tab!=="overview"}>{[[Building2,live,"Published properties","Ready to discover"],[FileText,draft,"Draft listings","A little work in progress"],[MessageSquare,newLeads,"Unread enquiries","Conversations waiting"],[ImageIcon,content.properties.reduce((sum,p)=>sum+p.images.length,0),"Property photos","Photos"]].map(([Icon,value,label,sub],i)=>{const Symbol=Icon as typeof Building2;return <div key={i}><span><Symbol size={21}/></span><strong>{demo||studioDataReady?<Counter value={value as number} fontSize="inherit" motionBlur={false} announce/>:"—"}</strong><h3>{text(label as string)}</h3><p>{text(sub as string)}</p></div>;})}</div>{tab==="overview"&&<div className="admin-overview-grid"><section className="admin-panel"><div className="panel-heading"><h2>{text("The latest conversations")}</h2><button className="text-link" onClick={()=>setTab("enquiries")}>{text("View all")}<ArrowUpRight size={15}/></button></div>{enquiries.length?enquiries.slice(0,5).map(e=><button key={e.id} className="enquiry-row" data-unread={!e.read_at} onClick={()=>openLead(e)}><span className="avatar">{e.name[0]}</span><span><strong>{e.name}</strong><small>{e.message.slice(0,80)}</small><small className="enquiry-read-state">{text(e.read_at?"Read":"Unread")}</small></span><span className={`status-badge status-${e.status}`}>{text(e.status==="new"?"Awaiting response":e.status)}</span><ChevronRight size={16}/></button>):<div className="admin-empty"><MessageSquare size={31}/><h3>{text("A quiet inbox, for now.")}</h3><p>{demo?text("Send a preview request from a property page to see it appear here."):text("Viewing requests and contact messages will appear here.")}</p><a className="text-link" href={`${demo ? "" : site.portalOrigins.public}${localizedPath("/contact",language)}`} target="_blank" rel="noopener noreferrer">{text("Open contact page")}<ArrowUpRight size={15}/></a></div>}</section><section className="admin-panel getting-started"><div className="eyebrow">{text("MAKE IT YOURS")}</div><h2>{text("A good first impression starts here.")}</h2><p>{text("Keep your listings useful, your photos current, and your conversations moving.")}</p>{[["properties","Add original property photos"],["neighbourhoods","Introduce your neighbourhoods"],["settings","Check your contact details"]].map(([id,label],i)=><button key={id} onClick={()=>setTab(id as Tab)}><span>{i+1}</span>{text(label)}<ArrowUpRight size={16}/></button>)}</section></div>}
   {(tab==="properties"||tab==="media")&&<div className="activity-tabs listing-workspace-tabs" role="group" aria-label={text("Listing workspace")}><button type="button" aria-pressed={tab==="properties"} onClick={()=>setTab("properties")}><Building2 size={16}/>{text("Listings")}</button><button type="button" aria-pressed={tab==="media"} onClick={()=>setTab("media")}><ImageIcon size={16}/>{text("Media library")}</button></div>}
+  {!demo&&site.staffRole==="owner"&&tab==="properties"&&<R2MediaManagement onRestored={()=>void gallery.reloadRecovery()}/>}
   {!demo&&site.staffRole==="owner" ? <StorageMediaManagement key={accountId}
     latest={latestDeletion} visible={tab==="properties"} recovery={galleryRecovery} unsavedCount={gallery.entries.length}
     onListingRestored={()=>{void refresh().catch(()=>{});}}/> :
@@ -616,7 +630,7 @@ function AdminWorkspace() {
     const listingLink=demo?undefined:studioListingLink(p,language,site.portalOrigins);
     const href=listingLink?.href;
     const viewLabel=listingLink?.preview?site.t(`Preview ${title}`,`Xem trước ${title}`):text("View {title}",{title});
-    const thumbnail=p.images[0]?<ContentImage src={p.images[0]} alt="" width={120} height={80} sizes="64px" loading="lazy"/>:
+    const thumbnail=p.images[0]?<ContentImage src={draftPreviews.source(p.images[0])} alt="" width={120} height={80} sizes="64px" loading="lazy"/>:
       <span className="listing-thumbnail-placeholder" role="img" aria-label={site.t("No listing photos saved", "Chưa lưu ảnh tin đăng")}>
         <ImageIcon size={18} aria-hidden="true"/>
       </span>;
@@ -631,7 +645,7 @@ function AdminWorkspace() {
   {tab==="team"&&canViewTeam(site.staffRole)&&<TeamManager key={(user?.id||"preview")+"-"+site.staffRole} draft={teamDraft} setDraft={setTeamDraft}/>}
   {tab==="customers"&&<CustomerManager key={user?.id||"preview"} openEnquiry={openLead} draft={customerDraft} setDraft={setCustomerDraft}/>}
   {tab==="neighbourhoods"&&<div className="admin-area-grid">{content.neighbourhoods.map(n=><article className="admin-panel" key={n.slug}><img src={n.image} alt={n.name}/><div><h2>{n.name}</h2><p>{language==="vi"?n.tagline_vi||n.tagline_en:n.tagline_en}</p><button className="button button-outline button-small" onClick={()=>{setNewArea(false);setArea({...n});setError("");}}>{text("Edit neighbourhood")}<ArrowRight size={16}/></button></div></article>)}</div>}
-  {tab==="media"&&<><div className="form-info">{site.t("Upload and reorder photos in a property’s editor. The first photo is its cover. JPG, PNG, WebP, and AVIF are supported.", "Tải lên và sắp xếp ảnh trong trình chỉnh sửa tin đăng. Ảnh đầu tiên là ảnh bìa. Hỗ trợ JPG, PNG, WebP và AVIF.")} {demo?site.t("Browser preview limit is 2 MB per file.", "Bản xem trước trên trình duyệt giới hạn 2 MB mỗi tệp."):site.t("Original photos up to 32 MB are optimized before upload.", "Ảnh gốc tối đa 32 MB được tối ưu trước khi tải lên.")}).</div><div className="admin-media-grid">{content.properties.flatMap(p=>p.images.map((src,i)=>({src,p,i}))).map(({src,p,i})=><button key={p.id+"-"+i} disabled={openingProperty!==null} aria-busy={openingProperty===p.id} onClick={()=>void openProperty(p)}><ContentImage src={src} alt={language==="vi"?p.title_vi||p.title_en:p.title_en} width={320} height={210} sizes="(max-width: 650px) 50vw, 240px" loading="lazy"/><span><strong>{language==="vi"?p.title_vi||p.title_en:p.title_en}</strong><small>{i===0?text("Cover photo"):text("Photo {number}",{number:i+1})}</small><small className="media-filename">{imageFilename(src,p.image_filenames??mediaFilenames[p.id])||text("Filename unavailable")}</small></span></button>)}</div></>}
+  {tab==="media"&&<><div className="form-info">{site.t("Upload and reorder photos in a property’s editor. The first photo is its cover. JPG, PNG, WebP, and AVIF are supported.", "Tải lên và sắp xếp ảnh trong trình chỉnh sửa tin đăng. Ảnh đầu tiên là ảnh bìa. Hỗ trợ JPG, PNG, WebP và AVIF.")} {demo?site.t("Browser preview limit is 2 MB per file.", "Bản xem trước trên trình duyệt giới hạn 2 MB mỗi tệp."):site.t("Original photos up to 32 MB are optimized before upload.", "Ảnh gốc tối đa 32 MB được tối ưu trước khi tải lên.")}).</div><div className="admin-media-grid">{content.properties.flatMap(p=>p.images.map((src,i)=>({src,p,i}))).map(({src,p,i})=><button key={p.id+"-"+i} disabled={openingProperty!==null} aria-busy={openingProperty===p.id} onClick={()=>void openProperty(p)}><ContentImage src={draftPreviews.source(src)} alt={language==="vi"?p.title_vi||p.title_en:p.title_en} width={320} height={210} sizes="(max-width: 650px) 50vw, 240px" loading="lazy"/><span><strong>{language==="vi"?p.title_vi||p.title_en:p.title_en}</strong><small>{i===0?text("Cover photo"):text("Photo {number}",{number:i+1})}</small><small className="media-filename">{imageFilename(src,p.image_filenames??mediaFilenames[p.id])||text("Filename unavailable")}</small></span></button>)}</div></>}
   {tab==="settings"&&<SettingsForm settings={settingsDraft||content.settings} onChange={next=>setSettingsDraft(previous=>typeof next==="function"?next(previous||content.settings):next)} onSave={saveSettings} upload={upload} busy={busy}/>}
   </>}
   </div></div>
@@ -656,7 +670,8 @@ function ImageUpload({value,onChange,upload}:{value:string;onChange:(url:string)
   return <div className="single-image-upload">{value&&<img src={value} alt={text("Current image")}/>}<label className="upload-label"><Upload size={17}/>{busy?text("Uploading…"):text("Upload image")}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);setError("");try{const url=await upload(file);if(active.current)onChange(url);}catch(e){setError(e instanceof Error?e.message:"Upload failed.");}finally{setBusy(false);}}}/></label>{error&&<p className="form-error" role="alert">{text(error)}</p>}</div>;
 }
 function PropertyEditor({activityHost,property:p,isNew,setProperty,onSave,onCancel,neighbourhoods,upload,onPlanned,onPhotoTransfer,galleryChanged,galleryUnavailable,removed,setRemoved,onRestoreSaved,busy,error,renamePhotos}:{activityHost:HTMLDivElement|null;property:Property;isNew:boolean;setProperty:(next:Property|((previous:Property)=>Property))=>void;onSave:(p:Property)=>Promise<void>;onCancel:()=>void;neighbourhoods:Neighbourhood[];upload:(file:File,options?:PropertyImageUploadOptions)=>Promise<string>;onPlanned:(photo:PlannedListingPhoto)=>void|Promise<void>;onPhotoTransfer:(active:boolean)=>void;galleryChanged:boolean;galleryUnavailable:boolean;removed:WorkingPhotoRemoval[];setRemoved:(update:(previous:WorkingPhotoRemoval[])=>WorkingPhotoRemoval[])=>void;onRestoreSaved:(property:Property,photos:SavedPhotoRemoval[],working:WorkingPhotoRemoval[])=>Promise<string[]|undefined>;busy:boolean;error:string;renamePhotos?:PhotoRenameControls}) {
-  const text=useStudioText();const {language,content,t,demo,editorTask}=useSite();
+  const text=useStudioText();const {language,content,t,demo,editorTask,client,staffRole}=useSite();
+  const mediaStorage=browserBackendConfig(client)?.listingPhotoStorage;
   const savedProperty=content.properties.find(row=>row.id===p.id);
   const automaticUrl=isListingUrlAutomatic(isNew,savedProperty);
   const PublicationButton=publicationHold(savedProperty?.status,p.status);
@@ -670,9 +685,10 @@ function PropertyEditor({activityHost,property:p,isNew,setProperty,onSave,onCanc
   const [failedUploads,setFailedUploads]=useState<{file:File;message?:string}[]>([]);
   const [savedPhotos,setSavedPhotos]=useState<SavedPhotoRemoval[]>([]);
   const [restoring,setRestoring]=useState(false),[recoveryIssue,setRecoveryIssue]=useState("");
+  const [renamingR2,setRenamingR2]=useState(false);
   const [recoveryRetry,setRecoveryRetry]=useState(0),[removalToast,setRemovalToast]=useState<string[]|null>(null);
   const restoreFlight=useRef(false);
-  const mediaBusy=busy||uploading||videoUploading||restoring;
+  const mediaBusy=busy||uploading||videoUploading||restoring||renamingR2;
   useEffect(()=>{
     if(isNew||demo)return;
     const controller=new AbortController();
@@ -702,6 +718,27 @@ function PropertyEditor({activityHost,property:p,isNew,setProperty,onSave,onCanc
     recoveryIssue==="recovery_read"?t("Couldn’t load recoverable photos.","Không thể tải ảnh có thể khôi phục."):
     recoveryIssue?t("The selected photos couldn’t be restored. Refresh recovery and try again.",
       "Không thể khôi phục ảnh đã chọn. Hãy làm mới tệp khôi phục rồi thử lại."):"";
+
+  async function renameR2(source:string,filename:string){
+    if(mediaBusy)return;
+    setRenamingR2(true);onPhotoTransfer(true);setUploadError("");
+    try{
+      const photo=await editorTask(async(db,signal)=>{
+        const {data}=await db.auth.getSession();
+        if(!data.session?.access_token)throw new Error("session_expired");
+        const response=await fetch("/api/admin/r2-media",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:`Bearer ${data.session.access_token}`},
+          body:JSON.stringify({action:"rename",listingId:p.id,source,filename})});
+        if(!response.ok)throw new Error("r2_rename_unavailable");
+        return (await response.json() as {photo:R2PlannedListingPhoto}).photo;
+      },58000);
+      await onPlanned(photo);
+      if(!uploadsActive.current)return;
+      const removedPhotos=removeWorkingPhotos(listingGallery(p),p.images.flatMap((url,index)=>url===source?[index]:[])).removed;
+      setRemoved(previous=>[...removedPhotos,...previous]);
+      setProperty(previous=>remapListingPhotos(previous,url=>url===source?photo.url:url));
+    }catch{setUploadError(t("Couldn’t rename this R2 photo. Its original file is still available.","Không thể đổi tên ảnh R2. Tệp gốc vẫn còn."));}
+    finally{setRenamingR2(false);onPhotoTransfer(false);}
+  }
 
   function removePhotos(indices:number[]) {
     if(mediaBusy||restoreFlight.current)return;
@@ -782,7 +819,7 @@ function PropertyEditor({activityHost,property:p,isNew,setProperty,onSave,onCanc
     filename={photoUpload.filename} fileNumber={photoUpload.fileNumber} fileCount={photoUpload.fileCount}
     startedAt={photoUpload.startedAt} cancel={cancelPhotoUpload}/>;
 
-  return <form className="editor-form" data-listing-form onSubmit={e=>{e.preventDefault();if(!mediaBusy&&!PublicationButton)void onSave(p);}}><div className="editor-section-title">{text("Introduction")}</div><label>{text("Property title · English")}<input value={p.title_en} onChange={e=>patch("title_en",e.target.value)} required maxLength={200}/></label><label>{text("Property title · Vietnamese")}<input value={p.title_vi} onChange={e=>patch("title_vi",e.target.value)} required maxLength={200}/></label><ListingUrlField property={p} automatic={automaticUrl}/><label>{text("Overview · English")}<textarea rows={4} value={p.overview_en||p.description_en} onChange={e=>patch("overview_en",e.target.value)} maxLength={12000}/></label><label>{text("Overview · Vietnamese")}<textarea rows={4} value={p.overview_vi||p.description_vi} onChange={e=>patch("overview_vi",e.target.value)} maxLength={12000}/></label><div className="editor-section-title">{text("The practical details")}</div><div className="listing-key-panel"><div className="form-row"><label className="listing-key-field">{text("Neighbourhood")}<SelectField value={p.district_slug} onValueChange={value=>patch("district_slug",value)}>{neighbourhoods.map(n=><option value={n.slug} key={n.slug}>{n.name}</option>)}</SelectField></label><label className="listing-key-field">{text("Property type")}<SelectField value={p.property_type} onValueChange={value=>patch("property_type",value)}>{[...RENTAL_TYPES,...(p.property_type==="Studio"?["Studio"]:[]),...(p.property_type==="House & Villa"?["House & Villa"]:[])].map(a=><option value={a} key={a}>{typeLabel(a,language)}</option>)}</SelectField></label></div><label className="listing-key-field">{text("Public location / street")}<input value={p.address} onChange={e=>patch("address",e.target.value)} required maxLength={300}/></label></div><label>{text("Exact map location (optional)")}<input value={p.map_address||""} onChange={e=>patch("map_address",e.target.value)} maxLength={300} placeholder={text("Full address or latitude,longitude")}/><small>{text("This location is public. Enter a full address or latitude,longitude for the exact map. Leave blank to show an approximate view of the public street / area.")}</small></label><PropertyPriceFields property={p} patch={patch}/><div className="form-row three"><label className="listing-key-field">{text("Bedrooms")}<input type="number" min="0" max="50" value={p.bedrooms} onChange={e=>patch("bedrooms",Number(e.target.value))} required/></label><label>{text("Bathrooms")}<input type="number" min="0" max="50" value={p.bathrooms??""} onChange={e=>patch("bathrooms",e.target.value===""?null:Number(e.target.value))} placeholder={text("Unconfirmed")}/></label><label>{text("Area · m²")}<input type="number" min="1" step="0.1" value={p.area_sqm??""} onChange={e=>patch("area_sqm",e.target.value===""?null:Number(e.target.value))} placeholder={text("Unconfirmed")}/></label></div><fieldset className="amenity-options"><legend>{text("Amenities")}</legend>{amenityOptions.map(a=><label key={a}><input type="checkbox" checked={p.amenities.includes(a)} onChange={()=>patch("amenities",p.amenities.includes(a)?p.amenities.filter(x=>x!==a):[...p.amenities,a])}/>{text(a)}</label>)}</fieldset><RentalPropertyFields property={p} patch={patch} isNew={isNew}/><div className="editor-section-title">{text("Photos")}</div><PropertyPhotoGrid images={p.images} title={(language==="vi"?p.title_vi || p.title_en:p.title_en || p.title_vi)} filenames={p.image_filenames} metadata={p.image_metadata} rename={renamePhotos} disabled={mediaBusy} removeMany={removePhotos} restore={ids=>void restorePhotos(ids)}
+  return <form className="editor-form" data-listing-form onSubmit={e=>{e.preventDefault();if(!mediaBusy&&!PublicationButton)void onSave(p);}}><div className="editor-section-title">{text("Introduction")}</div><label>{text("Property title · English")}<input value={p.title_en} onChange={e=>patch("title_en",e.target.value)} required maxLength={200}/></label><label>{text("Property title · Vietnamese")}<input value={p.title_vi} onChange={e=>patch("title_vi",e.target.value)} required maxLength={200}/></label><ListingUrlField property={p} automatic={automaticUrl}/><label>{text("Overview · English")}<textarea rows={4} value={p.overview_en||p.description_en} onChange={e=>patch("overview_en",e.target.value)} maxLength={12000}/></label><label>{text("Overview · Vietnamese")}<textarea rows={4} value={p.overview_vi||p.description_vi} onChange={e=>patch("overview_vi",e.target.value)} maxLength={12000}/></label><div className="editor-section-title">{text("The practical details")}</div><div className="listing-key-panel"><div className="form-row"><label className="listing-key-field">{text("Neighbourhood")}<SelectField value={p.district_slug} onValueChange={value=>patch("district_slug",value)}>{neighbourhoods.map(n=><option value={n.slug} key={n.slug}>{n.name}</option>)}</SelectField></label><label className="listing-key-field">{text("Property type")}<SelectField value={p.property_type} onValueChange={value=>patch("property_type",value)}>{[...RENTAL_TYPES,...(p.property_type==="Studio"?["Studio"]:[]),...(p.property_type==="House & Villa"?["House & Villa"]:[])].map(a=><option value={a} key={a}>{typeLabel(a,language)}</option>)}</SelectField></label></div><label className="listing-key-field">{text("Public location / street")}<input value={p.address} onChange={e=>patch("address",e.target.value)} required maxLength={300}/></label></div><label>{text("Exact map location (optional)")}<input value={p.map_address||""} onChange={e=>patch("map_address",e.target.value)} maxLength={300} placeholder={text("Full address or latitude,longitude")}/><small>{text("This location is public. Enter a full address or latitude,longitude for the exact map. Leave blank to show an approximate view of the public street / area.")}</small></label><PropertyPriceFields property={p} patch={patch}/><div className="form-row three"><label className="listing-key-field">{text("Bedrooms")}<input type="number" min="0" max="50" value={p.bedrooms} onChange={e=>patch("bedrooms",Number(e.target.value))} required/></label><label>{text("Bathrooms")}<input type="number" min="0" max="50" value={p.bathrooms??""} onChange={e=>patch("bathrooms",e.target.value===""?null:Number(e.target.value))} placeholder={text("Unconfirmed")}/></label><label>{text("Area · m²")}<input type="number" min="1" step="0.1" value={p.area_sqm??""} onChange={e=>patch("area_sqm",e.target.value===""?null:Number(e.target.value))} placeholder={text("Unconfirmed")}/></label></div><fieldset className="amenity-options"><legend>{text("Amenities")}</legend>{amenityOptions.map(a=><label key={a}><input type="checkbox" checked={p.amenities.includes(a)} onChange={()=>patch("amenities",p.amenities.includes(a)?p.amenities.filter(x=>x!==a):[...p.amenities,a])}/>{text(a)}</label>)}</fieldset><RentalPropertyFields property={p} patch={patch} isNew={isNew}/><div className="editor-section-title">{text("Photos")}</div><PropertyPhotoGrid r2Rename={staffRole==="owner"&&mediaStorage?.configured&&mediaStorage.lifecycle?{origin:mediaStorage.publicOrigin,run:renameR2}:undefined} images={p.images} title={(language==="vi"?p.title_vi || p.title_en:p.title_en || p.title_vi)} filenames={p.image_filenames} metadata={p.image_metadata} rename={renamePhotos} disabled={mediaBusy} removeMany={removePhotos} restore={ids=>void restorePhotos(ids)}
     recoverable={[...removed.map(row=>({...row,id:"working:"+row.id})),...savedPhotos.map(row=>({...row,id:"saved:"+row.id+":"+row.removed_at,expiresAt:row.expires_at}))]}
     onMetadataChange={(src,changes:PhotoMetadata)=>setProperty(previous=>({...previous,image_metadata:{...previous.image_metadata,[imageFilenameKey(src)]:{...photoMetadata(src,previous.image_metadata),...changes}}}))}
     makeCover={index=>setProperty(previous=>{if(index<1||index>=previous.images.length)return previous;const images=[...previous.images];[images[0],images[index]]=[images[index],images[0]];return {...previous,images};})}

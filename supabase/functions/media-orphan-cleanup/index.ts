@@ -18,10 +18,13 @@ function r2CleanupSettings() {
   if (!accountId||!accessKeyId||!secretAccessKey||!bucket||bucket!==(staging?"garyhome-r2-staging":"garyhome-r2-production")||!origin) return undefined;
   try {
     const publicOrigin=new URL(origin).origin;
+    const draftBucket=Deno.env.get(`R2_DRAFT_BUCKET_${suffix}`),deletionBucket=Deno.env.get(`R2_DELETION_BUCKET_${suffix}`);
+    const lifecycle=draftBucket===`${bucket}-drafts`&&deletionBucket===`${bucket}-deletion`?{draftBucket,deletionBucket}:undefined;
     const signer=new AwsClient({accessKeyId,secretAccessKey,service:"s3",region:"auto",retries:0});
     const storage=createStorage({adapters:{r2:createR2Adapter({accountId,signer,publicOrigins:{[bucket]:origin},
-      fetcher:input=>fetch(input,{signal:AbortSignal.timeout(8000)})})},buckets:[{provider:"r2",bucket,publicRead:true}]});
-    return {storage,bucket,publicOrigin};
+      fetcher:input=>fetch(input,{signal:AbortSignal.timeout(8000)})})},buckets:[{provider:"r2",bucket,publicRead:true},
+        ...(lifecycle?[{provider:"r2" as const,bucket:lifecycle.draftBucket,publicRead:false},{provider:"r2" as const,bucket:lifecycle.deletionBucket,publicRead:false}]:[])]});
+    return {storage,bucket,publicOrigin,...(lifecycle?{lifecycle}:{})};
   } catch {
     console.warn("Home R2 cleanup configuration is invalid");
     return undefined;

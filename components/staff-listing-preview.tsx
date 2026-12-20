@@ -7,6 +7,8 @@ import type { Property } from "@/lib/types";
 import { useSite } from "./site-context";
 import { PropertyDetailContent } from "./property-detail";
 import { LanguageSwitcher } from "./language-switcher";
+import { useR2StaffMediaSources } from "./use-r2-staff-media";
+import { imageFilenameKey } from "@/lib/image-filenames";
 
 // Mounted from Studio only after the existing staff session has resolved.
 // The draft is fetched with that staff session, so the properties RLS policy
@@ -51,7 +53,11 @@ export function StaffListingPreview({ listingId }: { listingId: string }) {
     return () => controller.abort();
   }, [listingId, editorTask, retry]);
 
-  const listing = property ? contentAssets({...content,properties:[property]}).properties[0] : null;
+  const media=useR2StaffMediaSources(property?.images??[]);
+  const preview=property?{...property,images:property.images.map(media.source),image_metadata:Object.fromEntries(property.images.flatMap(src=>{
+    const metadata=property.image_metadata?.[imageFilenameKey(src)];return metadata?[[imageFilenameKey(media.source(src)),metadata]]:[];
+  }))}:null;
+  const listing = preview ? contentAssets({...content,properties:[preview]}).properties[0] : null;
   return <div className="staff-listing-preview">
     <header className="staff-listing-preview-bar">
       <div className="container">
@@ -60,7 +66,7 @@ export function StaffListingPreview({ listingId }: { listingId: string }) {
         <LanguageSwitcher/>
       </div>
     </header>
-    {loading ? <div className="container section" role="status">{t("Loading listing preview…", "Đang tải bản xem trước tin đăng…")}</div> :
+    {loading||media.loading ? <div className="container section" role="status">{t("Loading listing preview…", "Đang tải bản xem trước tin đăng…")}</div> :
       listing ? <PropertyDetailContent property={listing} district={content.neighbourhoods.find(row=>row.slug===listing.district_slug)} preview/> :
         <div className="container section empty-state"><h1>{t("Listing preview unavailable", "Không thể xem trước tin đăng")}</h1><button className="button" type="button" onClick={()=>setRetry(value=>value+1)}>{t("Retry", "Thử lại")}</button></div>}
   </div>;

@@ -196,6 +196,15 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
         entry.checkpoint={...entry.checkpoint,pending:[...entry.checkpoint.pending,photo],savedAt:nextRevision(entry.checkpoint)};
       if(!await persist(entry))throw Object.assign(new Error("Couldn’t protect this upload for recovery."),{name:"ListingRecoveryError"});
     },
+    async reloadRecovery() {
+      if(!actor)return;
+      try {
+        const entries=await request(actor);
+        if(actorRef.current!==actor||!Array.isArray(entries))return;
+        remote.current={actor,entries:entries.filter(isGalleryCheckpoint)};
+        refresh(actor);
+      }catch {if(actorRef.current===actor)setSyncIssue(true);}
+    },
     async flushRemovals(current: Property) {
       const entry=active.current;
       if (!entry||entry.actor!==actor||entry.checkpoint.listingId!==current.id) return false;

@@ -1,4 +1,5 @@
 import { cleanR2ListingMedia } from '../_shared/storage/r2-listing-cleanup.mjs';
+import { runR2Lifecycle } from '../_shared/storage/r2-media-lifecycle.mjs';
 
 const mediaBuckets = new Set(['property-media','listing-videos']);
 const actions = new Set(['status','scan','trash','restore','run','purge','purge_unused','purge_recovery','health']);
@@ -53,11 +54,21 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
   async function runR2(signal) {
     if (!r2) return undefined;
     try {
-      return await cleanR2ListingMedia({...r2,signal:AbortSignal.any([signal,AbortSignal.timeout(40_000)]),rpc:async(action,args)=>{
-        const response=await request('/rest/v1/rpc/home_r2_cleanup_'+action,service,service,{method:'POST',body:JSON.stringify(args)});
+      const deadline=AbortSignal.any([signal,AbortSignal.timeout(40_000)]);
+      const call=async(action,args)=>{
+        const response=await request('/rest/v1/rpc/home_r2_'+action,service,service,{method:'POST',body:JSON.stringify(args)});
         if (!response.ok) throw new Error('r2_cleanup_unavailable');
         return response.json();
-      }});
+      };
+      const direct=await cleanR2ListingMedia({...r2,signal:deadline,rpc:(action,args)=>call('cleanup_'+action,args)});
+      if(!r2.lifecycle||deadline.aborted)return direct;
+      try {
+        const lifecycle=await runR2Lifecycle({...r2,signal:deadline,rpc:call});
+        return {...direct,lifecycle};
+      } catch {
+        warn('Home R2 media lifecycle requires attention');
+        return {...direct,lifecycle:{unavailable:true}};
+      }
     } catch {
       warn('Home R2 cleanup requires attention');
       return {unavailable:true};

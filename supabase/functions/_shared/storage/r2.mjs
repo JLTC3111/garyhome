@@ -175,19 +175,49 @@ export function createR2Adapter({accountId, signer, fetcher = fetch, publicOrigi
     signDownload(ref, {expiresInSeconds, downloadName}) {
       return signUrl(ref, 'GET', {}, expiresInSeconds, downloadName);
     },
-    async copy(source, destination) {
+    async copy(source, destination, options = {}) {
       const from = objectPath(source);
       const to = objectUrl(destination);
-      if (source.bucket !== destination.bucket || source.key === destination.key) throw new StorageOperationError('invalid_request');
+      if (source.bucket === destination.bucket && source.key === destination.key) throw new StorageOperationError('invalid_request');
+      const metadataHeaders=options.publish?uploadHeaders(options.publish):{};
+      delete metadataHeaders['if-none-match'];
       const response = await request(to, {method: 'PUT', headers: {
+        ...(options.publish?{'x-amz-metadata-directive':'REPLACE',...metadataHeaders}:{}),
         'x-amz-copy-source': `/${from}`, 'cf-copy-destination-if-none-match': '*',
+        ...(options.sourceEtag?{'x-amz-copy-source-if-match':options.sourceEtag}:{}),
       }});
       if (response.status !== 200) throw new StorageOperationError('invalid_response');
       // S3 copy operations can return an error inside a successful HTTP status.
       const xml = (await response.text().catch(() => { throw new StorageOperationError('provider_error'); })).trim().replace(/^<\?xml[^?]*\?>\s*/, '');
       if (/^<Error(?:\s|>)/.test(xml)) throw errorFromStatus(response.status, xml);
       if (!/^<CopyObjectResult(?:\s|>)/.test(xml) || !/<ETag>[^<]+<\/ETag>/.test(xml)) throw new StorageOperationError('invalid_response');
-      return {ref: destination};
+      const etag=/<ETag>([^<]+)<\/ETag>/.exec(xml)?.[1].replace(/&quot;/g,'"');
+      return {ref:destination,...(options.sourceEtag&&etag?{etag}:{})};
+    },
+    async list(bucket, {cursor,limit=100} = {}) {
+      if (!bucketPattern.test(bucket) || !Number.isSafeInteger(limit) || limit<1 || limit>1000 ||
+          (cursor!==undefined&&(typeof cursor!=='string'||cursor.length>8192))) throw new StorageOperationError('invalid_request');
+      const url=new URL(`${endpoint}/${bucket}`);
+      url.searchParams.set('list-type','2');url.searchParams.set('max-keys',String(limit));url.searchParams.set('encoding-type','url');
+      if(cursor)url.searchParams.set('continuation-token',cursor);
+      const response=await request(url,{method:'GET'});
+      const xml=await response.text();
+      if (!/<ListBucketResult(?:\s|>)/.test(xml)) throw new StorageOperationError('invalid_response');
+      const entity=value=>value.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi,match=>{
+        const predefined={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'"};
+        if(Object.hasOwn(predefined,match))return predefined[match];
+        return String.fromCodePoint(match.startsWith('&#x')?parseInt(match.slice(3,-1),16):Number(match.slice(2,-1)));
+      });
+      const field=(document,name)=>{const match=new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(document);return match?entity(match[1]):null;};
+      const encoded=field(xml,'EncodingType')==='url';
+      const items=Array.from(xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g),match=>{
+        const raw=field(match[1],'Key'),sizeBytes=Number(field(match[1],'Size')),etag=field(match[1],'ETag'),modifiedAt=field(match[1],'LastModified');
+        if(!raw||!etag||!modifiedAt||!Number.isSafeInteger(sizeBytes)||sizeBytes<0||!Number.isFinite(Date.parse(modifiedAt)))throw new StorageOperationError('invalid_response');
+        return {key:encoded?decodeURIComponent(raw):raw,sizeBytes,etag,modifiedAt};
+      });
+      const truncated=field(xml,'IsTruncated'),next=field(xml,'NextContinuationToken');
+      if(items.length>limit||!['true','false'].includes(truncated)||truncated==='true'&&!next)throw new StorageOperationError('invalid_response');
+      return {items,cursor:truncated==='true'?next:null};
     },
     async remove(ref) {
       const response = await request(objectUrl(ref), {method: 'DELETE'});

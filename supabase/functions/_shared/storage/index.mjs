@@ -80,13 +80,23 @@ export function createStorage({adapters, buckets}) {
       }
       return dispatch(ref, 'signDownload', options);
     },
-    copy(source, destination) {
+    copy(source, destination, options) {
       const origin = storageRef(source?.provider, source?.bucket, source?.key);
       const target = storageRef(destination?.provider, destination?.bucket, destination?.key);
-      if (origin.provider !== target.provider || origin.bucket !== target.bucket || origin.key === target.key) {
+      if (origin.provider !== target.provider || (origin.provider !== 'r2' && origin.bucket !== target.bucket) ||
+          (origin.bucket === target.bucket && origin.key === target.key)) throw new StorageOperationError('invalid_request');
+      if (!policies.has(`${target.provider}/${target.bucket}`)) throw new StorageOperationError('forbidden');
+      if (options?.sourceEtag !== undefined && (typeof options.sourceEtag !== 'string' || /[\r\n]/.test(options.sourceEtag)))
         throw new StorageOperationError('invalid_request');
-      }
-      return dispatch(origin, 'copy', target);
+      if (options?.publish) validateUploadOptions(options.publish);
+      return dispatch(origin, 'copy', target, options);
+    },
+    list(bucket, options = {}) {
+      const ref=storageRef('r2',bucket,'validation');
+      if (!policies.has(`r2/${ref.bucket}`)) throw new StorageOperationError('forbidden');
+      const adapter=configuredAdapters.r2;
+      if (!adapter||typeof adapter.list!=='function') throw new StorageOperationError('unsupported_operation');
+      return adapter.list(ref.bucket,options);
     },
     remove: ref => dispatch(ref, 'remove'),
   });

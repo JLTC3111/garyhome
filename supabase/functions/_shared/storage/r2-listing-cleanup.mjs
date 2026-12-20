@@ -1,5 +1,12 @@
 import { StorageOperationError, storageRef } from './index.mjs';
 
+export async function removeVerified(storage,ref) {
+  const receipt=await storage.remove(ref);
+  if (!receipt.acknowledged) return false;
+  try {await storage.stat(ref);return false;}
+  catch(error) {return error instanceof StorageOperationError&&error.code==='not_found';}
+}
+
 // Retired keys are immutable. Duplicate cleanup attempts are safe, including
 // after the storage acknowledgement was lost before the database was updated.
 export async function cleanR2ListingMedia({ storage, bucket, publicOrigin, listingId = null, rpc, signal }) {
@@ -13,11 +20,14 @@ export async function cleanR2ListingMedia({ storage, bucket, publicOrigin, listi
           key.split('/').some(part=>part==='.'||part==='..')) return false;
       const ref=storageRef('r2',bucket,key);
       try {
-        const receipt=await storage.remove(ref);
-        if (!receipt.acknowledged) return false;
-        // Verify absence using the authenticated storage endpoint, never a CDN cache.
-        try {await storage.stat(ref);return false;}
-        catch(error) {if (!(error instanceof StorageOperationError)||error.code!=='not_found') return false;}
+        if(!await removeVerified(storage,ref))return false;
+        const extras=targets.extras?.[key]??[];
+        if(!Array.isArray(extras))return false;
+        for(const extra of extras){
+          signal.throwIfAborted();
+          if(!extra||!await removeVerified(storage,storageRef('r2',extra.bucket,extra.key)))return false;
+        }
+        if(extras.length&&await rpc('extras_confirm',{...args,p_key:key,p_extras:extras})!==true)return false;
         return await rpc('confirm',{...args,p_key:key})===true;
       } catch {return false;}
     }));

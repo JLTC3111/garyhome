@@ -48,6 +48,18 @@ async function harness(t, options={}){
   forEach(callback){for(const [key,value] of Object.entries(this.form.fields))callback(value,key,this);}
  });
  setGlobal('fetch',async(input,init)=>{
+  if(String(input)==='/api/admin/r2-media'){
+   const payload=JSON.parse(init.body);
+   if(payload.action==='preview')return Response.json({urls:Object.fromEntries(payload.urls.map(url=>[url,'https://private.example.invalid/signed-preview?source='+encodeURIComponent(url)]))});
+   if(payload.action==='rename'){
+    const src=new URL(payload.source),key=`properties/listings/${payload.listingId}/30000000-0000-4000-8000-000000000009/${payload.filename}`;
+    return Response.json({photo:{provider:'r2',bucket:'garyhome-r2-staging',path:key,url:src.origin+'/'+key,filename:'original.jpg',bytes:100,mime:'image/jpeg'}});
+   }
+   if(payload.action==='publish'){
+    (backend.r2PublishCalls??=[]).push({listingId:payload.listingId,urls:payload.urls,savedWrites:backend.calls.filter(call=>call.table==='properties'&&['update','insert'].includes(call.method)).length});
+    return backend.r2PublishFails?Response.json({error:'r2_media_unavailable'},{status:503}):Response.json({prepared:payload.urls.length});
+   }
+  }
   if(String(input)==='/api/admin/r2-listing-photos'&&init?.method==='DELETE'){
    const {listingId}=JSON.parse(init.body);
    (backend.r2CleanupCalls??=[]).push({listingId,images:structuredClone(backend.rows.properties.find(row=>row.id===listingId)?.images),
@@ -2729,6 +2741,44 @@ test('public navigation reveals Orbit after a delay with one accessible status',
  assert.equal(h.sessionReads,1);
  assert.equal(h.renderer.root.findAllByProps({className:'session-banner'}).length,0);
  assert.equal(h.renderer.root.findAllByProps({className:'session-placeholder'}).length,0);
+});
+
+test('publishing R2 media waits for verified promotion and retains form edits on failure',async t=>{
+ const publicOrigin='https://fixture.r2.dev',bucket='garyhome-r2-staging';
+ const r2Config={provider:'r2',configured:true,bucket,publicOrigin,lifecycle:{draftBucket:bucket+'-drafts',deletionBucket:bucket+'-deletion'}};
+ const original=fixture.properties.find(row=>row.status==='published'),url=`${publicOrigin}/properties/listings/${original.id}/30000000-0000-4000-8000-000000000001/room.jpg`;
+ const h=await harness(t,{staffProperties:[{...original,images:[url]}],r2Config});
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'});
+ const field=form().findAllByType('label').find(node=>node.children.includes('Property title · English')).findByType('input');
+ await act(async()=>field.props.onChange({target:{value:'Retained edited R2 title'}}));
+ h.backend.r2PublishFails=true;
+ await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(15);});
+ assert.equal(h.backend.r2PublishCalls[0].savedWrites,0);assert.ok(form());
+ assert.match(JSON.stringify(h.renderer.toJSON()),/Couldn’t confirm published media/);
+ h.backend.r2PublishFails=false;
+ await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(20);});
+ assert.equal(h.backend.r2PublishCalls[1].savedWrites,0);
+ assert.equal(h.site.content.properties.find(row=>row.id===original.id).title_en,'Retained edited R2 title');
+ assert.equal(h.site.content.properties.find(row=>row.id===original.id).images[0],url);
+});
+
+test('R2 rename creates a draft replacement and retires the old object only after a successful save',async t=>{
+ const publicOrigin='https://fixture.r2.dev',bucket='garyhome-r2-staging';
+ const r2Config={provider:'r2',configured:true,bucket,publicOrigin,lifecycle:{draftBucket:bucket+'-drafts',deletionBucket:bucket+'-deletion'}};
+ const original=fixture.properties.find(row=>row.status==='published'),url=`${publicOrigin}/properties/listings/${original.id}/30000000-0000-4000-8000-000000000001/room.jpg`;
+ const h=await harness(t,{staffProperties:[{...original,images:[url]}],r2Config});
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'});
+ await act(async()=>form().findAllByType('label').find(node=>node.children.includes('New R2 filename')).findByType('input').props.onChange({target:{value:'renamed.jpg'}}));
+ await act(async()=>{form().findAllByType('button').find(node=>node.children.includes('Rename photo')).props.onClick();await delay(15);});
+ assert.equal(h.backend.r2CleanupCalls,undefined);
+ await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(20);});
+ const renamed=`${publicOrigin}/properties/listings/${original.id}/30000000-0000-4000-8000-000000000009/renamed.jpg`;
+ assert.deepEqual(h.site.content.properties.find(row=>row.id===original.id).images,[renamed]);
+ assert.deepEqual(h.backend.r2CleanupCalls[0].removed,[url]);
 });
 
 test('saved R2 gallery removal persists the checkpoint and starts cleanup after the confirmed save',async t=>{

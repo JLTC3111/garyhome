@@ -11,10 +11,11 @@ import { imageOriginalFilename } from "./image-filenames";
 import { imageDetails, propertyPhoto } from "./image-optimization.mjs";
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-type PhotoRecord = {
+export type PhotoRecord = {
   provider: "r2"; bucket: string; object_key: string; listing_id: string; upload_owner: string;
   public_origin: string; public_url: string; original_filename: string; mime_type: string;
   bytes: number; sha256: string; state: "reserved" | "ready";
+  draft_bucket?: string | null; draft_removed_at?: string | null; published_attached_at?:string|null; publish_token?:string|null;
 };
 
 export class R2ListingPhotoError extends Error {
@@ -67,7 +68,9 @@ export function createListingR2Storage(credentials: R2ListingPhotoCredentials, s
   return createStorage({
     adapters: {r2:createR2Adapter({accountId:credentials.accountId,signer,
       publicOrigins:{[credentials.bucket]:credentials.publicOrigin},fetcher:input=>sendSignedListingRequest(input,signal)})},
-    buckets: [{provider:"r2",bucket:credentials.bucket,publicRead:true}],
+    buckets: [{provider:"r2",bucket:credentials.bucket,publicRead:true},
+      ...(credentials.lifecycle?[{provider:"r2" as const,bucket:credentials.lifecycle.draftBucket,publicRead:false},
+        {provider:"r2" as const,bucket:credentials.lifecycle.deletionBucket,publicRead:false}]:[])],
   });
 }
 
@@ -77,7 +80,7 @@ function photoIdentity(credentials: R2ListingPhotoCredentials, listingId: string
       !uuid.test(revision ?? "") || !filename || rest.length || !/^[a-z0-9-]+\.(?:jpg|png|webp|avif)$/.test(filename)) {
     throw new R2ListingPhotoError("invalid_photo",400);
   }
-  return {listingId,bucket:credentials.bucket,path};
+  return {listingId,bucket:credentials.bucket,path,...(credentials.lifecycle?{draftBucket:credentials.lifecycle.draftBucket}:{})};
 }
 
 async function record(system: SupabaseClient, actor: string, action: "reserve" | "lookup" | "ready", payload: Record<string, unknown>, signal: AbortSignal) {
@@ -94,6 +97,7 @@ async function record(system: SupabaseClient, actor: string, action: "reserve" |
 function checkedRecord(photo: PhotoRecord | null, credentials: R2ListingPhotoCredentials, actor: string, listingId: string, path: string, storage: StorageAdapter) {
   if (!photo || photo.provider !== "r2" || photo.bucket !== credentials.bucket || photo.object_key !== path ||
       photo.upload_owner !== actor || photo.listing_id !== listingId || photo.public_origin !== credentials.publicOrigin ||
+      (photo.draft_bucket!=null && photo.draft_bucket!==credentials.lifecycle?.draftBucket) ||
       photo.public_url !== storage.publicUrl(storageRef("r2",credentials.bucket,path)) ||
       !Number.isSafeInteger(photo.bytes) || photo.bytes < 1 || photo.bytes > propertyPhoto.maxBytes ||
       !/^[a-f0-9]{64}$/.test(photo.sha256)) throw new R2ListingPhotoError("r2_reservation_unavailable");
@@ -104,8 +108,12 @@ function plannedPhoto(photo: PhotoRecord): R2PlannedListingPhoto {
   return {provider:"r2",bucket:photo.bucket,path:photo.object_key,url:photo.public_url,filename:photo.original_filename,bytes:photo.bytes,mime:photo.mime_type};
 }
 
-async function verifyBytes(storage: StorageAdapter, photo: PhotoRecord, signal: AbortSignal) {
-  const ref = storageRef("r2",photo.bucket,photo.object_key);
+export function physicalPhotoBucket(photo: Pick<PhotoRecord,"bucket"|"draft_bucket"|"draft_removed_at">) {
+  return photo.draft_bucket&&!photo.draft_removed_at?photo.draft_bucket:photo.bucket;
+}
+
+export async function verifyBytes(storage: StorageAdapter, photo: PhotoRecord, signal: AbortSignal, bucket=physicalPhotoBucket(photo)) {
+  const ref = storageRef("r2",bucket,photo.object_key);
   const info = await storage.stat(ref);
   if (info.sizeBytes !== photo.bytes || info.contentType !== photo.mime_type) throw new R2ListingPhotoError("upload_conflict",409);
   const reader = (await storage.download(ref,{signal})).getReader();
@@ -153,7 +161,7 @@ export async function saveR2ListingPhoto(system: SupabaseClient, storage: Storag
   let writeError: StorageOperationError | undefined;
   if (photo.state !== "ready") {
     try {
-      await storage.upload(storageRef("r2",credentials.bucket,path),bytes,{contentType:mime,cacheSeconds:Number(PROPERTY_IMAGE_CACHE_SECONDS),metadata:{original_filename:filename}});
+      await storage.upload(storageRef("r2",physicalPhotoBucket(photo),path),bytes,{contentType:mime,cacheSeconds:physicalPhotoBucket(photo)===credentials.bucket?Number(PROPERTY_IMAGE_CACHE_SECONDS):0,metadata:{original_filename:filename}});
     } catch (error) {
       signal.throwIfAborted();
       // An acknowledged response can be lost. Reconcile the exact reserved

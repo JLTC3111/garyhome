@@ -112,6 +112,14 @@ test('R2 exposes only the configured environment bucket and public origin', asyn
   assert.equal(response.headers.get('cache-control'),'no-store');
   assert.ok(!JSON.stringify(body).includes(values.R2_SECRET_ACCESS_KEY_R2MIGRATION));
   assert.ok(!JSON.stringify(body).includes(values.R2_ACCESS_KEY_ID_R2MIGRATION));
+  const drafts='garyhome-r2-staging-drafts',deletion='garyhome-r2-staging-deletion';
+  const partial=await (await runtime('node',{...values,R2_DRAFT_BUCKET_R2MIGRATION:drafts}).config.GET()).json();
+  assert.equal(partial.listingPhotoStorage.configured,true);assert.equal(partial.listingPhotoStorage.lifecycleConfigured,false);
+  const all=await (await runtime('node',{...values,R2_DRAFT_BUCKET_R2MIGRATION:drafts,R2_DELETION_BUCKET_R2MIGRATION:deletion}).config.GET()).json();
+  assert.deepEqual(all.listingPhotoStorage.lifecycle,{draftBucket:drafts,deletionBucket:deletion});
+  const wrongDraft=await (await runtime('node',{...values,R2_DRAFT_BUCKET_R2MIGRATION:'garyhome-r2-production-drafts',R2_DELETION_BUCKET_R2MIGRATION:deletion}).config.GET()).json();
+  assert.equal(wrongDraft.listingPhotoStorage.lifecycleConfigured,false);
+
   const wrongBucket=await (await runtime('node',{...values,R2_BUCKET_R2MIGRATION:'garyhome-r2-production'}).config.GET()).json();
   assert.deepEqual(wrongBucket.listingPhotoStorage,{provider:'r2',configured:false});
   const wrongDatabase=await (await runtime('node',{...values,SUPABASE_URL_R2MIGRATION:values.SUPABASE_URL}).config.GET()).json();

@@ -43,14 +43,15 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
   await db.exec(`
     create schema private; create schema auth; create schema storage;
     create role anon; create role authenticated; create role service_role;
-    create table public.properties(id uuid primary key,images text[] not null default '{}',video_url text,source_url text);
+    create table public.properties(id uuid primary key,images text[] not null default '{}',video_url text,source_url text,status text not null default 'draft',
+      updated_at timestamptz default now(),title_en text,image_filenames jsonb default '{}',image_metadata jsonb default '{}');
     create table private.home_listing_deletions(property_id uuid primary key);
     create table public.shared_media(doc jsonb);
     create function private.home_media_reference_documents() returns setof jsonb language sql stable as $$
       select to_jsonb(p) from public.properties p union all select doc from public.shared_media $$;
     create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.actor',true)::uuid $$;
     create function private.home_staff_role_for(actor uuid) returns text language sql stable as $$
-      select case when actor in ('${actor}'::uuid,'${other}'::uuid) then 'editor' end $$;
+      select case when actor='${actor}'::uuid then 'owner' when actor='${other}'::uuid then 'editor' end $$;
     create function private.is_editor() returns boolean language sql stable as $$ select private.home_staff_role_for(auth.uid()) is not null $$;
     create function private.home_media_scope_id(bucket text,name text) returns uuid language sql immutable as $$
       select case when bucket='property-media' and name ~ '^properties/listings/[0-9a-f-]{36}/' then split_part(name,'/',3)::uuid end $$;
@@ -130,6 +131,62 @@ test('isolated schema enforces verified listing ownership and keeps R2 checkpoin
   assert.deepEqual(new Set((await targets()).keys),new Set([documentKey,abandonedPath]));
   await assert.rejects(call('reserve',{...payload,path:abandonedPath,filename:'extra.png'}),error=>error.code==='PT409');
   assert.equal((await db.query('select images from properties where id=$1',[otherListing])).rows[0].images[0],'https://legacy.example/storage/v1/object/public/property-media/old.jpg');
+
+  // Upgrade the actual working deletion checkpoint with the three-bucket schema.
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261220071322_home_r2_media_lifecycle.sql',import.meta.url),'utf8'));
+  const draftBucket=bucket+'-drafts',deletionBucket=bucket+'-deletion';
+  const newId='20000000-0000-4000-8000-000000000004',newPath=photoFiles.propertyPhotoStorageKey('room.png','png',revision,newId);
+  const newPayload={...payload,listingId:newId,path:newPath,draftBucket};
+  const privateRow=await call('reserve',newPayload);assert.equal(privateRow.draft_bucket,draftBucket);
+  const readyPrivate=await call('ready',newPayload);assert.equal(readyPrivate.public_verified_at,null);
+  await db.query('insert into properties(id,images) values($1,array[$2]::text[])',[newId,readyPrivate.public_url]);
+  const sql=async(name,params)=>(await db.query(`select public.home_r2_${name}(${params.map((_,i)=>'$'+(i+1)).join(',')}) as value`,params)).rows[0].value;
+  assert.equal((await sql('preview_media',[actor,bucket,publicOrigin,[readyPrivate.public_url]]))[0].bucket,draftBucket);
+  assert.equal((await sql('rename_source',[actor,bucket,publicOrigin,newId,readyPrivate.public_url])).object_key,newPath);
+  assert.equal(await sql('rename_source',[other,bucket,publicOrigin,newId,readyPrivate.public_url]),null);
+  await assert.rejects(db.query("update properties set status='published' where id=$1",[newId]),error=>error.code==='PT409');
+  const promotion=await sql('prepare_publish',[actor,bucket,publicOrigin,newId,[readyPrivate.public_url]]);
+  assert.equal(promotion.items.length,1);
+  assert.equal(await sql('publish_verified',[bucket,newPath,promotion.token]),true);
+  await db.query("update properties set status='published' where id=$1",[newId]);
+  assert.equal((await sql('preview_media',[actor,bucket,publicOrigin,[readyPrivate.public_url]]))[0].bucket,bucket);
+  // A deletion of a promoted photo must permanently remove both copies.
+  await db.query("update properties set status='draft',images='{}' where id=$1",[newId]);
+  await db.query("update private.home_r2_listing_photos set publish_until=now()-interval '1 second' where object_key=$1",[newPath]);
+  const permanent=await targets(newId);
+  assert.deepEqual(permanent.keys,[newPath]);assert.deepEqual(permanent.extras[newPath],[{bucket:draftBucket,key:newPath}]);
+  assert.equal(await confirm(newPath),false,'legacy confirmation cannot lose track of the private copy');
+  assert.equal(await sql('cleanup_extras_confirm',[bucket,publicOrigin,newPath,JSON.stringify(permanent.extras[newPath])]),true);
+  assert.equal(await confirm(newPath),true);
+  // Unfinished uploads are scheduled, not handed to the permanent-deletion path.
+  const abandonedId='20000000-0000-4000-8000-000000000005',unusedPath=photoFiles.propertyPhotoStorageKey('room.png','png',revision,abandonedId);
+  await call('reserve',{...payload,listingId:abandonedId,path:unusedPath,draftBucket});
+  await call('ready',{...payload,listingId:abandonedId,path:unusedPath,draftBucket});
+  await db.query("update private.home_r2_listing_photos set last_activity_at=now()-interval '8 days' where object_key=$1",[unusedPath]);
+  assert.equal(await sql('schedule_abandoned',[bucket,publicOrigin,draftBucket,deletionBucket]),1);
+  assert.equal((await targets(abandonedId)).pending,0);
+  const [job]=await sql('recovery_claim',[bucket,publicOrigin,null]);assert.equal(job.object_key,unusedPath);
+  assert.equal(await sql('recovery_allowed',[job.id,job.lease]),true);
+  assert.equal(await sql('recovery_advance',[job.id,job.lease,'copied','"fixture"',100]),true);
+  assert.equal(await sql('recovery_advance',[job.id,job.lease,'trashed',null,null]),true);
+  const restoring=await sql('recovery_restore',[actor,bucket,job.id]);assert.equal(restoring.state,'restoring');
+  const [restoreJob]=await sql('recovery_claim',[bucket,publicOrigin,job.id]);
+  assert.equal(await sql('recovery_advance',[job.id,restoreJob.lease,'restored',null,null]),true);
+  assert.equal(await sql('recovery_advance',[job.id,restoreJob.lease,'finish_restore',null,null]),true);
+  assert.equal((await call('lookup',{...payload,listingId:abandonedId,path:unusedPath,draftBucket})).retired_at,null);
+  const recovered=(await db.query('select checkpoint from private.home_media_edit_checkpoints where id=$1',[job.id])).rows[0].checkpoint;
+  assert.equal(recovered.pending[0].path,unusedPath);
+  // An inventory pass records all media, including unfamiliar formats.
+  const scan=await sql('inventory_cursor',[bucket,draftBucket]);
+  const unknownKey=`properties/listings/${newId}/${revision}/inspection.pdf`;
+  assert.equal(await sql('inventory_page',[bucket,draftBucket,scan.cycle,null,null,JSON.stringify([{key:unknownKey,sizeBytes:100,etag:'"pdf"',modifiedAt:'2020-01-01T00:00:00Z'}])]),true);
+  await db.query("update private.home_r2_inventory set observations=2,unreferenced_since=now()-interval '8 days' where object_key=$1",[unknownKey]);
+  assert.equal(await sql('schedule_abandoned',[bucket,publicOrigin,draftBucket,deletionBucket]),1);
+  const stranded=(await db.query('select * from private.home_r2_recovery where object_key=$1',[unknownKey])).rows[0];assert.equal(stranded.registered,false);
+  await db.query('insert into shared_media values($1)',[JSON.stringify({ref:`${publicOrigin}/${unknownKey}`})]);
+  const [strandedJob]=await sql('recovery_claim',[bucket,publicOrigin,stranded.id]);
+  assert.equal(await sql('recovery_allowed',[stranded.id,strandedJob.lease]),false);
+  assert.equal((await sql('media_overview',[actor,bucket,publicOrigin,0])).recoveryCount,1);
 });
 
 test('R2 cleanup deletes extension-independent keys and retries unconfirmed provider removal',async()=>{
@@ -223,6 +280,27 @@ test('R2 uploads verify exact bytes and recover an acknowledged write without du
   await assert.rejects(recoverR2ListingPhoto(system,storage,credentials,actor,listingId,path,signal),{code:'upload_conflict'});
 });
 
+
+test('private draft upload preserves the canonical listing URL and verifies the exact draft object',async()=>{
+  const {saveR2ListingPhoto,recoverR2ListingPhoto}=serverModule();
+  const bytes=await sharp({create:{width:8,height:8,channels:3,background:'#bbaacc'}}).png().toBuffer();
+  const draftBucket=bucket+'-drafts',configured={...credentials,lifecycle:{draftBucket,deletionBucket:bucket+'-deletion'}};
+  let reserved=null,object=null;
+  const system={rpc(name,args){return {async abortSignal(){
+    assert.equal(name,'home_r2_listing_photo');const p=args.p_payload;
+    if(args.p_action==='reserve'&&!reserved){assert.equal(p.draftBucket,draftBucket);reserved={provider:'r2',bucket:p.bucket,draft_bucket:p.draftBucket,object_key:p.path,listing_id:p.listingId,upload_owner:args.p_actor,
+      public_origin:p.publicOrigin,public_url:`${p.publicOrigin}/${p.path}`,original_filename:p.filename,mime_type:p.mime,bytes:p.bytes,sha256:p.sha256,state:'reserved'};}
+    if(args.p_action==='ready')reserved.state='ready';return {data:reserved,error:null};
+  }}}};
+  const storage={publicUrl:ref=>{assert.equal(ref.bucket,bucket);return `${publicOrigin}/${ref.key}`;},
+    async upload(ref,data,options){assert.equal(ref.bucket,draftBucket);assert.equal(options.cacheSeconds,0);object=Buffer.from(data);},
+    async stat(ref){assert.equal(ref.bucket,draftBucket);return {sizeBytes:object.length,contentType:'image/png'};},
+    async download(ref){assert.equal(ref.bucket,draftBucket);return new Response(object).body;}};
+  const signal=new AbortController().signal;
+  const result=await saveR2ListingPhoto(system,storage,configured,actor,listingId,path,'room.png','image/png',bytes,signal);
+  assert.equal(result.bucket,bucket);assert.equal(result.url,`${publicOrigin}/${path}`);assert.equal(reserved.state,'ready');
+  assert.deepEqual(await recoverR2ListingPhoto(system,storage,configured,actor,listingId,path,signal),result);
+});
 
 test('R2 client retries one transient failure with the same reserved key and encoded bytes',async()=>{
   const compiled=ts.transpileModule(readFileSync(new URL('../lib/r2-listing-photo-client.ts',import.meta.url),'utf8'),{

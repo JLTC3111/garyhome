@@ -64,7 +64,8 @@ export interface StorageAdapter {
   publicUrl(ref: StorageRef): string;
   signUpload(ref: StorageRef, options: UploadGrantOptions): Promise<SignedUpload>;
   signDownload(ref: StorageRef, options: SignedDownloadOptions): Promise<string>;
-  copy(source: StorageRef, destination: StorageRef): Promise<WriteReceipt>;
+  copy(source: StorageRef, destination: StorageRef, options?: {sourceEtag?:string;publish?:UploadOptions}): Promise<WriteReceipt>;
+  list?(bucket:string,options?:{cursor?:string;limit?:number}):Promise<{items:{key:string;sizeBytes:number;etag:string;modifiedAt:string}[];cursor:string|null}>;
   remove(ref: StorageRef): Promise<RemovalReceipt>;
 }
 

@@ -12,6 +12,7 @@ import { useSite } from "./site-context";
 import { ContentImage } from "./content-image";
 import { publicPropertyImageSource } from "@/lib/optimized-property-images";
 import { useStudioText } from "./use-studio-text";
+import { useR2StaffMediaSources } from "./use-r2-staff-media";
 
 export type PhotoCardBox = { index: number; left: number; top: number; right: number; bottom: number };
 
@@ -38,11 +39,12 @@ export function nearestPhotoIndex(pointer: { x: number; y: number }, cards: read
 export type RecoverablePhotoCard = {id:string;src:string;filename?:string|null;expiresAt?:string};
 
 export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetadataChange, makeCover, move, remove, removeMany,
-  recoverable=[], restore, rename, disabled = false }: {
+  recoverable=[], restore, rename, r2Rename, disabled = false }: {
   images: string[]; title?: string; filenames?: ImageFilenames; makeCover: (index: number) => void;
   metadata?: ImageMetadata; onMetadataChange?: (src: string, patch: PhotoMetadata) => void;
   move?: (from: number, to: number) => void;
   rename?: PhotoRenameControls;
+  r2Rename?: {origin:string;run:(src:string,filename:string)=>Promise<void>};
   remove: (index: number, src: string) => void; disabled?: boolean;
   removeMany?: (indices:number[])=>void;
   recoverable?: RecoverablePhotoCard[];
@@ -50,6 +52,7 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
 }) {
   const text = useStudioText();
   const { t } = useSite();
+  const media=useR2StaffMediaSources([...images,...recoverable.map(row=>row.src)]);
   const [selectedSrc, setSelectedSrc] = useState<string | undefined>(() => images[0]);
   const [renameSrc,setRenameSrc] = useState<string>();
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
@@ -205,7 +208,9 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
     panel.current?.focus();
   }
 
-  return <PropertyGallery images={images} metadata={metadata} title={title || t("Listing photos", "Ảnh tin đăng")} renderOpeners={showPhoto => <>
+  return <PropertyGallery images={images} metadata={metadata} title={title || t("Listing photos", "Ảnh tin đăng")}
+    previewFor={src=>media.source(src)!==src?{src:media.source(src),width:320,height:210,unoptimized:true}:undefined}
+    lightboxPreviewFor={src=>media.source(src)!==src?{src:media.source(src),width:1200,height:900,unoptimized:true}:undefined} renderOpeners={showPhoto => <>
   {removeMany&&pickedPhotos.length>0&&<div className="editor-photo-batch">
     <span>{t(`Remove ${pickedPhotos.length} selected photos`,`Gỡ ${pickedPhotos.length} ảnh đã chọn`)}</span>
     <PhotoRemoveButton disabled={disabled} hintId={removeHintId} label={t("Remove selected photos","Gỡ ảnh đã chọn")}
@@ -214,7 +219,7 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
   <div ref={grid} className="editor-photo-grid" role="group" aria-label={t("Listing photos", "Ảnh tin đăng")} tabIndex={-1}
     data-photo-reordering={draggingKey ? "true" : undefined}>{namedPhotos.map(({ key, src, filename, source, storageName }, index) => {
     const reorderable = canReorder;
-    const photo = <ContentImage src={src} alt={onMetadataChange ? "" : text("Property photo {number}", { number: index + 1 })} width={320} height={210}
+    const photo = <ContentImage src={media.source(src)} alt={onMetadataChange ? "" : text("Property photo {number}", { number: index + 1 })} width={320} height={210}
       sizes="(max-width: 650px) 50vw, 220px" loading="lazy"/>;
     return <figure className="editor-photo-card" key={key} data-photo-index={index} tabIndex={-1}
       data-photo-selected={onMetadataChange && selectedIndex === index ? "true" : undefined}
@@ -275,7 +280,7 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
       </figcaption>
     </figure>;
   })}{recoverable.map(photo=><figure className="editor-photo-card editor-photo-recoverable" key={photo.id}>
-    <div className="editor-photo-preview"><ContentImage src={photo.src} alt="" width={320} height={210}
+    <div className="editor-photo-preview"><ContentImage src={media.source(photo.src)} alt="" width={320} height={210}
       sizes="(max-width: 650px) 50vw, 220px" loading="lazy"/></div>
     <figcaption className="editor-photo-filename">
       <span>{recoveryTime(photo)}</span>
@@ -300,7 +305,7 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
     <p className="sr-only editor-photo-order-status" role="status" aria-atomic="true">{orderMessage}</p>
     {selected && onMetadataChange && <section id={panelId} ref={panel} tabIndex={-1} aria-labelledby={`${panelId}-title`} className="editor-photo-panel">
       <div className="editor-photo-panel-header">
-        <img src={publicPropertyImageSource(selected.src)} alt="" decoding="async"/>
+        <img src={publicPropertyImageSource(media.source(selected.src))} alt="" decoding="async"/>
         <div>
           <h3 id={`${panelId}-title`}>{t(`Photo ${selectedIndex + 1} of ${images.length}`, `Ảnh ${selectedIndex + 1} trên ${images.length}`)}</h3>
           <p className="muted">{selected.storageName ? storageLabel : filenameLabel(selected.source)}</p>
@@ -331,10 +336,17 @@ export function PropertyPhotoGrid({ images, title, filenames, metadata, onMetada
           onChange={event => onMetadataChange(selected.src, { public_filename: event.target.checked ? original : "" })}/>
         <span>{t("Show original filename on the public listing", "Hiển thị tên tệp gốc trên tin đăng công khai")}</span>
       </label>}
+      {r2Rename&&selected.src.startsWith(r2Rename.origin+"/properties/listings/")&&<R2RenameField key={selected.src} source={selected.src} disabled={disabled} run={r2Rename.run}/>}
       {rename&&renameSrc===selected.src&&<PropertyPhotoRenameForm key={selected.src} source={selected.src} rename={rename} disabled={disabled}
         onComplete={url=>{setSelectedSrc(url);setRenameSrc(undefined);panel.current?.focus();}} onCancel={()=>setRenameSrc(undefined)}/>}
     </section>}
     {rename&&<PropertyPhotoRenameTools rename={rename} disabled={disabled}/>}
     {namedPhotos.some(photo => photo.source === "stored") && <p className="small muted image-filename-note">{text("Older photos show their complete stored filenames. Original upload names were not recorded.")}</p>}
   </>}/>;
+}
+
+function R2RenameField({source,disabled,run}:{source:string;disabled:boolean;run:(src:string,name:string)=>Promise<void>}){
+  const {t}=useSite();const [name,setName]=useState(source.split('/').at(-1)||'');
+  return <div className="form-row"><label>{t("New R2 filename","Tên tệp R2 mới")}<input value={name} maxLength={200} disabled={disabled} onChange={event=>setName(event.target.value)}/></label>
+    <button type="button" className="button button-outline button-small" disabled={disabled||!name.trim()||name===source.split('/').at(-1)} onClick={()=>void run(source,name)}>{t("Rename photo","Đổi tên ảnh")}</button></div>;
 }

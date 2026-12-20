@@ -93,7 +93,9 @@ export function ListingPhotoUploadStatus({ progress, filename, fileNumber, fileC
     initial={false} animate={{height:"auto",opacity:1,y:0}} exit={{height:0,opacity:0,y:-8}}
     transition={{duration:reduceMotion?0:.26,ease:[.23,1,.32,1]}}>
   <div className="listing-upload-status listing-photo-upload" data-phase={phase}>
-    <span ref={chipFill} className="listing-photo-upload-chip-fill" aria-hidden="true"/>
+    <span ref={chipFill} className="listing-photo-upload-chip-fill" aria-hidden="true">
+      <span className="listing-photo-upload-fill"/>
+    </span>
     <div className="listing-photo-upload-row">
       <p role="status">{label}</p>
       {phase!=="done"&&phase!=="error"&&fileNumber&&fileCount&&fileCount>1&&<span className="small muted">{t(`Photo ${fileNumber} of ${fileCount}`,`Ảnh ${fileNumber}/${fileCount}`)}</span>}

@@ -152,7 +152,7 @@ export function R2MediaManagement({onRestored}:{onRestored:()=>void}){
             {data?.schedule?.nextRunAt&&<div><dt>{t('Next run','Lần chạy tiếp theo')}</dt><dd>{date(data.schedule.nextRunAt)}</dd></div>}
           </dl>
           <p>{t('Removing an R2 listing or its saved media permanently deletes the associated R2 objects. Abandoned files enter the recovery queue after the retention period.','Xóa tin đăng R2 hoặc tệp đã lưu sẽ xóa vĩnh viễn các tệp R2 liên quan. Tệp bỏ quên vào hàng đợi khôi phục sau thời hạn lưu giữ.')}</p>
-          <div className="storage-media-actions">
+          <div className="storage-manual-actions">
             <StorageManualButton action="refresh" label={t('Refresh report','Làm mới báo cáo')} shortLabel={t('Refresh','Làm mới')} help={t('Reload the saved inventory and recovery queue.','Tải lại kết quả kiểm kê và hàng đợi khôi phục.')} busy={busy==='refresh'} disabled={disabled} onClick={()=>operation('refresh')}/>
             <StorageManualButton action="scan" label={t('Scan R2 buckets','Kiểm tra kho R2')} shortLabel={t('Scan','Kiểm tra')} help={t('Inspect bucket objects without deleting files.','Kiểm kê tệp trong kho.')} busy={busy==='scan'} disabled={disabled} onClick={()=>operation('scan')}/>
             <StorageManualButton action="cleanup" label={t('Run R2 reconciliation','Đối soát R2')} shortLabel={t('Reconcile','Đối soát')} help={t('Hold to process abandoned media and expired recovery files.','Nhấn giữ để xử lý tệp bỏ quên và tệp hết hạn khôi phục.')} busy={busy==='reconcile'} disabled={disabled} onClick={()=>operation('reconcile')}/>

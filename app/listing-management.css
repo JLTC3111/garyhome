@@ -644,3 +644,11 @@ button.storage-review-thumb { cursor:zoom-in; }
 .r2-media-management .r2-bucket-cards .storage-file-status { justify-self:start; }
 .r2-media-management .storage-file-actions { flex:0 1 auto; }
 .r2-media-management .storage-file-detail { max-width:100%; overflow-wrap:anywhere; }
+
+.r2-media-management .storage-manual-actions {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
+}
+.r2-media-management .storage-manual-actions > button.media-action,
+.r2-media-management .storage-manual-actions .hold-confirm-content {
+  white-space:normal; min-width:0; overflow-wrap:anywhere;
+}

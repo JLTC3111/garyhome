@@ -252,20 +252,13 @@ html[data-home-theme=dark] .editor-dock .gw-editor-header .icon-button:hover:not
 .listing-upload-status{padding:16px;border:1px solid #d7dfd1;border-radius:12px;background:#f5f7ef;display:grid;gap:10px}
 .listing-upload-metrics{display:flex;align-items:center;gap:28px;flex-wrap:wrap}.listing-upload-metrics>div{display:grid;gap:5px}.listing-upload-metrics>div>span:first-child{font-size:12px;color:#687660}.listing-upload-metrics>button{margin-left:auto}.listing-upload-status progress{width:100%;height:8px;accent-color:#365743}.listing-upload-status p{margin:0}.upload-idle-note{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:13px;color:#6b591f}
 
-/* Keep the active upload in the drawer header while new gallery rows grow. */
-.editor-activity-slot {
-  flex:none;
-  background:var(--paper);
-  border-bottom:1px solid var(--line);
-}
-.editor-activity-slot:empty { display:none; }
+/* Keep the Photos section status contained during its exit animation. */
 .listing-photo-upload-shell { overflow:hidden; min-width:0; }
-.editor-activity-slot .listing-photo-upload { margin:8px 28px 10px; }
-@media(max-width:680px) { .editor-activity-slot .listing-photo-upload { margin:6px 12px 8px; } }
 
 .listing-photo-upload {
   --photo-upload-ink:var(--studio-action,var(--green));
   --photo-upload-success:var(--action-green-hover);
+  --photo-upload-bar:var(--photo-upload-ink);
   position:relative;
   isolation:isolate;
   overflow:hidden;
@@ -274,8 +267,14 @@ html[data-home-theme=dark] .editor-dock .gw-editor-header .icon-button:hover:not
 }
 html[data-home-theme="dark"] .listing-photo-upload {
   --photo-upload-success:var(--home-accent);
+  --photo-upload-bar:var(--home-accent);
 }
-/* Call Chip's timed fill and completion wash sit behind the actual progress. */
+/* The solid bottom accent follows the same timed fill as the background. */
+.listing-photo-upload:not([data-phase="done"],[data-phase="error"])::before {
+  content:""; position:absolute; inset:auto 0 0; height:4px;
+  background:color-mix(in srgb,var(--photo-upload-ink) 14%,transparent);
+  pointer-events:none;
+}
 .listing-photo-upload-chip-fill {
   position:absolute; inset:0;
   background:color-mix(in srgb,var(--photo-upload-ink) 13%,transparent);
@@ -284,7 +283,12 @@ html[data-home-theme="dark"] .listing-photo-upload {
   transition:transform 5s linear;
   pointer-events:none;
 }
+.listing-photo-upload-fill {
+  position:absolute; inset:auto 0 0; height:4px;
+  background:var(--photo-upload-bar);
+}
 .listing-photo-upload > :not(.listing-photo-upload-chip-fill) { position:relative; }
+.listing-photo-upload[data-phase="error"] .listing-photo-upload-fill { opacity:0; }
 .listing-photo-upload[data-phase="done"] .listing-photo-upload-chip-fill {
   background:color-mix(in srgb,var(--photo-upload-success) 24%,transparent);
   clip-path:inset(100% 0 0 0);
@@ -301,7 +305,7 @@ html[data-home-theme="dark"] .listing-photo-upload {
 .listing-photo-upload-time { min-width:5rem; text-align:end; color:var(--photo-upload-ink); }
 .listing-photo-upload-time > span { font-size:10px; font-weight:400; }
 .listing-photo-upload .upload-idle-note { display:block; }
-/* Keep progress semantics while the chip supplies the active upload animation. */
+/* Collapse the progress status into the completion mark. */
 .listing-photo-upload-result {
   position:relative;
   width:0; height:0;
@@ -348,11 +352,12 @@ html[data-home-theme="dark"] .listing-photo-upload {
 @media (prefers-reduced-motion:reduce) {
   .listing-photo-upload-result,.listing-photo-upload-check,
   .listing-photo-upload-chip-fill,.status-mark,.status-mark-orbit,.status-mark-ring,.status-mark-check,.status-mark-cross { animation:none!important; transition:none!important; }
-  .listing-photo-upload[data-phase="done"] .listing-photo-upload-chip-fill { clip-path:inset(0); }
+  .listing-photo-upload[data-phase="done"] .listing-photo-upload-chip-fill { clip-path:inset(100% 0 0 0); }
 }
 @media (forced-colors:active) {
   .listing-photo-upload[data-phase="done"] .listing-photo-upload-result { forced-color-adjust:none; border:1px solid Highlight; background:Canvas; }
   .listing-photo-upload-check { color:Highlight; }
+  .listing-photo-upload-fill { background:Highlight; forced-color-adjust:none; }
 }
 
 /* Give the essential listing fields a clear hierarchy within the existing form. */

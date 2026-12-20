@@ -12,8 +12,8 @@ import { attachEditorWorkspace } from "../shared/editor-workspace/index.js";
 const COMPACT_EDITOR = "(max-width: 768px)";
 
 /** Home keeps its full-height right drawer around the current form content. */
-export function EditorModal({ title, subtitle, close, children, workspaceKey = "content", closeDisabled = false, resizable = false, contentClassName = "", listingCode, activityHost }: {
-  title: string; subtitle: string; close: () => void; children: ReactNode; workspaceKey?: string; closeDisabled?: boolean; resizable?: boolean; contentClassName?: string; listingCode?: string | null; activityHost?: (node: HTMLDivElement | null) => void;
+export function EditorModal({ title, subtitle, close, children, workspaceKey = "content", closeDisabled = false, resizable = false, contentClassName = "", listingCode }: {
+  title: string; subtitle: string; close: () => void; children: ReactNode; workspaceKey?: string; closeDisabled?: boolean; resizable?: boolean; contentClassName?: string; listingCode?: string | null;
 }) {
   const text = useStudioText(), { language, sessionPhase, reconnect, t } = useSite();
   const dock = useRef<HTMLDivElement>(null), overlay = useRef<HTMLDivElement>(null), languageRef = useRef(language), titleId = useId();
@@ -93,7 +93,7 @@ export function EditorModal({ title, subtitle, close, children, workspaceKey = "
       <section className={`editor-drawer ${contentClassName}`}><header className="gw-editor-header"><div><div className="eyebrow">{subtitle}{listingDrawer && listingCode && <span className="listing-editor-code"> · <b>{listingCode}</b></span>}</div><h2 id={titleId}>{heading}</h2></div>
         <div className="editor-toolbar gw-editor-controls">{listingDrawer ? <ListingEditorTools title={title}>{secondaryActions}</ListingEditorTools> : secondaryActions}
           <button ref={closeButton} autoFocus={!listingDrawer} type="button" className="icon-button" disabled={closeDisabled} onClick={requestClose} aria-label={text("Close editor")}><X/></button>
-        </div></header>{activityHost&&<div className="editor-activity-slot" ref={activityHost}/>}<div className="gw-editor-body editor-scroll-body">{children}</div></section>
+        </div></header><div className="gw-editor-body editor-scroll-body">{children}</div></section>
     </div>
   </div>;
 }

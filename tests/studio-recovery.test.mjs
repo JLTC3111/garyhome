@@ -2948,8 +2948,7 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
- const slot=h.renderer.root.findByProps({className:'editor-activity-slot'});
- assert.equal(slot.parent,h.renderer.root.findByProps({className:'gw-editor-body editor-scroll-body'}).parent);
+ assert.equal(h.renderer.root.findAllByProps({className:'editor-activity-slot'}).length,0);
  const field=label=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input');
  for(const [label,value] of [['Property title · English','Staging photo pilot'],['Property title · Vietnamese','Tin thử nghiệm'],['Public location / street','Tây Hồ']])await act(async()=>field(label).props.onChange({target:{value}}));
  assert.equal(form().findByProps({name:'listing_url'}).props.value,origin+'/homes/staging-photo-pilot');
@@ -2965,7 +2964,9 @@ test('a successful photo batch morphs to completion, repeats, and the new publis
   await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:5,total:10,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['aria-valuenow'],50);
   assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-percent'}).children.join(''),'50%');
-  assert.equal(uploadStatus().findAllByProps({className:'listing-photo-upload-fill'}).length,0);
+  assert.equal(uploadStatus().findByProps({className:'listing-photo-upload-fill'}).parent.props.className,'listing-photo-upload-chip-fill');
+  const photoControls=picker().parent.parent;
+  assert.equal(photoControls.findByProps({className:'listing-upload-status listing-photo-upload'}),uploadStatus());
   await act(async()=>h.backend.lastPhotoProgress({phase:'verifying',retrying:false}));
   assert.equal(uploadStatus().props['data-phase'],'verifying');
   assert.equal(uploadStatus().findByProps({role:'progressbar'}).props['data-indeterminate'],true);
@@ -3203,6 +3204,9 @@ test('R2 management uses separate observation, recovery, history and search cont
  await act(async()=>{panel().props.onToggle({currentTarget:{open:true}});await delay(20);});
  assert.deepEqual(h.backend.r2ManagementCalls.map(call=>call.action),['overview','page']);
  const buttons=()=>panel().findAllByType('button');
+ const manual=panel().findByProps({className:'storage-manual-actions'});
+ assert.equal(manual.findAllByType('button').length,3);
+ assert.ok(manual.findAllByType('button').every(button=>button.props.className.includes('media-action')));
  await act(async()=>{buttons().find(button=>button.children.includes('Recovery queue')).props.onClick();await delay(20);});
  assert.equal(h.backend.r2ManagementCalls.at(-1).view,'recovery');
  await act(async()=>{buttons().find(button=>button.children.includes('Draft media')).props.onClick();await delay(20);});

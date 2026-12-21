@@ -98,11 +98,11 @@ export function ClientEnquiryConversation({ access, knownId, compact = false, vi
     {enquiry && conversation && <>
       <span className={`status-badge status-${enquiry.status}`}>{enquiryLabel(enquiry, language)}</span>
       {latest && <p className="small muted" role="status">{clientActivityLabel(latest.kind, t)}</p>}
-      <div className="guest-conversation-message" data-sender="guest"><div><strong>{t("Your enquiry", "Yêu cầu của bạn")}</strong><time dateTime={enquiry.created_at}>{new Date(enquiry.created_at).toLocaleString(language === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh" })}</time></div><p>{enquiry.message}</p></div>
+      <div className="guest-conversation-message" data-sender="guest"><div><strong>{compact?t("You", "Bạn"):t("Your enquiry", "Yêu cầu của bạn")}</strong><time dateTime={enquiry.created_at}>{new Date(enquiry.created_at).toLocaleString(language === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh" })}</time></div><p>{enquiry.message}</p></div>
       {enquiry.customer_update && <div className="account-team-update"><strong>{t("From the Gary team", "Từ đội ngũ Gary")}</strong><p>{enquiry.customer_update}</p></div>}
       {enquiry.appointment_at && <p className="form-info">{t("Confirmed appointment", "Lịch hẹn đã xác nhận")} {appointmentLabel(enquiry.appointment_at, language)}</p>}
       <ConversationMessages messages={conversation.messages}/>
-      <ConversationReply send={send} disabled={loading} onBusyChange={setSending}/>
+      <ConversationReply send={send} disabled={loading} onBusyChange={setSending} compact={compact}/>
       {!!conversation.notifications?.length && <details className="chat-activity-list"><summary>{t("Notifications", "Thông báo")}</summary><ul>{conversation.notifications.map(item => <li key={item.id}><span>{clientActivityLabel(item.kind,t)}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString(language==="vi"?"vi-VN":"en-GB", {timeZone:"Asia/Ho_Chi_Minh"})}</time></li>)}</ul></details>}
       {token && (compact ? <details><summary>{t("Private conversation link", "Liên kết trao đổi riêng tư")}</summary><GuestConversationLink guest={{ token, id: enquiry.id, reference: guestEnquiryReference(enquiry.id) }} open/></details> : <GuestConversationLink guest={{ token, id: enquiry.id, reference: guestEnquiryReference(enquiry.id) }}/>) }
     </>}

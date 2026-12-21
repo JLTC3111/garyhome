@@ -308,13 +308,22 @@ html[data-home-theme="dark"] .listing-photo-upload:not([data-phase="error"]) .li
 .listing-photo-upload-filled-content .muted { color:var(--photo-upload-muted-on-fill); }
 .listing-photo-upload-filled-content :is(.listing-photo-upload-time,.upload-idle-note) { color:var(--photo-upload-on-fill); }
 .listing-photo-upload[data-phase="error"] .listing-photo-upload-fill { opacity:0; }
+.listing-photo-upload[data-phase="done"] {
+  --photo-upload-finish-duration:200ms;
+  --photo-upload-full-hold:750ms;
+}
 .listing-photo-upload[data-phase="done"] .listing-photo-upload-chip-fill {
-  transition:clip-path 200ms cubic-bezier(.23,1,.32,1);
+  transition:clip-path var(--photo-upload-finish-duration) cubic-bezier(.23,1,.32,1);
 }
 .listing-photo-upload[data-phase="done"] .listing-photo-upload-fill-surface {
   background:color-mix(in srgb,var(--photo-upload-success) 24%,transparent);
-  clip-path:inset(100% 0 0 0);
-  transition:background-color 120ms ease,clip-path 400ms cubic-bezier(.23,1,.32,1) 200ms;
+  transition:background-color 120ms ease;
+  /* Let the fill reach the right edge and stay there before clearing it. */
+  animation:listing-photo-upload-clear-fill 400ms cubic-bezier(.23,1,.32,1) calc(var(--photo-upload-finish-duration) + var(--photo-upload-full-hold)) both;
+}
+@keyframes listing-photo-upload-clear-fill {
+  from { clip-path:inset(0); }
+  to { clip-path:inset(100% 0 0 0); }
 }
 .listing-photo-upload[data-phase="error"] .listing-photo-upload-chip-fill {
   transition:clip-path 200ms ease;
@@ -353,6 +362,9 @@ html[data-home-theme="dark"] .listing-photo-upload[data-phase="error"] .listing-
 .listing-photo-upload[data-phase="error"] { --photo-upload-ink:var(--action-danger-border); }
 @media (prefers-reduced-motion:reduce) {
   .listing-photo-upload-chip-fill,.listing-photo-upload-fill-surface,.status-mark,.status-mark-orbit,.status-mark-ring,.status-mark-check,.status-mark-cross { animation:none!important; transition:none!important; }
+  .listing-photo-upload[data-phase="done"] .listing-photo-upload-fill-surface {
+    animation:listing-photo-upload-clear-fill 0s linear var(--photo-upload-full-hold) both!important;
+  }
 }
 @media (forced-colors:active) {
   html[data-home-theme="dark"] .listing-photo-upload:not([data-phase="error"]) .listing-photo-upload-chip-fill { z-index:auto; }

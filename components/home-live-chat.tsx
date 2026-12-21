@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUpRight, MessageCircle, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MessageCircle, Plus, RefreshCw, Send, X } from "lucide-react";
 import Link from "./localized-link";
 import { useSite } from "./site-context";
 import { ClientEnquiryConversation, clientActivityLabel } from "./client-enquiry-conversation";
@@ -12,25 +12,43 @@ import { listenHomeChat } from "@/lib/home-chat-realtime";
 function ChatStartForm({ start, disabled }: { start: (details: { name: string; email: string; message: string; consent: boolean }) => Promise<void>; disabled: boolean }) {
   const { t, user } = useSite();
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [draft, setDraft] = useState(""), [detailsRequested, setDetailsRequested] = useState(false);
+  const emailField = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (detailsRequested) emailField.current?.focus(); }, [detailsRequested]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy || disabled) return;
+    event.preventDefault();
+    const message = draft.trim();
+    if (busy || disabled || !message) return;
+    if (!detailsRequested) {
+      setDetailsRequested(true);
+      return;
+    }
     const fields = new FormData(event.currentTarget);
-    const details = { name: String(fields.get("name") || "").trim(), email: String(fields.get("email") || "").trim(), message: String(fields.get("message") || "").trim(), consent: fields.get("consent") === "on" };
-    if (!details.email || !details.message || !details.consent) { setError(t("Enter your email, a message and consent.", "Nhập email, lời nhắn và đồng ý chính sách.")); return; }
+    const details = { name: String(fields.get("name") || "").trim(), email: String(fields.get("email") || "").trim(), message, consent: fields.get("consent") === "on" };
+    if (!details.email || !details.consent) { setError(t("Enter your email and agree to the privacy policy.", "Nhập email và đồng ý với chính sách bảo mật.")); return; }
     setBusy(true); setError("");
     try { await start(details); }
     catch (problem) {
-      setError(problem instanceof HomeChatError && problem.status === 429 ? t("Please wait a few minutes before starting another enquiry.", "Vui lòng chờ vài phút trước khi gửi yêu cầu mới.") : t("Couldn’t confirm your enquiry. Please check your details or try again.", "Chưa thể xác nhận yêu cầu. Vui lòng kiểm tra thông tin hoặc thử lại."));
+      setError(problem instanceof HomeChatError && problem.status === 429 ? t("Please wait a few minutes before starting another conversation.", "Vui lòng chờ vài phút trước khi bắt đầu cuộc trao đổi mới.") : t("Couldn’t confirm your message. Please check your details or try again.", "Chưa thể xác nhận lời nhắn. Vui lòng kiểm tra thông tin hoặc thử lại."));
     } finally { setBusy(false); }
   }
-  return <form className="enquiry-form home-chat-start" onSubmit={submit}>
-    <label>{t("Email address", "Địa chỉ email")}<input type="email" name="email" required maxLength={254} autoComplete="email" defaultValue={user?.email || ""}/></label>
-    <label>{t("Your name", "Họ và tên")} <span className="field-optional">{t("optional", "không bắt buộc")}</span><input name="name" minLength={2} maxLength={120} autoComplete="name" defaultValue={typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : ""}/></label>
-    <label>{t("Your message", "Lời nhắn")}<textarea name="message" rows={3} required maxLength={2000} placeholder={t("How can we help?", "Chúng tôi có thể giúp gì cho bạn?")}/></label>
-    <label className="consent-label"><input type="checkbox" name="consent" required/><span>{t("I agree to Gary Home using my details to respond. See our", "Tôi đồng ý để Gary Home sử dụng thông tin để phản hồi. Xem")} <Link href="/privacy" target="_blank">{t("privacy policy", "chính sách bảo mật")}</Link>.</span></label>
-    {!user && <p className="small muted">{t("Your private conversation link will be saved on this device. You can remove it from your saved conversations.", "Liên kết trao đổi riêng tư sẽ được lưu trên thiết bị này. Bạn có thể xóa liên kết khỏi danh sách đã lưu.")}</p>}
+  const sendLabel = busy ? t("Sending…", "Đang gửi…") : t("Send message", "Gửi lời nhắn");
+  return <form className="home-chat-start" onSubmit={submit}>
+    <div className="home-chat-welcome"><p>{t("Hi! How can we help you today?", "Xin chào! Chúng tôi có thể giúp gì cho bạn?")}</p></div>
+    {detailsRequested && <fieldset className="home-chat-identity" disabled={busy}>
+      <legend>{t("Before sending your first message", "Trước khi gửi lời nhắn đầu tiên")}</legend>
+      <p className="small muted">{t("Enter your email so our team can follow up, then send your message.", "Nhập email để đội ngũ có thể liên hệ lại, sau đó gửi lời nhắn của bạn.")}</p>
+      <label>{t("Email address", "Địa chỉ email")}<input ref={emailField} type="email" name="email" required maxLength={254} autoComplete="email" defaultValue={user?.email || ""}/></label>
+      <label>{t("Your name (optional)", "Họ và tên (không bắt buộc)")}<input name="name" minLength={2} maxLength={120} autoComplete="name" defaultValue={typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : ""}/></label>
+      <label className="consent-label"><input type="checkbox" name="consent" required/><span>{t("I agree to Gary Home using my details to respond. See our", "Tôi đồng ý để Gary Home sử dụng thông tin để phản hồi. Xem")} <Link href="/privacy" target="_blank">{t("privacy policy", "chính sách bảo mật")}</Link>.</span></label>
+      {!user && <p className="small muted">{t("Your private conversation link will be saved on this device. You can remove it from your saved conversations.", "Liên kết trao đổi riêng tư sẽ được lưu trên thiết bị này. Bạn có thể xóa liên kết khỏi danh sách đã lưu.")}</p>}
+    </fieldset>}
     {error && <div className="form-error" role="alert">{error}</div>}
-    <button className="button" type="submit" disabled={busy || disabled}><MessageCircle size={16}/>{busy ? t("Sending…", "Đang gửi…") : t("Start conversation", "Bắt đầu trao đổi")}</button>
+    <div className="home-chat-composer">
+      <textarea name="message" rows={2} required maxLength={2000} aria-label={t("Your message", "Lời nhắn của bạn")} placeholder={t("Type a message…", "Nhập lời nhắn…")} value={draft} disabled={busy} onChange={event=>setDraft(event.target.value)}/>
+      <button className="button home-chat-send" type="submit" disabled={busy || disabled || !draft.trim()} aria-label={sendLabel} title={sendLabel}>{busy?<RefreshCw size={18} className="spin" aria-hidden="true"/>:<Send size={18} aria-hidden="true"/>}</button>
+    </div>
   </form>;
 }
 
@@ -155,7 +173,7 @@ export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, whatsap
   const access = selectedId ? user ? { enquiryId: selectedId } : link ? { token: link.token } : null : null;
   const online = Number(availability?.available_count || 0) > 0;
   const availabilityText = online ? t("Staff available now", "Nhân viên đang trực tuyến") : availability ? availability.within_hours ? t("Staff currently away", "Nhân viên hiện đang bận") : t("Outside working hours", "Ngoài giờ làm việc") : availabilityFailed||!configured?t("Staff availability unavailable","Chưa thể kiểm tra trạng thái nhân viên"):t("Checking staff availability", "Đang kiểm tra trạng thái nhân viên");
-  return <aside className="home-live-chat contact-form-card" id={panelId} role="dialog" aria-modal="false" hidden={!open} inert={!open} aria-hidden={!open} aria-label={t("Gary Home live chat", "Trao đổi trực tiếp với Gary Home")}>
+  return <aside className="home-live-chat" id={panelId} role="dialog" aria-modal="false" hidden={!open} inert={!open} aria-hidden={!open} aria-label={t("Gary Home live chat", "Trao đổi trực tiếp với Gary Home")}>
     <header className="home-chat-header"><div><strong>{t("Chat with Gary Home", "Trao đổi với Gary Home")}</strong><span data-online={online} className="home-chat-availability"><i aria-hidden="true"/>{availabilityText}</span><small>{t("Working hours 09:00–17:00 · Hanoi (GMT+7)", "Giờ làm việc 09:00–17:00 · Hà Nội (GMT+7)")}</small></div><button ref={closeButton} type="button" className="icon-button" aria-label={t("Close chat", "Đóng trao đổi")} onClick={onClose}><X size={21}/></button></header>
     {(!configured || sessionResolved === false) && <p className="form-info">{configured?t("Connecting…", "Đang kết nối…"):t("Live chat is temporarily unavailable. Use another contact option.", "Trao đổi trực tiếp tạm thời không khả dụng. Hãy chọn cách liên hệ khác.")}</p>}
     {access ? <><button type="button" className="text-link home-chat-back" onClick={()=>setSelectedId(null)}><ArrowLeft size={15}/>{t("Saved conversations", "Cuộc trao đổi đã lưu")}</button><ClientEnquiryConversation key={selectedId} access={access} knownId={selectedId!} compact visible={open} onRead={readConversation}/></> : newChat || !summaries.length && (user || !links.length) && !loading ? <>
@@ -168,7 +186,7 @@ export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, whatsap
       {summaries.map(summary => <div key={summary.id} className="home-chat-list-row"><button type="button" onClick={()=>{setSelectedId(summary.id);setNewChat(false);}}><MessageCircle size={18}/><span><strong>{guestEnquiryReference(summary.id)}</strong><small>{summary.subject}</small><small>{summary.latest_kind?clientActivityLabel(summary.latest_kind,t):enquiryDate(summary.last_activity_at,language)}</small></span>{summary.unread_count>0&&<span className="home-chat-count" aria-label={t(`${summary.unread_count} unread notifications`,`${summary.unread_count} thông báo chưa đọc`)}>{summary.unread_count}</span>}<ArrowUpRight size={15}/></button>
         {!user&&<button type="button" className="text-link" onClick={()=>forgetGuestConversation(summary.id)}>{t("Forget on this device", "Xóa khỏi thiết bị")}</button>}</div>)}
       {!user&&links.filter(item=>!summaries.some(summary=>summary.id===item.id)).map(item=><div key={item.id} className="home-chat-list-row"><button type="button" onClick={()=>setSelectedId(item.id)}><MessageCircle size={18}/><span>{item.reference}</span><ArrowUpRight size={15}/></button><button className="text-link" type="button" onClick={()=>forgetGuestConversation(item.id)}>{t("Forget on this device", "Xóa khỏi thiết bị")}</button></div>)}
-      <button type="button" className="button" onClick={()=>setNewChat(true)}><Plus size={16}/>{t("New enquiry", "Yêu cầu mới")}</button>
+      <button type="button" className="button" onClick={()=>setNewChat(true)}><Plus size={16}/>{t("New conversation", "Cuộc trao đổi mới")}</button>
     </div>}
     {(whatsapp||zalo)&&<footer className="home-chat-channels"><span className="small muted">{t("Other contact options", "Cách liên hệ khác")}</span>{whatsapp&&<a href={whatsapp} target="_blank" rel="noreferrer" aria-label={t("Contact Gary Home on WhatsApp","Liên hệ Gary Home qua WhatsApp")}><img src="/svg/WhatsApp.svg" width="25" height="25" alt=""/>WhatsApp</a>}{zalo&&<a href={zalo} target="_blank" rel="noreferrer" aria-label={t("Contact Gary Home on Zalo","Liên hệ Gary Home qua Zalo")}><img src="/svg/Zalo.svg" width="25" height="25" alt=""/>Zalo</a>}</footer>}
   </aside>;

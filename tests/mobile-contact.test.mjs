@@ -30,7 +30,7 @@ async function harness(t){
     if(url==='/api/enquiries/chat'&&!body)return Response.json({available_count:1,server_time:date,available_until:date,within_hours:true});
     if(url==='/api/enquiries/chat')return Response.json({conversations:created?[{id,kind:'general',status:'new',subject:'Hi',created_at:date,last_activity_at:date,unread_count:unread,latest_kind:latest}]:[]});
     if(url==='/api/enquiries'){created=true;unread=1;return Response.json({ok:true,enquiry_id:id,guest:{id,token,reference}},{status:201});}
-    if(url==='/api/enquiries/conversation'){if(body.mark_read)unread=0;return Response.json({enquiry:{id,kind:'general',status:'new',created_at:date,message:'Hi'},messages,notifications:[{id:'event',kind:latest,created_at:date,read_at:body.mark_read?date:null}],unread_count:unread});}
+    if(url==='/api/enquiries/conversation'){if(body.mark_read)unread=0;if(body.reply)messages.push({id:body.reply_id,sender:'guest',message:body.reply,created_at:date});return Response.json({enquiry:{id,kind:'general',status:'new',created_at:date,message:'Hi'},messages,notifications:[{id:'event',kind:latest,created_at:date,read_at:body.mark_read?date:null}],unread_count:unread});}
     throw new Error('Unexpected request '+url);
    }};
    if(name.startsWith('.')||name.startsWith('@/')){const base=name.startsWith('@/')?path.join(root,name.slice(2)):path.resolve(path.dirname(file),name);return load([base,base+'.tsx',base+'.ts'].find(f=>fs.existsSync(f)&&fs.statSync(f).isFile()));}return require(name);
@@ -48,16 +48,21 @@ test('the existing desktop glyph and mobile message icon open the live chat whil
  const h=await harness(t);assert.equal(h.button().props['aria-expanded'],false);assert.equal(h.panel().props.hidden,true);assert.equal(h.panel().props.inert,true);assert.equal(h.desktop().props['aria-controls'],h.panel().props.id);
  await act(async()=>h.desktop().props.onClick());assert.equal(h.button().props['aria-expanded'],true);assert.equal(h.panel().props.inert,false);
  assert.ok(h.panel().findAllByType('small').some(node=>node.children.join('').includes('09:00–17:00')));
- assert.equal(h.panel().findByProps({name:'email'}).props.required,true);
+ assert.equal(h.panel().findAllByProps({name:'email'}).length,0);
+ assert.equal(h.panel().findAllByProps({name:'consent'}).length,0);
+ assert.equal(h.panel().findByProps({name:'message'}).props.placeholder,'Type a message…');
+ assert.equal(h.panel().findByProps({'aria-label':'Send message'}).props.disabled,true);
  const links=h.panel().findAllByType('a').filter(a=>a.props.target==='_blank'&&a.props['aria-label']);assert.deepEqual(links.map(a=>a.props.href),['https://wa.me/84363327342','https://zalo.me/0363327342']);
  await act(async()=>h.button().props.onClick());assert.equal(h.panel().props.hidden,true);
 });
 
-test('Escape returns focus, minimizing retains the form and resizing keeps the conversation accessible',async t=>{
+test('Escape returns focus, minimizing retains the chat draft and resizing keeps the conversation accessible',async t=>{
  const h=await harness(t),open=()=>act(async()=>h.button().props.onClick());
  await open();const form=h.panel().findByType('form');assert.equal(h.browser.count('keydown'),1);
+ await act(async()=>h.panel().findByProps({name:'message'}).props.onChange({target:{value:'Hello'}}));
  const escape=new Event('keydown',{cancelable:true});Object.defineProperty(escape,'key',{value:'Escape'});await act(async()=>h.browser.dispatchEvent(escape));assert.equal(h.button().props['aria-expanded'],false);assert.equal(h.focusCount,1);assert.equal(h.browser.count('keydown'),0);
  await open();assert.strictEqual(h.panel().findByType('form'),form);
+ assert.equal(h.panel().findByProps({name:'message'}).props.value,'Hello');
  h.media.matches=false;await act(async()=>h.media.dispatchEvent(new Event('change')));assert.equal(h.button().props['aria-expanded'],true);
  await h.unmount();assert.equal(h.browser.count('keydown'),0);assert.equal(h.browser.count('focus'),0);assert.equal(h.channels.size,0);
 });
@@ -65,17 +70,34 @@ test('Escape returns focus, minimizing retains the form and resizing keeps the c
 test('language changes preserve the opened chat and removing messaging apps preserves the live option without dead links',async t=>{
  const h=await harness(t);await act(async()=>h.button().props.onClick());
  await h.refresh('vi');assert.match(h.button().props['aria-label'],/Đóng trao đổi trực tiếp/);assert.equal(h.button().props['aria-expanded'],true);
+ assert.equal(h.panel().findByProps({name:'message'}).props.placeholder,'Nhập lời nhắn…');
  assert.ok(h.panel().findAllByType('a').some(a=>a.props['aria-label']==='Liên hệ Gary Home qua WhatsApp'));
  h.site.content.settings.zalo_phone='';await h.refresh();assert.equal(h.panel().findAllByType('a').filter(a=>a.props['aria-label']?.includes('Zalo')).length,0);
  h.site.content.settings.whatsapp_phone='';await h.refresh();assert.ok(h.desktop());assert.equal(h.desktop().props.className,'contact-widget-live-fallback');
  assert.equal(h.panel().findAllByType('a').filter(a=>a.props['aria-label']?.includes('WhatsApp')).length,0);
 });
 
-test('live chat saves a guest conversation and displays a real unread badge for a reply received while minimized',async t=>{
+test('live chat requests contact details after the first draft, saves the conversation and delivers follow-up replies',async t=>{
  const h=await harness(t);await act(async()=>h.button().props.onClick());
- await act(async()=>h.panel().findByType('form').props.onSubmit({preventDefault(){},currentTarget:{email:'visitor@example.invalid',name:'',message:'Hi',consent:'on'}}));
+ await act(async()=>h.panel().findByProps({name:'message'}).props.onChange({target:{value:'Hi'}}));
+ const submit=fields=>act(async()=>h.panel().findByType('form').props.onSubmit({preventDefault(){},currentTarget:fields}));
+ await submit({message:'Hi'});
+ assert.equal(h.posts.filter(p=>p.url==='/api/enquiries').length,0);
+ assert.equal(h.panel().findByProps({name:'message'}).props.value,'Hi');
+ assert.equal(h.panel().findByProps({name:'email'}).props.required,true);
+ assert.equal(h.panel().findByProps({name:'consent'}).props.required,true);
+ assert.equal(h.panel().findByProps({name:'name'}).props.required,undefined);
+ await submit({email:'visitor@example.invalid',name:''});
+ assert.equal(h.posts.filter(p=>p.url==='/api/enquiries').length,0);
+ assert.ok(h.panel().findByProps({role:'alert'}));
+ await submit({email:'visitor@example.invalid',name:'',consent:'on'});
  const initial=h.posts.find(p=>p.url==='/api/enquiries');assert.equal(initial.body.source,'chat');assert.equal(initial.body.email,'visitor@example.invalid');assert.equal(initial.body.message,'Hi');
  assert.ok([...h.stored.values()].some(value=>JSON.parse(value)[0]?.id===id));
+ const replyBox=h.panel().findByProps({className:'guest-conversation-reply home-chat-composer'});
+ await act(async()=>replyBox.findByType('textarea').props.onChange({target:{value:'Is this apartment available?'}}));
+ await act(async()=>replyBox.findByProps({'aria-label':'Send reply'}).props.onClick());
+ assert.ok(h.posts.some(p=>p.url==='/api/enquiries/conversation'&&p.body.reply==='Is this apartment available?'&&p.body.token===token));
+ assert.ok(h.panel().findAllByType('p').some(p=>p.children.includes('Is this apartment available?')));
  await act(async()=>h.button().props.onClick());assert.equal(h.panel().props.hidden,true);
  await h.staffReply();assert.match(h.button().props['aria-label'],/1 unread notifications/);
  await act(async()=>h.button().props.onClick());assert.ok(h.panel().findAllByType('p').some(p=>p.children.includes('Welcome to Gary Home.')));

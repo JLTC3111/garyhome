@@ -27,6 +27,14 @@ test('listing media keeps its saved address and is shown from the custom domain'
  for(const other of ['/images/a.jpg','https://pub-other.r2.dev/a.jpg','https://x.supabase.co/a.jpg','https://pub-75f16771a5604719bf1a6dc8a07d1f01.r2.dev.example.com/a.jpg'])assert.equal(listingMediaUrl(other,base),other);
 });
 
+test('older photos in Supabase are shown from the copying Worker only once its address is set',()=>{
+ const stored='https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/property-media/',photo='properties/listings/a-1/b-2/living-room-02.webp';
+ assert.equal(listingMediaUrl(stored+photo),stored+photo,'off by default');assert.equal(listingMediaUrl(stored+photo,base),stored+photo,'the newer photos have their own setting');
+ assert.equal(listingMediaUrl(stored+photo,'',base),base+'/'+photo);
+ const newer='https://pub-75f16771a5604719bf1a6dc8a07d1f01.r2.dev/properties/listings/a/b/room.jpg';assert.equal(listingMediaUrl(newer,'',base),newer);
+ for(const other of ['/images/a.jpg',stored+'properties/a.svg',stored+'properties/a.jpg?download=1',stored+'avatars/a.jpg',stored.replace('property-media','listing-videos')+'properties/a.jpg',stored.replace('duyiihsmaqfgwezmsnjs','other')+photo,'https://example.com/?'+stored+photo])assert.equal(listingMediaUrl(other,'',base),other);
+});
+
 test('bandwidth crawlers are blocked while search, previews and browsers are not',()=>{
  for(const agent of ['Mozilla/5.0 (compatible; Amazonbot/0.1)','Bytespider','meta-externalagent/1.1','python-requests/2.32','Python-urllib/3.12']){assert.equal(isBlockedCrawler(agent),true,agent);assert.match(agent,new RegExp('^'+BLOCKED_CRAWLER_PATTERN+'$'),'its 403 is never cached');}
  for(const agent of ['Mozilla/5.0 (compatible; Googlebot/2.1)','bingbot/2.0','facebookexternalhit/1.1','Mozilla/5.0 (iPhone) Safari/604.1','curl/8',null])assert.equal(isBlockedCrawler(agent),false,String(agent));

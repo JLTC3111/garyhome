@@ -1,0 +1,9 @@
+{
+  "name": "gary-home-photos",
+  "main": "listing-photos.mjs",
+  "compatibility_date": "2026-05-15",
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "gary-home-listing-media" }],
+  "routes": [{ "pattern": "home-photos.garyagency.com", "custom_domain": true }]
+}

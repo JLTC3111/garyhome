@@ -32,12 +32,13 @@ const tables={
 /** An in-memory Data API that applies the same filters and ranges, and records each listings read.
  *  Visitors read the published homes. Staff read the table behind them, which also has the hidden ones. */
 function backend(count){
- const api={homes:Array.from({length:count},(_,n)=>home(n)),hidden:[],reads:[],staffReads:[],down:false,
+ const api={homes:Array.from({length:count},(_,n)=>home(n)),hidden:[],reads:[],small:[],staffReads:[],down:false,
   table:()=>[...api.homes,...api.hidden].sort((a,b)=>a.sort_order-b.sort_order||a.id.localeCompare(b.id))};
  api.fetch=async input=>{
   const {pathname,searchParams:query}=new URL(input),table=pathname.split('/').at(-1);
   // The status Supabase returns once a project is restricted for going over its allowance.
   if(api.down)return Response.json({code:'402',message:'Restricted'},{status:402});
+  if(table!=='home_public_properties'&&table!=='properties')api.small.push(table);
   if(table==='site_settings')return Response.json({id:'main',hero_image:''});
   if(table!=='home_public_properties'&&table!=='properties')return Response.json(Number(query.get('offset')||0)?[]:tables[table]);
   const value=name=>query.get(name)?.replace(/^n?eq\./,''),ids=/^in\.\((.*)\)$/.exec(query.get('id')??'')?.[1].split(',');
@@ -125,6 +126,14 @@ test('pages show the same content as a direct read',async()=>{
  }
  assert.deepEqual((await server.load('/homes/no-such-home')).content.properties,[]);
  assert.deepEqual((await server.load('/contact')).content.properties,[]);
+});
+
+test('neighbourhoods, authors, settings and other small tables are read at most every ten minutes',async t=>{
+ const advance=clock(t),api=backend(20),cache=sharedCache(),server=site(api,cache);
+ await server.load('/homes');const tables=[...api.small].sort();assert.ok(tables.includes('neighbourhoods')&&tables.includes('site_settings'));api.small.length=0;
+ for(let minute=0;minute<9;minute++){advance(61_000);await server.load('/homes');await cache.settled();}
+ assert.deepEqual(api.small,[]);
+ advance(61_000);await server.load('/homes');await cache.settled();assert.deepEqual(api.small.sort(),tables);
 });
 
 test('a minute without changes costs one small check for the whole site',async t=>{

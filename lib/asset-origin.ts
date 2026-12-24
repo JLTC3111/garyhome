@@ -26,6 +26,14 @@ export function assetSrcSet(srcSet: string, base = origin) {
 // and cleanup records. Visitors load the same file through the bucket's custom domain.
 const LISTING_R2_ORIGIN = "https://pub-75f16771a5604719bf1a6dc8a07d1f01.r2.dev";
 const listingOrigin = readAssetOrigin(process.env.NEXT_PUBLIC_LISTING_MEDIA_ORIGIN, "NEXT_PUBLIC_LISTING_MEDIA_ORIGIN");
-export function listingMediaUrl(src: string, base = listingOrigin) {
-  return base && src.startsWith(LISTING_R2_ORIGIN + "/") ? base + src.slice(LISTING_R2_ORIGIN.length) : src;
+
+// Older listing photos are stored in Supabase. The Worker in cloudflare/listing-photos.mjs
+// copies each one to R2 when it is first loaded. Their saved addresses do not change either.
+const SUPABASE_PHOTO = /^https:\/\/duyiihsmaqfgwezmsnjs\.supabase\.co\/storage\/v1\/object\/public\/property-media\/(properties\/(?:[\w-]+\/)*[\w-][\w.-]*\.(?:jpe?g|png|webp|avif))$/i;
+const supabasePhotoOrigin = readAssetOrigin(process.env.NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN, "NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN");
+
+export function listingMediaUrl(src: string, base = listingOrigin, photoBase = supabasePhotoOrigin) {
+  if (base && src.startsWith(LISTING_R2_ORIGIN + "/")) return base + src.slice(LISTING_R2_ORIGIN.length);
+  const photo = photoBase && SUPABASE_PHOTO.exec(src);
+  return photo ? `${photoBase}/${photo[1]}` : src;
 }

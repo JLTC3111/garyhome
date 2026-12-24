@@ -46,6 +46,8 @@ export function cachedPublicRead<T>(key: string[], read: () => Promise<T>, reval
 }
 
 const LISTING_COPY_SECONDS = 24 * 60 * 60;
+// Neighbourhoods, authors, settings, activities, display order and articles rarely change.
+const CONTENT_SECONDS = 10 * 60;
 let heldListings: { mark: string; rows: Property[] } | undefined;
 
 function inBatches<T>(rows: T[]): T[][] {
@@ -113,7 +115,7 @@ export async function loadContent(scope?: string): Promise<{ content: Content; c
     // Every listing's own page needs the same small tables.
     const tables = path?.startsWith("/homes/") ? "/homes/listing" : path;
     const [base, listings] = await Promise.all([
-      cachedPublicRead(["content-tables", tables ?? "all"], () => readPublishedContent(db, undefined, tables, { withListings: false })),
+      cachedPublicRead(["content-tables", tables ?? "all"], () => readPublishedContent(db, undefined, tables, { withListings: false }), CONTENT_SECONDS),
       showsListings(path) ? publishedListings(db) : null,
     ]);
     const content = listings ? { ...base, ...pageListings(path, listings) } : base;

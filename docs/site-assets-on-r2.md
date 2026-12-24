@@ -20,3 +20,18 @@ Listing files are in `garyhome-r2-production`. Their saved addresses use its `r2
 3. Set `NEXT_PUBLIC_LISTING_MEDIA_ORIGIN=https://listing-media.garyagency.com` in Netlify for Production and deploy again.
 
 Keep `R2_PUBLIC_ORIGIN_PRODUCTION` unchanged, and leave the bucket's `r2.dev` address on: it is the saved identity of every file, and older shared links use it. To switch back, remove the new setting and deploy.
+
+# Older listing photos, copied as people view them
+
+Most photos added before December 21, 2026 are stored in the Supabase bucket `property-media`, and every view counts towards Supabase's egress limit. The Worker in `cloudflare/listing-photos.mjs` shows them from R2 instead. The first view of a photo copies it from Supabase into `gary-home-listing-media`. Later views use the copy, even if Supabase is refusing requests.
+
+`NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN` changes only the address visitors load. Saved listings, drafts and cleanup records keep the Supabase address.
+
+1. Sign in to Cloudflare: `npx wrangler login`.
+2. Create the Worker with its bucket and domain: `npx wrangler deploy --config cloudflare/wrangler.jsonc`.
+3. Open one older photo with everything up to `property-media/` replaced by `https://home-photos.garyagency.com/`. It must show the photo, and the file must appear in the bucket.
+4. Set `NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN=https://home-photos.garyagency.com` in Netlify for Production and deploy again.
+
+To switch back, remove the setting and deploy. Workers Free allows 100,000 requests a day. Past that, these photos stop loading until midnight UTC.
+
+**Do not delete the originals in Supabase.** Only viewed photos have a copy, and the saved addresses still point to Supabase. A photo that Studio removes from Supabase keeps its R2 copy, but no page links to it.

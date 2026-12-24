@@ -35,6 +35,13 @@ test('remote and signed URLs, SVGs, GIFs and API paths remain native',()=>{
  }
 });
 
+test('with the copying Worker set, saved and old transform addresses load from it, and private links do not change',t=>{
+ process.env.NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN='https://photos.example.com';t.after(()=>{delete process.env.NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN;});
+ const {publicPropertyImageSource:shown}=dependency('../lib/optimized-property-images.ts');
+ for(const saved of [publicMedia+'properties/kitchen.webp',origin+'/storage/v1/render/image/public/property-media/properties/kitchen.webp?width=800&quality=70'])assert.equal(shown(saved),'https://photos.example.com/properties/kitchen.webp');
+ for(const other of [origin+'/storage/v1/object/sign/property-media/properties/private.jpg?token=fixture','/images/activities/a.webp','https://remote.example/a.jpg'])assert.equal(shown(other),other);
+});
+
 test('covers, editor previews and thumbnails use the mixed-format originals when no variants exist',()=>{
  const stored=['properties/living%20room.JPG','properties/floorplan.png','properties/kitchen.webp']
   .map(key=>publicMedia+key);

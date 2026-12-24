@@ -59,6 +59,7 @@ type SiteContext = {
   verifyEmailLink:()=>Promise<void>;
   sessionPhase: SessionPhase; sessionResolved: boolean; reconnect: () => Promise<void>;
   sessionExpired: boolean; staffAccessRevoked: boolean;
+  signOuts: number;
   revalidateSession: () => Promise<void>; signOutSession: () => Promise<void>;
   editorTask: <T>(operation: (db: SupabaseClient, signal: AbortSignal) => PromiseLike<T>, timeoutMs?: number | null) => Promise<T>;
   accountTask: <T>(operation: (db: SupabaseClient, signal: AbortSignal, userId: string) => PromiseLike<T>) => Promise<T>;
@@ -140,6 +141,8 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const [sessionResolved, setSessionResolved] = useState(!initial.configured);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [staffAccessRevoked, setStaffAccessRevoked] = useState(false);
+  // Counts chosen sign-outs, so private drafts can outlive only an unexpected one.
+  const [signOuts, setSignOuts] = useState(0);
   const [demo, setDemo] = useState(false);
   const content = studioRoute && editor && !demo && studioContent ? studioContent : publicContent;
   const [studioDataReady, setStudioDataReady] = useState(false);
@@ -381,6 +384,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     const { error } = await request(() => db.auth.signOut({ scope: "local" }));
     if (error) throw error;
     forgetAvailability(leaving.id);
+    setSignOuts(count => count + 1);
     // SDK notifications normally arrive before completion. Also clear the
     // confirmed session here if the callback was missed.
     if (sessionRef.current === recovery && recovery.state.generation === generation) recovery.observe(null);
@@ -722,7 +726,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
   }
 
-  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,staffPasswordReminderAvailable,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, refreshEnquiryInbox, notice }}>
+  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,staffPasswordReminderAvailable,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, signOuts, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, refreshEnquiryInbox, notice }}>
     {initial.configured && sessionResolved && user && (sessionPhase === "offline" || sessionPhase === "error") &&
       <div className="session-banner" role="status">{studioText(sessionMessage, language)} <button type="button" onClick={() => void reconnect()}>{studioText("Reconnect", language)}</button></div>}
     {demo && <div className="preview-banner">{studioText("CMS preview · changes and enquiries stay in this browser", language)} <button onClick={exitDemo}>{studioText("Exit preview", language)}</button></div>}

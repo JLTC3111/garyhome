@@ -24,7 +24,7 @@ const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes;});r
 async function harness(t, options={}){
  const descriptors=new Map();
  const setGlobal=(key,value)=>{descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
- const browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible',documentElement:{lang:'en',setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];}},body:{style:{overflow:''}}});
+ const browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible',documentElement:{lang:'en',setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];}},body:{style:{overflow:''}},querySelector:()=>null});
  const toastHost={};
  if(options.trackNotifications)page.querySelector=selector=>selector==='[data-action-toast-host]'?toastHost:null;
  const network={onLine:!options.offline,userAgent:'Node.js',platform:'',maxTouchPoints:0},stored=new Map(Object.entries(options.storage||{}));
@@ -140,6 +140,10 @@ async function harness(t, options={}){
   return query;
  }};
  const client={
+  functions:{invoke:async(name,{method,headers,body})=>{
+   (backend.functionCalls??=[]).push({name,method,headers,body});
+   return backend.photoSave?await backend.photoSave.promise:{data:null,error:new Error('Unexpected function call')};
+  }},
   ...(options.trackProfiles||options.trackNotifications?{
    channel(topic){
     const subscriptions=backend.subscriptions??=[],binding={topic,events:[],callbacks:[],removed:false};
@@ -439,6 +443,35 @@ function headerAccount(h, className='header-account-menu') {
 }
 
 const staffAccount = h => headerAccount(h, 'header-account-menu staff-account-menu');
+// Hold gestures have their own coverage; run the action a completed hold runs.
+const hold=(root,action)=>root.findByProps({'data-hold-to-confirm':action}).parent.props.onHold({form:{reportValidity:()=>true}});
+// The slider's keyboard path: Enter and Space arrive as a click with no pointer detail.
+const slideButton=root=>root.findAllByType('button').find(node=>/\bslide-to-send\b/.test(node.props.className));
+const elementText=node=>node.findAll(child=>typeof child.type==='string').flatMap(child=>child.children).filter(child=>typeof child==='string').join(' ');
+
+// The profile photo editor binds to DOM nodes, which the test renderer has none of.
+// Supply only the elements, image decoder and encoder it uses.
+function profilePhotoDom(){
+ class Node extends EventTarget{
+  constructor(){super();Object.assign(this,{attributes:{},dataset:{},value:'',min:'1',max:'3',style:{setProperty(){},removeProperty(){}}});}
+  get valueAsNumber(){return Number(this.value);}
+  setAttribute(name,value){this.attributes[name]=value;}getAttribute(name){return this.attributes[name]??null;}removeAttribute(name){delete this.attributes[name];}
+  focus(){}
+ }
+ const nodes=new Map(),view=Object.assign(new EventTarget(),{AbortController,Event,
+  URL:{createObjectURL:()=>'blob:profile-photo',revokeObjectURL(){}},
+  Image:class{naturalWidth=640;naturalHeight=480;async decode(){}}});
+ const get=id=>{
+  if(!nodes.has(id))nodes.set(id,Object.assign(new Node(),{ownerDocument:{defaultView:view},parentElement:new Node(),
+   getContext:()=>({clearRect(){},drawImage(){}}),toBlob:done=>done(new Blob(['encoded'],{type:'image/webp'}))}));
+  return nodes.get(id);
+ };
+ const root=Object.assign(new Node(),{ownerDocument:{defaultView:view},querySelector:selector=>get(selector.slice(1)),contains:()=>false});
+ return {get,createNodeMock:node=>node.props.className==='staff-photo-controls'?root:null,
+  async choose(file){const input=get('profile-avatar-file');input.files=[file];input.dispatchEvent(new Event('change'));await delay(5);},
+  async save(){get('profile-avatar-save').dispatchEvent(new Event('click'));await delay(5);}};
+}
+
 async function openStaffProfile(h) {
  const account=staffAccount(h);
  await account.toggle();
@@ -681,7 +714,7 @@ test('the combined preferences menu changes and persists both choices independen
  assert.equal(h.site.language,'vi');assert.equal(h.site.currency,'USD');assert.equal(h.stored.get('gary-language'),'vi');assert.match(preferences().props['aria-label'],/Tiếng Việt, USD/);
  await act(async()=>panel().findAllByType('button').find(node=>node.children.includes('VND')).props.onClick());
  assert.equal(h.site.currency,'VND');assert.equal(h.stored.get('gary-currency'),'VND');assert.match(h.page.cookie,/gary-currency=VND/);assert.match(preferences().props['aria-label'],/Tiếng Việt, VND/);
- await act(async()=>h.renderer.root.findByProps({className:'site-preferences'}).props.onKeyDown({key:'Escape',preventDefault(){},stopPropagation(){}}));
+ await act(async()=>h.renderer.root.findAllByType('div').find(node=>node.props.className?.split(' ').includes('site-preferences')).props.onKeyDown({key:'Escape',preventDefault(){},stopPropagation(){}}));
  assert.equal(preferences().props['aria-expanded'],false);assert.equal(h.renderer.root.findAllByProps({role:'dialog'}).length,0);
  await act(async()=>preferences().props.onClick());await act(async()=>h.page.dispatchEvent(new Event('pointerdown')));assert.equal(preferences().props['aria-expanded'],false);
  await act(async()=>preferences().props.onClick());await act(async()=>panel().findAllByType('button').find(node=>node.props['aria-label']==='Đóng tùy chọn').props.onClick());assert.equal(preferences().props['aria-expanded'],false);
@@ -829,13 +862,16 @@ test('owner team drafts survive a language change and reconnect, and are cleared
  assert.equal(form().findByProps({name:'email'}).props.value,'new@garyhome.com');
  assert.equal(form().findAllByProps({name:'password'}).length,0);
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
- await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
+ assert.equal(h.backend.invitationCalls.filter(call=>call.action==='send').length,0,'Checking the account must not send an email');
+ await act(async()=>{await slideButton(form()).props.onClick({detail:0});await delay(5);});
  const posts=h.backend.invitationCalls.filter(call=>call.action==='send');
  assert.deepEqual(posts.map(({request_id,...value})=>value),[{action:'send',full_name:'New Colleague',email:'new@garyhome.com',role:'editor'}]);
  assert.equal(h.backend.teamRows.some(row=>row.email==='new@garyhome.com'),false);
  assert.match(JSON.stringify(h.renderer.toJSON()),/New Colleague/);
  assert.ok(h.backend.teamCalls.length<10,'Directory reads must not loop through session recovery');
- await h.emit(null);await h.emitEvent('SIGNED_IN',authSession('owner'));
+ const account=staffAccount(h);await account.toggle();
+ await act(async()=>{account.panel().findByProps({className:'header-account-signout'}).props.onClick();await delay(10);});
+ assert.equal(h.site.user,null);await h.emitEvent('SIGNED_IN',authSession('owner'));
  await act(async()=>{await h.site.revalidateSession();await h.site.refreshStaffProfile();await h.site.refresh();});
  await act(async()=>{h.renderer.root.findByProps({'aria-label':'Quyền truy cập đội ngũ'}).props.onClick();await delay(5);});
  assert.equal(form().findByProps({name:'email'}).props.value,'');
@@ -996,7 +1032,9 @@ test('transient permission checks keep forms mounted, while another account cann
  assert.equal(h.site.editor,true);assert.equal(h.site.sessionPhase,'error');
  assert.equal(h.renderer.root.findAllByType('textarea')[0].props.value,'Owner private draft');
  h.backend.roleError=false;await h.emit(null);await h.emit(authSession('another-editor'));
- assert.equal(h.site.editor,true);assert.notEqual(h.renderer.root.findAllByType('textarea')[0].props.value,'Owner private draft');
+ assert.equal(h.site.editor,true);assert.doesNotMatch(JSON.stringify(h.renderer.toJSON()),/Owner private draft/);
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Site settings'}).props.onClick());
+ assert.notEqual(h.renderer.root.findAllByType('textarea')[0].props.value,'Owner private draft');
 });
 
 test('a slow background read cannot overwrite a completed local save',async t=>{
@@ -1326,6 +1364,8 @@ test('a title edited during first publication keeps its draft and the URL assign
  await act(async()=>publication.props.onValueChange('published'));
  const pending=deferred();h.backend.writes.set('properties',pending);
  await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(5);});
+ assert.equal(h.backend.calls.some(call=>call.table==='properties'),false,'Submitting the form cannot publish without a hold');
+ await act(async()=>{void hold(form(),'publish');await delay(5);});
  const submitted=h.backend.calls.find(call=>call.table==='properties').payload;assert.equal(submitted.slug,'first-published-title');
  await act(async()=>field('Property title · English').props.onChange({target:{value:'Edited after publish click'}}));
  await act(async()=>{pending.resolve({data:{...submitted,listing_code:'GH-900001',updated_at:'2026-11-06T10:00:00.123456Z'},error:null});await delay(10);});
@@ -1590,7 +1630,7 @@ test('a stale save keeps the draft and refreshes the saved version for reopening
  h.backend.rows.properties=structuredClone(fixture.properties);h.backend.rows.properties[0]={...h.backend.rows.properties[0],title_en:'Saved by another editor',updated_at:new Date().toISOString()};
  h.backend.writeErrors.set('properties',{code:'PGRST116',message:'No matching version'});
  await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(5);});
- assert.equal(title().props.value,'My unsaved draft');assert.equal(h.site.content.properties[0].title_en,'Saved by another editor');assert.match(JSON.stringify(h.renderer.toJSON()),/draft is still open/);
+ assert.equal(title().props.value,'My unsaved draft');assert.equal(h.site.content.properties[0].title_en,'Saved by another editor');assert.match(JSON.stringify(h.renderer.toJSON()),/listing changed or no longer exists.*edits are still open/);
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Close editor'}).props.onClick());await act(async()=>edit());assert.equal(title().props.value,'Saved by another editor');
 });
 
@@ -1881,11 +1921,25 @@ test('editors can read enquiries but cannot see destructive listing or enquiry a
  assert.equal(h.renderer.root.findAllByType('button').some(n=>n.props.className==='text-danger'),false);
 });
 
+test('only the Owner sees storage management; other roles keep their own unsaved work',async t=>{
+ for(const role of ['owner','admin','manager','editor'])await t.test(role,async sub=>{
+  const h=await harness(sub,{role,r2Config:{provider:'r2',configured:true,bucket:'garyhome-r2-staging',publicOrigin:'https://fixture.r2.dev',lifecycle:{draftBucket:'garyhome-r2-staging-drafts',deletionBucket:'garyhome-r2-staging-deletion'}}});
+  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+  await act(async()=>h.renderer.root.findByProps({className:'editor-form'}).findAllByType('input').find(node=>node.props.maxLength===200).props.onChange({target:{value:'Unsaved title'}}));
+  await act(async()=>{await delay(750);});
+  await act(async()=>h.renderer.root.findByProps({'aria-label':'Close editor'}).props.onClick());
+  const page=JSON.stringify(h.renderer.toJSON());
+  assert.equal(page.includes('Storage & Media Management'),role==='owner');
+  assert.equal(page.includes('R2 Storage & Media Management'),role==='owner');
+  assert.match(page,/Unsaved listings/);assert.match(page,/Unsaved title/);
+  assert.equal(page.includes('Continue unsaved work'),role!=='owner');
+ });
+});
+
 test('only the Owner sees listing photo rename and history controls',async t=>{
  for(const role of ['owner','admin','manager','editor'])await t.test(role,async sub=>{
-  const h=await harness(sub,{role});
   const src='https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/property-media/properties/room.jpg';
-  await act(async()=>h.site.setContent(c=>({...c,properties:[{...c.properties[0],images:[src]},...c.properties.slice(1)]})));
+  const h=await harness(sub,{role,staffProperties:fixture.properties.map(row=>({...row,images:[src]}))});
   await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
   await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
   assert.equal(h.renderer.root.findAllByProps({'aria-label':'Rename photo 1'}).length,role==='owner'?1:0);
@@ -1901,9 +1955,9 @@ test('a stale property editor updates its original record and cannot insert a li
  h.backend.writeErrors.set('properties',{code:'PGRST116',message:'No row found'});
  h.backend.rows.properties=structuredClone(fixture.properties).filter(row=>row.id!==target);
  await act(async()=>h.site.setContent(c=>({...c,properties:c.properties.filter(p=>p.id!==target)})));
- await act(async()=>{await h.renderer.root.findByProps({className:'editor-form'}).props.onSubmit({preventDefault(){}});await delay(5);});
+ await act(async()=>{await hold(h.renderer.root.findByProps({className:'editor-form'}),'publish');await delay(5);});
  const write=h.backend.calls.find(c=>c.table==='properties');assert.equal(write.method,'update');assert.equal(write.filters.id,target);
- assert.ok(!h.site.content.properties.some(p=>p.id===target));assert.match(JSON.stringify(h.renderer.toJSON()),/This listing no longer exists/);
+ assert.ok(!h.site.content.properties.some(p=>p.id===target));assert.match(JSON.stringify(h.renderer.toJSON()),/This listing changed or no longer exists/);
 });
 
 
@@ -1917,7 +1971,7 @@ test('Team access routes reset requests separately and confirms membership-only 
  assert.equal(h.backend.teamCalls.filter(c=>c.method==='POST').length,0);
  await act(async()=>row.findAllByType('button').find(n=>n.props.className==='text-link text-danger').props.onClick());
  const dialog=h.renderer.root.findByType('dialog');assert.match(JSON.stringify(h.renderer.toJSON()),/customer account and customer history are preserved/);
- await act(async()=>{await dialog.findAllByType('button').find(n=>n.props.className==='button button-danger').props.onClick();await delay(5);});
+ await act(async()=>{await hold(dialog,'revoke');await delay(5);});
  assert.deepEqual(h.backend.teamCalls.filter(c=>c.method==='DELETE'),[{method:'DELETE',input:{user_id:'gmail-staff'}}]);
  assert.equal(h.backend.teamRows.some(m=>m.user_id==='gmail-staff'),false);
  assert.equal(h.renderer.root.findAllByProps({className:'team-member'}).length,1);
@@ -1925,7 +1979,7 @@ test('Team access routes reset requests separately and confirms membership-only 
 
 
 test('the reported expired callback shows a translated recovery form and never permits a password write',async t=>{
- const h=await harness(t,{guest:true,page:'callback',url:'http://127.0.0.1:3000/auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb='});
+ const h=await harness(t,{guest:true,page:'password',url:'http://127.0.0.1:3000/auth/reset#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb='});
  assert.equal(h.renderer.root.findByType('h1').children.join(''),'Your email link has expired.');assert.equal(h.renderer.root.findAllByProps({name:'password'}).length,0);
  const form=()=>h.renderer.root.findByProps({className:'enquiry-form password-resend-form'});
  await act(async()=>form().findByProps({name:'email'}).props.onChange({target:{value:' Staff@gmail.com '}}));
@@ -2050,14 +2104,20 @@ test('staff can close the first-login password reminder during the first five da
  assert.equal(h.renderer.root.findAllByProps({'aria-label':'Reopen password reminder'}).length,0);
 });
 test('profile upload persists a staff-owned path and the sidebar follows the saved photo',async t=>{
- const h=await harness(t);h.backend.upload=deferred();
+ const dom=profilePhotoDom(),h=await harness(t,{createNodeMock:dom.createNodeMock});h.backend.photoSave=deferred();
  await openStaffProfile(h);
- const upload=h.renderer.root.findAllByType('input').find(n=>n.props.type==='file');
- await act(async()=>{upload.props.onChange({target:{files:[{type:'image/png',size:1024,name:'portrait.png'}],value:'portrait.png'}});await delay(5);});
- await act(async()=>{h.backend.upload.resolve({data:{path:'stored'},error:null});await delay(8);});
- const write=h.backend.calls.find(c=>c.table==='staff_profiles');assert.equal(write.payload.user_id,'owner');assert.match(write.payload.avatar_path,/^owner\/[a-f0-9-]+\.png$/);
- assert.equal(h.site.staffProfile.avatar_path,write.payload.avatar_path);
- assert.ok(staffAccount(h).trigger().findByType('img').props.src.endsWith(write.payload.avatar_path));
+ await act(async()=>dom.choose({type:'image/png',size:1024,name:'portrait.png'}));
+ assert.equal(h.backend.functionCalls,undefined,'Choosing a photo must not upload it');
+ await act(async()=>dom.save());
+ const version='30000000-0000-4000-8000-000000000001',saved=`owner/${version}.webp`;
+ h.backend.profilePaths=new Map([['owner',saved]]);h.backend.profileBuckets=new Map([['owner','gary-home-profile-photos']]);
+ await act(async()=>{h.backend.photoSave.resolve({data:{ok:true,version,path:saved},error:null});await delay(8);});
+ assert.equal(h.backend.functionCalls.length,1);
+ const write=h.backend.functionCalls[0];assert.equal(write.name,'home-profile-avatar');assert.equal(write.method,'POST');
+ assert.equal(write.headers['x-avatar-owner'],'owner');assert.equal(write.body.type,'image/webp');
+ assert.equal(h.site.staffProfile.avatar_path,saved);
+ assert.deepEqual(h.backend.photoReads.at(-1),{bucket:'gary-home-profile-photos',path:saved});
+ assert.match(staffAccount(h).trigger().findByType('img').props.src,/^blob:/,'the sidebar shows the saved photo');
  const toast=()=>h.renderer.root.findByProps({className:'action-toast','data-tone':'success'}).findByProps({className:'action-toast-content'});
  assert.equal(toast().props.role,'status');assert.match(toast().children.join(''),/Profile photo updated/);
  await act(async()=>h.site.setLanguage('vi'));assert.match(toast().children.join(''),/Đã cập nhật ảnh hồ sơ/);
@@ -2098,13 +2158,13 @@ test('an unverified login offers a verification resend and preserves the invitat
  await act(async()=>{form().findByProps({name:'full_name'}).props.onChange({target:{value:'Unverified colleague'}});});
  await act(async()=>{form().findByProps({name:'email'}).props.onChange({target:{value:'pending@gmail.com'}});});
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
- assert.ok(form().findAllByType('button').some(button=>button.children.includes('Resend verification email')));
+ assert.equal(slideButton(form()).props['aria-label'],'Resend verification email');
  assert.equal(h.backend.invitationCalls.filter(call=>call.action==='send').length,0);
  assert.equal(form().findByProps({name:'email'}).props.value,'pending@gmail.com');
  assert.equal(form().findAllByProps({name:'password'}).length,0);
  await act(async()=>h.site.setLanguage('vi'));
  assert.match(JSON.stringify(h.renderer.toJSON()),/đang chờ xác minh email/);
- await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
+ await act(async()=>{await slideButton(form()).props.onClick({detail:0});await delay(5);});
  assert.equal(h.backend.invitationCalls.filter(call=>call.action==='send').length,1);
  assert.equal(h.backend.teamCalls.filter(call=>call.method==='POST').length,0);
 });
@@ -2151,13 +2211,22 @@ test('profile password mismatches and Auth failures keep the dialog open without
 
 
 test('an unconfirmed photo write cannot be acknowledged by Save changes',async t=>{
- const h=await harness(t);h.backend.upload=deferred();h.backend.writeErrors.set('staff_profiles',{code:'42501',message:'Profile write denied'});
+ const dom=profilePhotoDom(),h=await harness(t,{createNodeMock:dom.createNodeMock});h.backend.photoSave=deferred();
  await openStaffProfile(h);
- const upload=h.renderer.root.findAllByType('input').find(n=>n.props.type==='file');
- await act(async()=>{upload.props.onChange({target:{files:[{type:'image/png',size:1024,name:'portrait.png'}],value:'portrait.png'}});await delay(5);});
- await act(async()=>{h.backend.upload.resolve({data:{path:'stored'},error:null});await delay(8);});
- const form=h.renderer.root.findByProps({className:'enquiry-form staff-password-form'});assert.equal(form.findAllByType('button').find(b=>b.children.includes('Save changes')).props.disabled,true);
- await act(async()=>{await form.props.onSubmit({preventDefault(){}});});assert.equal(h.renderer.root.findAllByProps({role:'dialog'}).length,1);assert.equal(h.renderer.root.findAllByProps({className:'toast','data-tone':'success'}).length,0);assert.match(JSON.stringify(h.renderer.toJSON()),/Couldn’t confirm the photo update/);assert.equal(h.backend.passwordCalls.length,0);
+ await act(async()=>dom.choose({type:'image/png',size:1024,name:'portrait.png'}));
+ await act(async()=>dom.save());
+ const form=()=>h.renderer.root.findByProps({className:'enquiry-form staff-password-form'});
+ assert.equal(form().findAllByType('button').find(b=>b.children.includes('Save changes')).props.disabled,true);
+ await act(async()=>{h.backend.photoSave.resolve({data:null,error:Object.assign(new Error('Profile write denied'),{context:{status:500}})});await delay(8);});
+ assert.match(dom.get('profile-avatar-feedback').textContent,/Couldn’t confirm the photo update/);
+ assert.equal(h.renderer.root.findAllByProps({'data-tone':'success'}).length,0);assert.equal(h.backend.passwordCalls.length,0);
+ await act(async()=>{await form().props.onSubmit({preventDefault(){}});});
+ assert.equal(h.renderer.root.findAllByProps({role:'dialog'}).length,1,'the failed photo stays open for a retry');
+ assert.doesNotMatch(JSON.stringify(h.renderer.toJSON()),/Your profile is up to date/);
+ assert.match(JSON.stringify(h.renderer.toJSON()),/Your photo change wasn’t saved/);
+ await act(async()=>h.renderer.root.findByProps({id:'profile-avatar-cancel'}).props.onClick());
+ await act(async()=>{await form().props.onSubmit({preventDefault(){}});});
+ assert.equal(h.renderer.root.findAllByProps({role:'dialog'}).length,0,'abandoning the crop lets the profile close');
 });
 
 
@@ -2174,7 +2243,7 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  }));
  const rows=()=>h.renderer.root.findAllByProps({className:'team-member'});
  const form=()=>h.renderer.root.findByProps({className:'admin-panel enquiry-form team-invite-form'});
- const button=(node,label)=>node.findAllByType('button').find(b=>b.children.includes(label));
+ const button=(node,label)=>node.findAllByType('button').find(b=>elementText(b).includes(label));
  const edit=(name,value)=>form().findByProps({name}).props.onChange({target:{value}});
  const submit=()=>form().props.onSubmit({preventDefault(){}});
  const firstPhoto=deferred(),photoResponse=deferred();
@@ -2186,7 +2255,7 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  assert.equal(rows().length,1);
  assert.equal(rows()[0].findAllByType('img').length,0);
  assert.equal(rows()[0].findByProps({className:'team-avatar'}).findAllByType('svg').length,1);
- assert.equal(button(form(),'Check account').props.disabled,false);
+ assert.equal(form().findByProps({name:'email'}).props.disabled,false,'Pending photos must not block onboarding');
  await act(async()=>{photoResponse.resolve();await delay(0);});
  assert.equal(rows().length,1);
  assert.equal(rows()[0].findAllByProps({role:'alert'}).length,0);
@@ -2199,27 +2268,27 @@ test('authenticated Team Access survives unavailable photos and reconciles invit
  assert.match(form().findByProps({id:'team-onboarding-error'}).children.join(''),/valid staff email/);
  assert.equal(h.backend.teamCalls.filter(call=>call.method==='POST').length,0);
  await act(async()=>{edit('email','  COLLEAGUE@GMAIL.COM  ');});
+ assert.equal(button(form(),'Check account').props.disabled,false);
  await act(submit);
- assert.ok(button(form(),'Send invitation'));
+ assert.equal(slideButton(form()).props['aria-label'],'Send invitation');
 
  const started=deferred(),release=deferred();
  state.onInvite=started.resolve;
  state.inviteWait=release.promise;
- let sending;
- await act(async()=>{sending=submit();await started.promise;});
- assert.equal(button(form(),'Sending invitation…').props['aria-busy'],true);
+ await act(async()=>{slideButton(form()).props.onClick({detail:0});await started.promise;});
+ assert.equal(slideButton(form()).props['aria-busy'],true);assert.equal(slideButton(form()).props['aria-label'],'Sending email…');
  const invitation={email:invitee.email,full_name:'New Colleague',role:'editor',action:'send',request_id:crypto.randomUUID()};
  const concurrent=await direct('POST',invitation,'test-token','/invitations');
  assert.equal(concurrent.status,200);
  const reconciled=await concurrent.json();
  assert.equal(reconciled.state,'record');assert.equal(reconciled.invitation.last_sent_at,null);
- await act(async()=>{release.resolve();await sending;});
+ await act(async()=>{release.resolve();await delay(50);});
  assert.deepEqual(state.invitations,[{email:invitee.email,redirectTo:'https://staff.garyhome.vn/auth/invite'}]);
  assert.equal(rows().length,1);
 
  const sentRow=h.renderer.root.findByProps({className:'team-invitation'});
  assert.match(JSON.stringify(sentRow.findByProps({className:'team-state active'}).children),/Verification email sent/);
- assert.equal(sentRow.findAllByType('button').find(node=>node.children.includes('Resend verification email')).props.disabled,true);
+ assert.equal(slideButton(sentRow).props.disabled,true);
  assert.equal(h.backend.teamCalls.filter(call=>call.method==='GET').length,1,'Sending an invitation must not reload the directory');
  await backend.verifyInvite();
  assert.equal((await direct('GET',undefined,'invitee-token')).status,403);
@@ -2323,9 +2392,9 @@ test('a verified login discovered during invitation submission stays assignable 
  await act(async()=>{form().findByProps({name:'email'}).props.onChange({target:{value:'returning@gmail.com'}});});
  h.backend.invitationOutcome={state:'verified'};
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
- await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
+ await act(async()=>{await slideButton(form()).props.onClick({detail:0});await delay(5);});
  await act(async()=>{h.browser.dispatchEvent(new Event('gary-staff-directory-changed'));await delay(5);});
- assert.ok(form().findAllByType('button').some(button=>button.children.includes('Assign role')));
+ assert.ok(form().findAllByType('button').some(button=>elementText(button).includes('Assign staff role')));
  await act(async()=>{await form().props.onSubmit({preventDefault(){}});await delay(5);});
  const posts=h.backend.teamCalls.filter(call=>call.method==='POST');
  assert.deepEqual(posts.map(call=>call.input.mode),['assign']);
@@ -2360,7 +2429,7 @@ test('the landlord page translates and submits through the private introduction 
 
 
 test('Tips & News links original sourced articles and undated rental guides in both languages',async t=>{
- const h=await harness(t,{page:'tips'});const paths=h.renderer.root.findAllByType('a').map(n=>n.props.href).filter(x=>x?.startsWith('/tips-and-news/'));assert.equal(new Set(paths).size,6);assert.ok(paths.includes('/tips-and-news/viewing-checklist'));
+ const h=await harness(t,{page:'tips'});const paths=h.renderer.root.findAllByType('a').map(n=>n.props.href).filter(x=>x?.startsWith('/en/tips-and-news/'));assert.equal(new Set(paths).size,6);assert.ok(paths.includes('/en/tips-and-news/viewing-checklist'));
  await act(async()=>h.site.setLanguage('vi'));assert.match(JSON.stringify(h.renderer.toJSON()),/CẨM NANG THUÊ NHÀ/);assert.equal(h.renderer.root.findAllByType('time').length,3);assert.equal(h.renderer.root.findAllByType('time')[0].props.dateTime,'2026-10-26');
 });
 
@@ -2428,7 +2497,7 @@ test('Apartments opens on desktop hover with the same menu behavior as About Us'
 test('About Us opens on desktop hover, closes outside its container and stays click-operated on touch',async t=>{
  const h=await harness(t,{guest:true,page:'header',path:'/'}),about=()=>h.renderer.root.findByProps({className:'about-navigation'}),trigger=()=>h.renderer.root.findByProps({'aria-controls':'about-navigation-links'});
  await act(async()=>about().props.onPointerEnter({pointerType:'mouse'}));assert.equal(trigger().props['aria-expanded'],true);await act(async()=>about().props.onPointerLeave({pointerType:'mouse'}));assert.equal(trigger().props['aria-expanded'],false);await act(async()=>about().props.onPointerEnter({pointerType:'touch'}));assert.equal(trigger().props['aria-expanded'],false);await act(async()=>trigger().props.onClick());assert.equal(trigger().props['aria-expanded'],true);await act(async()=>about().props.onBlur({currentTarget:{contains:()=>false},relatedTarget:{}}));assert.equal(trigger().props['aria-expanded'],false);
- const nav=h.renderer.root.findByProps({id:'site-navigation'}),items=nav.children.filter(child=>typeof child!=='string');assert.equal(items[0].props.className,'district-navigation');assert.equal(items[1].props.className,'about-navigation');assert.ok(items[2].props.className.includes('header-feedback'));assert.equal(items[2].props.href,'/feedback');
+ const nav=h.renderer.root.findByProps({id:'site-navigation'}),items=nav.children.filter(child=>typeof child!=='string');assert.deepEqual(items.slice(0,3).map(item=>item.props.className),['desktop-favourites','district-navigation','about-navigation']);assert.ok(items[3].props.className.includes('header-feedback'));assert.equal(items[3].props.href,'/feedback');
 });
 
 test('touch blur keeps About links mounted until the visitor follows a destination',async t=>{
@@ -2450,7 +2519,7 @@ test('area links retain their rental context through translation and enquiry sub
 });
 
 test('restaurant and office consultancy links translate and open the real contact flow',async t=>{
- const h=await harness(t,{page:'services'}),links=()=>h.renderer.root.findAllByType('a').filter(n=>n.props.href?.startsWith('/contact?service='));assert.deepEqual(links().map(n=>n.props.href),['/contact?service=restaurant','/contact?service=office']);assert.match(JSON.stringify(h.renderer.toJSON()),/Opening a restaurant/);await act(async()=>h.site.setLanguage('vi'));assert.match(JSON.stringify(h.renderer.toJSON()),/Mở văn phòng/);assert.equal(links().length,2);
+ const h=await harness(t,{page:'services'}),links=()=>h.renderer.root.findAllByType('a').filter(n=>/^\/(en|vi)\/contact\?service=/.test(n.props.href));assert.deepEqual(links().map(n=>n.props.href),['/en/contact?service=restaurant','/en/contact?service=office']);assert.match(JSON.stringify(h.renderer.toJSON()),/Opening a restaurant/);await act(async()=>h.site.setLanguage('vi'));assert.match(JSON.stringify(h.renderer.toJSON()),/Mở văn phòng/);assert.deepEqual(links().map(n=>n.props.href),['/vi/contact?service=restaurant','/vi/contact?service=office']);
 });
 
 test('commercial enquiries preserve their draft through translation and send the selected service to the inbox',async t=>{
@@ -2468,7 +2537,7 @@ test('Vinhomes enquiries carry the exact apartment reference and still require a
 test('Studio groups listings and galleries under rentals and separates assistance and editorial work',async t=>{
  const h=await harness(t),nav=h.renderer.root.findByProps({className:'branched-menu studio-branched-menu'});
  const children=label=>nav.findByProps({'aria-label':label}).parent.findAllByType('button').map(n=>n.props['data-id']).filter(Boolean);
- assert.deepEqual(children('Rentals & content'),['properties','landlords','neighbourhoods','rental-content']);assert.deepEqual(children('Customer care'),['enquiries','customers','feedback']);assert.deepEqual(children('Assistance & publishing'),['seo','assistance','news','tips']);
+ assert.deepEqual(children('Rentals & content'),['properties','landlords','neighbourhoods','rental-content']);assert.deepEqual(children('Customer care'),['enquiries','customers','feedback']);assert.deepEqual(children('Assistance & publishing'),['assistance','news','tips']);
  assert.equal(nav.findAllByProps({'data-id':'media'}).length,0);
  await act(async()=>nav.findByProps({'aria-label':'Listings'}).props.onClick());const workspace=h.renderer.root.findByProps({'aria-label':'Listing workspace'});await act(async()=>workspace.findAllByType('button')[1].props.onClick());assert.ok(h.renderer.root.findByProps({className:'admin-media-grid'}));assert.equal(nav.findByProps({'aria-label':'Listings'}).props['aria-current'],'page');
  await act(async()=>h.site.setLanguage('vi'));assert.equal(h.renderer.root.findAllByProps({'aria-label':'Hỗ trợ & biên tập'}).length,1);assert.equal(h.renderer.root.findAllByProps({'aria-label':'Thành viên & thư viện'}).length,1);
@@ -2482,13 +2551,13 @@ test('gallery sections separate feedback screenshots and retain a feedback draft
 });
 
 test('news drafts survive language and session refresh, save privately and clear from public content after sign-out',async t=>{
- const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'News articles'}).props.onClick());await act(async()=>h.renderer.root.findAllByType('button').find(b=>b.children.includes('New article')).props.onClick());const form=h.renderer.root.findByType('form');await act(async()=>{form.findAllByType('input').find(input=>input.props.name==='article_slug').props.onChange({target:{value:'https://garyhome.vn/tips-and-news/private-editorial-ui-test'}});form.findByProps({name:'article_title_en'}).props.onChange({target:{value:'Private unfinished news draft'}});});
+ const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'News articles'}).props.onClick());await act(async()=>h.renderer.root.findAllByType('button').find(b=>b.children.includes('New article')).props.onClick());const form=h.renderer.root.findByType('form');await act(async()=>{form.findAllByType('input').find(input=>input.props.name==='article_slug').props.onChange({target:{value:'https://www.garyhome.vn/tips-and-news/private-editorial-ui-test'}});form.findByProps({name:'article_title_en'}).props.onChange({target:{value:'Private unfinished news draft'}});});
  await act(async()=>h.site.setLanguage('vi'));assert.equal(h.renderer.root.findByType('form'),form);assert.equal(form.findByProps({name:'article_title_en'}).props.value,'Private unfinished news draft');await act(async()=>{await h.site.refresh();await delay(5);});assert.equal(form.findByProps({name:'article_title_en'}).props.value,'Private unfinished news draft');
  await act(async()=>{form.props.onSubmit({preventDefault(){}});await delay(10);});const saved=h.backend.calls.filter(c=>c.table==='editorial_articles').at(-1);assert.equal(saved.method,'insert');assert.equal(saved.payload.status,'draft');assert.equal(saved.payload.kind,'news');assert.ok(h.site.content.editorial.some(row=>row.slug==='private-editorial-ui-test'));await h.emit(null);assert.ok(h.site.content.editorial.every(row=>row.status==='published'));assert.ok(!h.site.content.editorial.some(row=>row.slug==='private-editorial-ui-test'));
 });
 
 test('rental-tip edits made during a slow save remain a draft with the latest concurrency timestamp',async t=>{
- const h=await harness(t,{role:'manager'});await act(async()=>h.renderer.root.findByProps({'aria-label':'Rental tips'}).props.onClick());await act(async()=>h.renderer.root.findByProps({className:'admin-panel editorial-list'}).findAllByType('button')[0].props.onClick());const form=()=>h.renderer.root.findByType('form');assert.ok(!form().findAllByType('button').some(b=>b.children.includes('Delete article')));const current=h.site.content.editorial.find(row=>'https://garyhome.vn/tips-and-news/'+row.slug===form().findAllByType('input').find(input=>input.props.name==='article_slug').props.value),pending=deferred(),stamp='2026-10-26T18:00:00.123456Z';h.backend.writes.set('editorial_articles',pending);
+ const h=await harness(t,{role:'manager'});await act(async()=>h.renderer.root.findByProps({'aria-label':'Rental tips'}).props.onClick());await act(async()=>h.renderer.root.findByProps({className:'admin-panel editorial-list'}).findAllByType('button')[0].props.onClick());const form=()=>h.renderer.root.findByType('form');assert.ok(!form().findAllByType('button').some(b=>b.children.includes('Delete article')));const current=h.site.content.editorial.find(row=>'https://www.garyhome.vn/tips-and-news/'+row.slug===form().findAllByType('input').find(input=>input.props.name==='article_slug').props.value),pending=deferred(),stamp='2026-10-26T18:00:00.123456Z';assert.ok(current);h.backend.writes.set('editorial_articles',pending);
  await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(5);});await act(async()=>form().findByProps({name:'article_title_en'}).props.onChange({target:{value:'A newer unsaved rental tip title'}}));await act(async()=>{pending.resolve({data:{...current,updated_at:stamp},error:null});await delay(10);});assert.equal(form().findByProps({name:'article_title_en'}).props.value,'A newer unsaved rental tip title');h.backend.writes.delete('editorial_articles');await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});const calls=h.backend.calls.filter(c=>c.table==='editorial_articles');assert.equal(calls.length,2);assert.equal(calls[1].filters.updated_at,stamp);assert.equal(calls[1].payload.title_en,'A newer unsaved rental tip title');
 });
 
@@ -2499,7 +2568,7 @@ test('editorial publication errors translate in place and preserve the incomplet
 
 test('fresh editorial page props update a persistent public snapshot without discarding private staff drafts',async t=>{
  const original=fixture.editorial[0],newRow={...original,id:'fresh-public-story',slug:'fresh-public-story',title_en:'Freshly published story'},serverRows=[...fixture.editorial,newRow],draft={...original,id:'private-draft',slug:'private-draft',status:'draft',title_en:'Private local article'};
- const h=await harness(t,{page:'tips',editorialPageRows:serverRows,deferPage:true});await act(async()=>h.site.setContent(previous=>({...previous,editorial:[...fixture.editorial,draft]})));await h.mountPage();assert.ok(h.site.content.editorial.some(a=>a.id===newRow.id));assert.ok(h.site.content.editorial.some(a=>a.id===draft.id));assert.ok(h.renderer.root.findAllByType('a').some(a=>a.props.href==='/tips-and-news/fresh-public-story'));const before=h.backend.privateReads.filter(table=>table==='editorial_articles').length;await act(async()=>h.site.setLanguage('vi'));assert.equal(h.backend.privateReads.filter(table=>table==='editorial_articles').length,before);await h.emit(null);assert.ok(h.site.content.editorial.some(a=>a.id===newRow.id));assert.ok(!h.site.content.editorial.some(a=>a.id===draft.id));
+ const h=await harness(t,{page:'tips',editorialPageRows:serverRows,deferPage:true});await act(async()=>h.site.setContent(previous=>({...previous,editorial:[...fixture.editorial,draft]})));await h.mountPage();assert.ok(h.site.content.editorial.some(a=>a.id===newRow.id));assert.ok(h.site.content.editorial.some(a=>a.id===draft.id));assert.ok(h.renderer.root.findAllByType('a').some(a=>a.props.href==='/en/tips-and-news/fresh-public-story'));const before=h.backend.privateReads.filter(table=>table==='editorial_articles').length;await act(async()=>h.site.setLanguage('vi'));assert.equal(h.backend.privateReads.filter(table=>table==='editorial_articles').length,before);await h.emit(null);assert.ok(h.site.content.editorial.some(a=>a.id===newRow.id));assert.ok(!h.site.content.editorial.some(a=>a.id===draft.id));
 });
 
 
@@ -2551,7 +2620,7 @@ test('the owner creates, uploads and publishes a guide without losing a bilingua
  await act(async()=>{h.site.setLanguage('vi');});assert.equal(form().findByProps({name:'guide_title_en'}).props.value,'A real owner walkthrough');
  await act(async()=>{form().findByProps({'aria-label':'Tải tệp hướng dẫn'}).props.onChange({target:{files:[new File(['real-pdf-test'],'walkthrough.pdf',{type:'application/pdf'})],value:'selected'}});await delay(10);});
  assert.equal(h.backend.helpUploads.length,1);assert.equal(h.backend.rows.portal_guide_files.length,1);assert.ok(h.backend.calls.find(c=>c.table==='portal_guide_files').payload.guide_version);
- await act(async()=>{form().findAllByType('button').find(b=>b.children.includes('Xuất bản hướng dẫn')).props.onClick();await delay(5);});
+ await act(async()=>{await hold(form(),'publish');await delay(5);});
  assert.equal(h.renderer.root.findAllByProps({className:'help-editor-dialog'}).length,0);assert.equal(h.backend.rows.portal_guides.find(g=>g.title_en==='A real owner walkthrough').published,true);assert.match(JSON.stringify(h.renderer.toJSON()),/Đã lưu và xuất bản hướng dẫn/);
 });
 
@@ -2651,7 +2720,7 @@ test('CRM drafts survive same-account reauthentication but clear on explicit sig
  await openCustomers();await add('Unsaved CRM draft');
  await h.emit(null);await h.emit(authSession('owner'));assert.equal(detail().findAllByType('input')[0].props.value,'Unsaved CRM draft');
  await h.emit(null);await h.emit(authSession('another-owner'));assert.equal(h.renderer.root.findAllByProps({className:'admin-panel customer-detail'}).length,0);
- await add('Another private draft');
+ await openCustomers();await add('Another private draft');
  const account=staffAccount(h);await account.toggle();
  await act(async()=>{account.panel().findByProps({className:'header-account-signout'}).props.onClick();await delay(10);});
  await h.emit(authSession('another-owner'));assert.equal(h.renderer.root.findAllByProps({className:'admin-panel customer-detail'}).length,0);
@@ -2673,7 +2742,11 @@ test('Studio and customer directory load past the API row cap without dropping l
  await act(async()=>{await h.site.refresh();await delay(5);});assert.equal(h.site.content.properties.length,3);assert.equal(h.site.enquiries.length,3);
  await act(async()=>{h.renderer.root.findByProps({'aria-label':'Client Database'}).props.onClick();await delay(15);});
  assert.equal(h.renderer.root.findAll(n=>n.type==='button'&&typeof n.props.className==='string'&&n.props.className.startsWith('customer-row ')).length,9);
- for(const table of ['properties','enquiries','customer_profiles','customer_records'])assert.ok(h.backend.privateRanges.some(call=>call.table===table&&call.from===3),table+' reads through the terminating empty page');
+ for(const table of ['properties','enquiries','customer_profiles','customer_records']){
+  const reads=h.backend.selects.filter(call=>call.table===table&&call.range);
+  assert.ok(reads.some(call=>call.range[0]===2),table+' reads its last row');
+  assert.ok(reads.some(call=>call.range[0]===0&&call.count)||reads.some(call=>call.range[0]===3),table+' stops only at an exact total or an empty page');
+ }
 });
 
 
@@ -2882,23 +2955,25 @@ test('saved R2 gallery removal persists the checkpoint and starts cleanup after 
 });
 
 test('admin image uploads retain originals and metadata through cover changes, reordering, saving and reopening',async t=>{
- const h=await harness(t,{role:'admin'});
+ const target={ownerDocument:{hidden:false,activeElement:null},disabled:false,isConnected:true,closest:()=>null,focus(){}};
+ const h=await harness(t,{role:'admin',createNodeMock:node=>node.props.className==='editor-photo-remove'?target:null});
  await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
  await act(async()=>h.renderer.root.findAllByType('button').find(node=>node.children.includes('Add new listing')).props.onClick());
  const form=()=>h.renderer.root.findByProps({className:'editor-form'}),photos=()=>form().findByProps({className:'editor-photo-grid'});
  const picker=()=>form().findAllByType('input').find(node=>node.props.type==='file'&&node.props.multiple);
  const names=['3-bedroom-apartment-tay-ho-1-2-3.JPG','Căn hộ Tây Hồ (Lake View) 02.jpg','Balcony.JPG'];
- const captions=()=>photos().findAllByType('figcaption').map(node=>node.findAllByType('span').at(-1).children.join(''));
+ const captions=()=>photos().findAll(node=>node.type==='figure'&&node.findAllByProps({className:'editor-photo-remove'}).length>0).map(photo=>photo.findByType('figcaption')).map(node=>node.findAllByType('span').at(-1).children.join(''));
  const sources=()=>photos().findAllByProps({className:'editor-photo-preview'}).map(node=>node.findByType('img').props.src);
  for(const name of names){
   h.backend.optimizePhoto=deferred();h.backend.upload=deferred();const target={files:[jpegFile(name)],value:'selected'};let pending;
-  const status=()=>form().findByProps({className:'image-upload-filename'}).children.join('');
+  const status=()=>form().findAllByProps({role:'status'}).map(node=>node.children.join('')).find(text=>text.includes(name));
   await act(async()=>{pending=picker().props.onChange({target});await delay(5);});assert.equal(target.value,'');
   assert.equal(status(),`Optimizing ${name}…`);
-  assert.equal(form().findByType('progress').props.value,undefined);
+  assert.equal(form().findByProps({role:'progressbar'}).props['aria-valuenow'],undefined);
   await act(async()=>{h.backend.optimizePhoto.resolve();await delay(5);});
   assert.equal(status(),`Uploading ${name}`);
-  assert.equal(form().findByType('progress').props.value,0);
+  await act(async()=>h.backend.lastPhotoProgress({phase:'uploading',bytes:6,total:12,percent:50,startedAt:Date.now(),lastActivityAt:Date.now(),retrying:false}));
+  assert.equal(form().findByProps({role:'progressbar'}).props['aria-valuenow'],50);
   await act(async()=>{h.backend.upload.resolve({data:{path:'image'},error:null});await pending;});
  }
  assert.deepEqual(captions(),names);assert.equal(h.backend.imageUploads.length,3);
@@ -2911,8 +2986,11 @@ test('admin image uploads retain originals and metadata through cover changes, r
  assert.deepEqual(captions(),[names[1],names[0],names[2]]);
  await act(async()=>photos().findByProps({'aria-label':'Reorder photo 3'}).props.onKeyDown({key:'ArrowUp',preventDefault(){}}));
  assert.deepEqual(sources(),[originalSources[1],originalSources[2],originalSources[0]]);
- await act(async()=>photos().findByProps({'aria-label':'Remove photo 3'}).props.onClick());
+ await act(async()=>photos().findByProps({'aria-label':'Remove photo 3'}).props.onClick({currentTarget:target,detail:0,preventDefault(){},stopPropagation(){}}));
+ assert.equal(captions().length,3,'A tap asks for confirmation before removing');
+ await act(async()=>photos().findByProps({'aria-label':'Confirm removal of photo 3'}).props.onClick());
  assert.deepEqual(captions(),[names[1],names[2]]);
+ assert.equal(photos().findAllByType('figcaption').length,3,'the removed photo stays available to restore');
  assert.equal(captionFields()[0].props.value,'Garden from the balcony');
  assert.equal(h.backend.imageUploads.length,3);
  for(const [label,value] of [['Property title · English','Image filename QA'],['Property title · Vietnamese','Kiểm tra tên ảnh'],['Public location / street','Tây Hồ']])await act(async()=>form().findAllByType('label').find(node=>node.children.includes(label)).findByType('input').props.onChange({target:{value}}));
@@ -2921,7 +2999,7 @@ test('admin image uploads retain originals and metadata through cover changes, r
  assert.deepEqual(saved.images,[originalSources[1],originalSources[2]]);
  assert.deepEqual(saved.images.map(src=>saved.image_filenames[src]),[names[1],names[2]]);
  assert.equal(saved.image_metadata[originalSources[2]].description_en,'Garden from the balcony');
- const row=h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(strong=>strong.children.includes('Image filename QA')));
+ const row=h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(strong=>elementText(strong).includes('Image filename QA')));
  await act(async()=>row.findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
  assert.deepEqual(captions(),[names[1],names[2]]);
  await act(async()=>photos().findByProps({'aria-label':'Edit photo 2'}).props.onClick());
@@ -3221,7 +3299,8 @@ test('switching language on a legacy listing creates a shareable locale URL and 
  await act(async()=>h.site.setLanguage('vi'));
  assert.equal(h.backend.navigation.at(-1),'/vi'+path+'?view=gallery#photos');
  await act(async()=>h.site.setLanguage('en'));
- assert.equal(h.backend.navigation.at(-1),'/en'+path+'?view=gallery#photos');
+ const {pathname,search,hash}=h.browser.location;assert.equal(pathname+search+hash,'/en'+path+'?view=gallery#photos');
+ assert.equal(h.backend.navigation.length,1,'A localized listing changes its URL without reloading');
  assert.ok(h.site.content.properties.some(row=>row.slug===property.slug));
 });
 
@@ -3236,6 +3315,7 @@ test('staff Contact link opens the localized public page as a normal document',a
  await act(async()=>h.site.setLanguage('vi'));
  assert.equal(contact()?.props.href,'https://www.garyhome.vn/vi/contact');
  await act(async()=>h.site.enterDemo());
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Tổng quan'}).props.onClick());
  assert.equal(contact()?.props.href,'/vi/contact');
 });
 

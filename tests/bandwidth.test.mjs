@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {assetSrcSet,assetUrl,readAssetOrigin} from '../lib/asset-origin.ts';
+import {assetSrcSet,assetUrl,listingMediaUrl,readAssetOrigin} from '../lib/asset-origin.ts';
 import {BLOCKED_CRAWLER_PATTERN,isBlockedCrawler} from '../lib/crawlers.ts';
 import {publicPageCache} from '../lib/page-cache.ts';
 import {checkAssets,siteAssets,uploadAssets} from '../scripts/upload-site-assets.mjs';
@@ -18,6 +18,13 @@ test('only site photos move to the image domain, and r2.dev is refused',()=>{
  assert.equal(assetSrcSet('/images/a.webp 480w, /images/b.webp 960w',base),`${base}/images/a.webp 480w, ${base}/images/b.webp 960w`);
  assert.equal(readAssetOrigin(base+'/'),base);assert.equal(readAssetOrigin(''),'');
  for(const value of ['https://pub-1.r2.dev','http://media.example.com',base+'/photos'])assert.throws(()=>readAssetOrigin(value));
+});
+
+test('listing media keeps its saved address and is shown from the custom domain',()=>{
+ const saved='https://pub-75f16771a5604719bf1a6dc8a07d1f01.r2.dev/properties/listings/a/b/room.jpg';
+ assert.equal(listingMediaUrl(saved),saved,'off by default');
+ assert.equal(listingMediaUrl(saved,base),base+'/properties/listings/a/b/room.jpg');
+ for(const other of ['/images/a.jpg','https://pub-other.r2.dev/a.jpg','https://x.supabase.co/a.jpg','https://pub-75f16771a5604719bf1a6dc8a07d1f01.r2.dev.example.com/a.jpg'])assert.equal(listingMediaUrl(other,base),other);
 });
 
 test('bandwidth crawlers are blocked while search, previews and browsers are not',()=>{

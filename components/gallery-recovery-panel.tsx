@@ -1,16 +1,18 @@
 "use client";
 
 import { useId, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { ChevronDown, Copy, Database, Images, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Database, Images, RotateCcw, Trash2, type LucideIcon } from "lucide-react";
 import type { GalleryCheckpoint } from "@/lib/listing-gallery-checkpoint";
 import { MediaActionButton } from "./media-selection";
 import { ContentImage } from "./content-image";
 import { DeleteConfirmation } from "./delete-confirmation";
 import { useSite } from "./site-context";
 
-export function StorageMediaPanel({count, blocked, children, ...props}: ComponentPropsWithoutRef<"details"> & {
+export function StorageMediaPanel({count, blocked, title, icon: Icon = Database, children, ...props}: Omit<ComponentPropsWithoutRef<"details">, "title"> & {
   count: number;
   blocked?: boolean;
+  title?: string;
+  icon?: LucideIcon;
   children: ReactNode;
 }) {
   const {t, language} = useSite();
@@ -19,8 +21,8 @@ export function StorageMediaPanel({count, blocked, children, ...props}: Componen
   return <details className="admin-panel listing-deletion-queue storage-media" {...props}>
     <summary className="storage-media-heading" aria-disabled={blocked || undefined}
       onClick={blocked ? event => event.preventDefault() : undefined}>
-      <Database size={19} aria-hidden="true"/>
-      <span>{t("Storage & Media Management", "Quản lý kho lưu trữ và tệp")}</span>
+      <Icon size={19} aria-hidden="true"/>
+      <span>{title ?? t("Storage & Media Management", "Quản lý kho lưu trữ và tệp")}</span>
       {count > 0 && <span className="storage-media-count" title={countLabel}><span aria-hidden="true">{formatted}</span><span className="sr-only">{countLabel}</span></span>}
       <ChevronDown size={17} aria-hidden="true"/>
     </summary>

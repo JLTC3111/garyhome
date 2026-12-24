@@ -99,6 +99,7 @@ function StaffProfileDialog({close}:{close:()=>void}){
  useLayoutEffect(()=>{text.current=t;},[t]);
  const [busy,setBusy]=useState(""),[error,setError]=useState("");
  const [password,setPassword]=useState(""),[confirm,setConfirm]=useState(""),[photoChanged,setPhotoChanged]=useState(false);
+ const [photoUnsaved,setPhotoUnsaved]=useState(false);
  const [preview,setPreview]=useState<{url:string;ref:{path:string|null}|null}>({url:"",ref:null});
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  useEffect(()=>{
@@ -129,10 +130,15 @@ function StaffProfileDialog({close}:{close:()=>void}){
    savePhoto:(owner:string,version:string|null,body:Blob|null)=>
     editorTask((db,signal)=>saveProfilePhoto(db,"home",owner,version,body,{signal})),
    onPhotoChange:(url:string,ref:{path:string|null}|null)=>{if(open)setPreview({url,ref});},
-   onBusy:(pending:boolean)=>{if(open)setBusy(pending?"photo":"");},
+   onBusy:(pending:boolean)=>{
+    if(!open)return;
+    setBusy(pending?"photo":"");
+    // Unsaved from the first attempt until onCommit confirms it.
+    if(pending)setPhotoUnsaved(true);
+   },
    onCommit:(saved:{path:string|null})=>{
     if(!open)return;
-    setPhotoChanged(true);
+    setPhotoChanged(true);setPhotoUnsaved(false);setError("");
     confirmStaffPhoto(id,saved.path);
     window.dispatchEvent(new Event("gary-staff-profile-changed"));
    },
@@ -143,8 +149,12 @@ function StaffProfileDialog({close}:{close:()=>void}){
   return()=>{open=false;photoEditor.current=null;crop.destroy();};
  },[user?.id,editorTask,confirmStaffPhoto,notice]);
  useEffect(()=>{photoEditor.current?.setPaused(busy==="password");},[language,busy]);
+ const photoUnsavedMessage=()=>t("Your photo change wasn’t saved. Try it again, or press Cancel to close.","Thay đổi ảnh chưa được lưu. Hãy thử lại hoặc nhấn Hủy để đóng.");
  async function saveChanges(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!user||busy)return;
+  if(!password&&!confirm&&photoUnsaved){
+   setError(photoUnsavedMessage());return;
+  }
   if(!password&&!confirm){if(!photoChanged)notice(t("Your profile is up to date.","Hồ sơ của bạn đã được cập nhật."),"info");close();return;}
   if(password.length<12||password!==confirm){setError(t("Use matching passwords of at least 12 characters.","Nhập mật khẩu trùng khớp, ít nhất 12 ký tự."));return;}
   setBusy("password");setError("");
@@ -159,7 +169,8 @@ function StaffProfileDialog({close}:{close:()=>void}){
    if(!active.current)return;
    if(!acknowledged)notice(t("Refresh to update the password reminder.","Hãy tải lại để cập nhật lời nhắc đổi mật khẩu."),"warning");
    window.dispatchEvent(new Event("gary-team-access-changed"));
-   close();
+   if(photoUnsaved)setError(photoUnsavedMessage());
+   else close();
   }catch{if(active.current)setError(t("Couldn’t confirm the password change. Reconnect and check your account before retrying.","Chưa xác nhận được mật khẩu mới. Hãy kết nối lại và kiểm tra tài khoản trước khi thử lại."));}
   finally{if(active.current)setBusy("");}
  }
@@ -189,7 +200,7 @@ function StaffProfileDialog({close}:{close:()=>void}){
      </div>
      <div className="profile-avatar-actions">
       <button id="profile-avatar-save" type="button" className="button button-small" data-button-variant="save">{t("Save picture","Lưu ảnh")}</button>
-      <button id="profile-avatar-cancel" type="button" className="button button-outline button-small" data-button-variant="cancel">{t("Cancel crop","Hủy cắt ảnh")}</button>
+      <button id="profile-avatar-cancel" type="button" className="button button-outline button-small" data-button-variant="cancel" onClick={()=>{setPhotoUnsaved(false);setError("");}}>{t("Cancel crop","Hủy cắt ảnh")}</button>
      </div>
     </div>
     <p id="profile-avatar-feedback" className="form-error" role="alert"/>

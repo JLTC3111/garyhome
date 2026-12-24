@@ -15,7 +15,7 @@ import { RentalPropertyFields } from "./rental-property-fields";
 import { AMENITIES, RENTAL_TYPES, isPublicRental, typeLabel, listingCode } from "@/lib/rentals";
 import { SelectField } from "./select-field";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, Save, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, Save, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images, RotateCcw } from "lucide-react";
 import { StudioShell } from "./studio-sidebar";
 import { useSite } from "./site-context";
 import { browserBackendConfig } from "@/lib/browser-client";
@@ -88,11 +88,16 @@ const amenityOptions=Object.keys(AMENITIES);
 const emptyProperty=():Property=>({id:crypto.randomUUID(),slug:"",title_en:"",title_vi:"",description_en:"",description_vi:"",district_slug:"tay-ho",address:"",price:null,price_max:null,price_vnd:null,price_vnd_max:null,currency:"USD",listing_type:"rent",property_type:"Apartment",bedrooms:1,bathrooms:null,area_sqm:null,amenities:[],images:[],featured:false,status:"draft",availability:"on_request",source_url:null,sort_order:100,created_at:new Date().toISOString(),updated_at:new Date().toISOString()});
 
 export function AdminPage({previewId}:{previewId?:string}={}) {
-  const {user,editor,demo,sessionResolved,sessionPhase}=useSite();
+  const {user,editor,demo,sessionResolved,sessionPhase,staffAccessRevoked,signOuts}=useSite();
+  // Keep a staff member's drafts while an interrupted session shows the sign-in
+  // form. A chosen sign-out, lost access or another account starts afresh.
+  const [keptFor,setKeptFor]=useState<string|null>(null);
+  const account=demo?null:user&&editor?user.id:staffAccessRevoked||user&&user.id!==keptFor?null:keptFor;
+  if(account!==keptFor)setKeptFor(account);
   if(previewId&&!demo&&user&&editor&&sessionResolved&&sessionPhase==="ready"){
     return <StaffListingPreview key={`${user.id}:${previewId}`} listingId={previewId}/>;
   }
-  const workspace=demo?"preview":user&&editor?user.id:"signed-out";
+  const workspace=demo?"preview":account?`${account}:${signOuts}`:"signed-out";
   return <AdminWorkspace key={workspace}/>;
 }
 
@@ -135,14 +140,20 @@ function AdminWorkspace() {
     currentAccount.current=user?.id;
     return ()=>{currentAccount.current=undefined;};
   },[user?.id]);
-  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [authBusy,setAuthBusy]=useState(false);const [resetMode,setResetMode]=useState(false);
-  const accountId=user?.id;
-  const gallery=useListingGalleryCheckpoint(!demo&&editor?accountId:undefined,editing,editorTask);
   const [photoTransfer,setPhotoTransfer]=useState(false);
-  const propertySaveFlight=useRef(false);
-  const detailFlight=useRef<AbortController|null>(null);
   const [openingProperty,setOpeningProperty]=useState<string|null>(null);
   const [mediaFilenames,setMediaFilenames]=useState<Record<string,Property["image_filenames"]>>({});
+  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [authBusy,setAuthBusy]=useState(false);const [resetMode,setResetMode]=useState(false);
+  const accountId=user?.id;
+  const [seenAccount,setSeenAccount]=useState(accountId);
+  if(seenAccount!==accountId){
+    // Interrupted work can’t finish. Listing edits reopen from their recovery copy.
+    setSeenAccount(accountId);setEditing(null);setNewPropertyId(null);setPendingDelete(null);setDeleteError("");
+    setPhotoTransfer(false);setOpeningProperty(null);setMediaFilenames({});setError("");
+  }
+  const gallery=useListingGalleryCheckpoint(!demo&&editor?accountId:undefined,editing,editorTask);
+  const propertySaveFlight=useRef(false);
+  const detailFlight=useRef<AbortController|null>(null);
   useEffect(()=>()=>{detailFlight.current?.abort();detailFlight.current=null;},[accountId]);
   useEffect(()=>{
     if(tab!=="media"||demo||!accountId||!editor||!workspaceReady)return;
@@ -652,7 +663,7 @@ function AdminWorkspace() {
   {!demo&&site.staffRole==="owner" ? <StorageMediaManagement key={accountId}
     latest={latestDeletion} visible={tab==="properties"} recovery={galleryRecovery} unsavedCount={gallery.entries.length}
     onListingRestored={()=>{void refresh().catch(()=>{});}}/> :
-    tab==="properties"&&galleryRecovery&&<StorageMediaPanel key={accountId} count={gallery.entries.length}>{galleryRecovery}</StorageMediaPanel>}
+    tab==="properties"&&galleryRecovery&&<StorageMediaPanel key={accountId} count={gallery.entries.length} title={site.t("Continue unsaved work","Tiếp tục phần chưa lưu")} icon={RotateCcw}>{galleryRecovery}</StorageMediaPanel>}
   {tab==="properties"&&<section className="admin-panel"><div className="admin-table-tools listing-search-tools"><label><Search size={17}/><input placeholder={text("Search an ID, title or address…")} value={query} onChange={e=>setQuery(e.target.value)}/></label></div><div className="admin-table-scroll"><table className="admin-table admin-table--listings"><thead><tr><th>{text("Property")}</th><th>{text("Neighbourhood")}</th><th aria-sort={priceSort==="low"?"ascending":priceSort==="high"?"descending":"none"}><span className="listing-column-label">{text("Price")}<ListingPriceFilter sort={priceSort} min={priceMin} max={priceMax} currency={site.currency} onSort={setPriceSort} onMin={setPriceMin} onMax={setPriceMax} onReset={()=>{setPriceSort("");setPriceMin("");setPriceMax("");}} text={text}/></span></th><th><span className="listing-column-label">{text("Status")}<ListingStatusFilter status={status} onStatus={setStatus} text={text}/></span></th><th>{text("Created")}</th><th>{text("Posted by")}</th><th>{text("Actions")}</th></tr></thead><tbody>{filtered.map(p=>{
     const created=listingCreationTime(posting.records[p.id]?.created_at||p.created_at,language);
     const title=language==="vi"?p.title_vi||p.title_en:p.title_en;

@@ -10,3 +10,13 @@ The photos in `public/images` and `public/vinhomes_affiliation` can be served fr
 6. When every file matches, set `NEXT_PUBLIC_ASSET_ORIGIN` to that address in Netlify for Production, and deploy again.
 
 After adding or changing a photo, repeat steps 4 and 5 before deploying. Give a changed photo a new file name.
+
+# Listing photos and videos on a custom domain
+
+Listing files are in `garyhome-r2-production`. Their saved addresses use its `r2.dev` address. `NEXT_PUBLIC_LISTING_MEDIA_ORIGIN` changes only the address visitors load, so saved listings, drafts and cleanup records keep working.
+
+1. In Cloudflare, connect `listing-media.garyagency.com` to `garyhome-r2-production` and wait for **Active**. Never connect a domain to the `-drafts` or `-deletion` buckets.
+2. Open one published listing photo with its `r2.dev` host replaced by the new domain. It must show the photo.
+3. Set `NEXT_PUBLIC_LISTING_MEDIA_ORIGIN=https://listing-media.garyagency.com` in Netlify for Production and deploy again.
+
+Keep `R2_PUBLIC_ORIGIN_PRODUCTION` unchanged, and leave the bucket's `r2.dev` address on: it is the saved identity of every file, and older shared links use it. To switch back, remove the new setting and deploy.

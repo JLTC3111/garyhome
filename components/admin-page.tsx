@@ -40,7 +40,7 @@ import { PropertyPhotoGrid } from "./property-photo-grid";
 import { addImageFilename, imageFilename, imageFilenameKey, imageOriginalFilename, pruneImageFilenames } from "@/lib/image-filenames";
 import { contentAssets } from "@/lib/content-assets";
 import { isConflictResponse } from "@/lib/conflict-response";
-import { firstPageCount, readAllRows } from "@/lib/pagination";
+import { readStudioListings, type StudioListings } from "@/lib/studio-catalogue";
 import { photoMetadata, pruneImageMetadata, type PhotoMetadata } from "@/lib/image-metadata";
 import { ListingPhotoUploadStatus, type ListingPhotoUploadProgress } from "./listing-upload-status";
 import { useListingGalleryCheckpoint } from "./use-listing-gallery-checkpoint";
@@ -154,13 +154,13 @@ function AdminWorkspace() {
   const gallery=useListingGalleryCheckpoint(!demo&&editor?accountId:undefined,editing,editorTask);
   const propertySaveFlight=useRef(false);
   const detailFlight=useRef<AbortController|null>(null);
-  useEffect(()=>()=>{detailFlight.current?.abort();detailFlight.current=null;},[accountId]);
+  const filenameRows=useRef<StudioListings>(new Map());
+  useEffect(()=>()=>{detailFlight.current?.abort();detailFlight.current=null;filenameRows.current=new Map();},[accountId]);
   useEffect(()=>{
     if(tab!=="media"||demo||!accountId||!editor||!workspaceReady)return;
     let active=true;
-    void editorTask((db,signal)=>readAllRows((from,to)=>db.from("properties")
-      .select("id,image_filenames",firstPageCount(from)).order("id").range(from,to).abortSignal(signal)))
-      .then(rows=>{if(active)setMediaFilenames(Object.fromEntries(rows.map(row=>[row.id,row.image_filenames])));})
+    void editorTask((db,signal)=>readStudioListings(db,"id,updated_at,image_filenames",filenameRows.current,signal))
+      .then(rows=>{if(!active)return;filenameRows.current=rows;setMediaFilenames(Object.fromEntries([...rows].map(([id,row])=>[id,row.image_filenames])));})
       .catch(()=>{if(active)setMediaFilenames({});});
     return()=>{active=false;};
   },[tab,demo,accountId,editor,workspaceReady,editorTask]);

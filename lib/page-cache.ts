@@ -1,12 +1,17 @@
 import { BLOCKED_CRAWLER_PATTERN } from "./crawlers.ts";
 import { CURRENCY_COOKIE } from "./currency.ts";
 
+/** A minute in browsers and on the CDN. The CDN may show an older copy while it fetches a new one. */
+export const sharedCopy = {
+  "Cache-Control": "public, max-age=60",
+  "Netlify-CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=300, durable",
+};
+
 // Public pages depend only on their address and the currency cookie, so visitors can
 // share a copy. Account, enquiry and staff pages have no /en or /vi address and are
 // never stored. Other hosts are left out because staff links differ on previews.
 const headers = [
-  { key: "Cache-Control", value: "public, max-age=60" },
-  { key: "Netlify-CDN-Cache-Control", value: "public, s-maxage=60, stale-while-revalidate=300, durable" },
+  ...Object.entries(sharedCopy).map(([key, value]) => ({ key, value })),
   { key: "Netlify-Vary", value: `query,cookie=${CURRENCY_COOKIE}` },
 ];
 const has = [{ type: "host" as const, value: "www.garyhome.vn" }];

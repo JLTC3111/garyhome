@@ -3,7 +3,7 @@ import type { Content, FeedbackProperty, Property } from "./types";
 import { assetPath, contentAssets, listingAssets } from "./content-assets.ts";
 import { LISTING_CARD_COLUMNS, listingCard } from "./listing-parts.ts";
 import { propertyOrders } from "./property-order.ts";
-import { request } from "./requests.ts";
+import { fetchWithDeadline, request } from "./requests.ts";
 import { firstPageCount, readAllRows } from "./pagination.ts";
 import { unlocalizedPath } from "./localized-routes.ts";
 
@@ -70,6 +70,14 @@ function readActivities(db: SupabaseClient, signal: AbortSignal) {
 }
 function readOrders(db: SupabaseClient, signal: AbortSignal) {
   return list("property_display_orders", (from,to) => db.from("property_display_orders").select("scope,property_ids",firstPageCount(from)).order("scope").range(from,to).abortSignal(signal));
+}
+
+/** What a page shows, from the copy this site shares between visitors. Takes a publicContentPath. */
+export async function readSharedContent(path: string, signal: AbortSignal): Promise<Content> {
+  const response = await fetchWithDeadline("/api/content" + (path === "/" ? "" : path), { credentials: "omit", signal }, 8000);
+  const content = response.ok ? (await response.json() as { content?: Content }).content : undefined;
+  if (!content?.settings || !Array.isArray(content.properties)) throw new ContentReadError("site", response.status, "UNAVAILABLE");
+  return content;
 }
 
 /** Keep listings from an earlier page in this visit and read only what the next page adds. */

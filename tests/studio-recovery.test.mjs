@@ -1,4 +1,5 @@
 import { staffPasswordReminderRemaining } from '../lib/password-actions.ts';
+import { STUDIO_PROPERTY_FIELDS } from '../lib/studio-catalogue.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -114,6 +115,12 @@ async function harness(t, options={}){
    if(backend.landlordFinalError)return Response.json({error:'connection'},{status:503});return Response.json({ok:true,id:'test-submission'},{status:201});
   }
   if(String(input)==='/api/exchange-rate')return Response.json({rate:backend.exchangeRate});
+  if(String(input)==='/catalogue/rows.json'){
+   backend.siteFileReads=(backend.siteFileReads??0)+1;
+   if(options.siteFileFails)return Response.json({error:'unavailable'},{status:503});
+   // The site's own copy of the published homes, from before this test changed anything.
+   return Response.json(fixture.properties.map(row=>Object.fromEntries(STUDIO_PROPERTY_FIELDS.split(',').map(field=>[field,row[field]??null]))));
+  }
   if(String(input)==='/api/enquiries'){backend.enquiryPosts??=[];const headers=new Headers(init.headers);backend.enquiryPosts.push({data:JSON.parse(init.body),headers});const id='90000000-0000-4000-8000-000000000001';return Response.json({ok:true,enquiry_id:id,...(headers.has('authorization')?{}:{guest:{id,token:'0'.repeat(64),reference:'GH-FIXTURE'}})},{status:201});}
   if(String(input)==='/api/enquiries/chat')return Response.json(init?.method==='POST'?{conversations:[]}:{available_count:0,within_hours:true,server_time:new Date().toISOString(),available_until:null});
   if(String(input).endsWith('/auth/v1/user')){backend.passwordCalls.push({headers:new Headers(init.headers),body:JSON.parse(init.body)});return backend.passwordError?Response.json({message:'Auth unavailable'},{status:503}):Response.json({});}
@@ -123,6 +130,15 @@ async function harness(t, options={}){
  let session=options.guest?null:authSession(options.teamBackend?.owner.id??(options.customer?'customer':'owner')),callback;
  let pathname=options.path??(options.customer?'/account':'/admin'),sessionReads=0;
  const backend={exchangeRate:Object.hasOwn(options,'exchangeRate')?options.exchangeRate:currencyTestRate,role:options.role??(options.customer||options.guest?null:'owner'),roleError:false,readErrors:new Map(Object.entries(options.readErrors??{})),pending:new Map(),writes:new Map(),writeErrors:new Map(),upload:null,rows:{editorial_articles:structuredClone(fixture.editorial),enquiries:[],customer_profiles:[],customer_records:[],saved_homes:[],portal_guides:JSON.parse(fs.readFileSync(path.join(base,'data/portal-guides.json'),'utf8')).map(row=>({...row,created_at:'2026-10-28T00:00:00Z',updated_at:'2026-10-28T00:00:00Z'})),portal_guide_files:[]},calls:[],publicCalls:[],publicError:options.publicError??false,publicPending:options.publicPending,publicRows:structuredClone(options.publicContent??fixture),sessionRead:options.authPending,authCalls:[],passwordCalls:[],navigation:[],rpcCalls:[],rpcPending:new Map(),teamCalls:[],teamRows:[{user_id:'owner',display_name:'Project Owner',email:'owner@protonmail.com',role:'owner',active:true,confirmed:true}]};
+ // Like the database trigger, any change to a listing moves its updated_at forward.
+ let listingRows;
+ Object.defineProperty(backend.rows,'properties',{enumerable:true,get:()=>listingRows,set(next){
+  const before=new Map((listingRows??fixture.properties).map(row=>[row.id,row]));
+  listingRows=next.map(row=>{
+   const old=before.get(row.id);
+   return old&&old.updated_at===row.updated_at&&JSON.stringify(old)!==JSON.stringify(row)?{...row,updated_at:new Date(Date.parse(old.updated_at)+1).toISOString()}:row;
+  });
+ }});
  if(options.staffProperties)backend.rows.properties=structuredClone(options.staffProperties);
  const publicClient={from(table){
   const filters={},query={};let range;
@@ -236,7 +252,7 @@ async function harness(t, options={}){
     if(Array.isArray(rows)&&filters.user_id)rows=rows.filter(row=>row.user_id===filters.user_id);
     if(table==='properties'&&filters.listing_code)rows=rows.filter(row=>row.listing_code===filters.listing_code);
     if(table==='properties'&&filters.slug)rows=rows.filter(row=>row.slug===filters.slug);
-    if(table==='properties'&&filters.id)rows=rows.filter(row=>row.id===filters.id);
+    if(table==='properties'&&filters.id)rows=rows.filter(row=>[filters.id].flat().includes(row.id));
     if(table==='portal_guides'||table==='portal_guide_files')rows=rows.filter(row=>Object.entries(filters).every(([key,value])=>Array.isArray(value)?value.includes(row[key]):row[key]===value));
     if(single&&Array.isArray(rows))rows=rows[0]??null;
     const value=table==='team_members'?{data:backend.role?{role:backend.role}:null,error:backend.roleError?new Error('Offline'):null}:table==='site_settings'?{data:structuredClone(fixture.settings),error:null}:{data:writing?(table==='properties'&&writeMethod==='insert'?{...payload,listing_code:payload.listing_code||'GH-900001'}:payload):rows,error:null};
@@ -1017,6 +1033,50 @@ test('Studio reads each dataset once and keeps one filtered profile subscription
  assert.equal(h.site.editor,false);
  assert.equal(h.site.studioDataReady,false);
  assert.equal(subscriptions[0].removed,true);
+});
+
+test('Studio downloads only the listings that changed, and another account starts afresh',async t=>{
+ const h=await harness(t),{backend}=h,[edited,removed,...others]=structuredClone(fixture.properties);
+ const reads=async run=>{backend.selects.length=0;await act(async()=>{await run();await delay(5);});return listings();};
+ const listings=()=>backend.selects.filter(read=>read.table==='properties').map(read=>[read.columns===STUDIO_PROPERTY_FIELDS?'complete':read.columns,read.filters.id??'every listing']);
+ const shown=id=>h.site.content.properties.find(row=>row.id===id);
+ assert.deepEqual(listings(),[['id,updated_at','every listing']],'the published homes came from this site');
+ assert.deepEqual(h.site.content.properties.map(row=>row.id),fixture.properties.map(row=>row.id));
+
+ backend.rows.properties=[{...edited,price:4321},...others,{...removed,id:'new-draft',slug:'new-draft',status:'draft'}];
+ assert.deepEqual(await reads(()=>h.site.refresh()),[['id,updated_at','every listing'],['complete',[edited.id,'new-draft']]]);
+ assert.equal(shown(edited.id).price,4321);assert.equal(shown(removed.id),undefined);assert.equal(shown('new-draft').status,'draft');
+ assert.deepEqual(await reads(()=>h.site.refresh()),[['id,updated_at','every listing']]);
+ assert.equal(backend.siteFileReads,1);
+
+ await h.emit(null);assert.equal(shown('new-draft'),undefined);
+ const next=await reads(()=>h.emit(authSession('another-editor')));
+ assert.equal(backend.siteFileReads,2,'nothing is kept from the previous account');
+ assert.deepEqual(next,[['id,updated_at','every listing'],['complete',[edited.id,'new-draft']]]);
+ assert.equal(shown(edited.id).price,4321);
+});
+
+test('Studio opens with every listing when the site file is unavailable',async t=>{
+ const draft={...structuredClone(fixture.properties[0]),id:'private-draft',status:'draft'};
+ const h=await harness(t,{siteFileFails:true,staffProperties:[...fixture.properties,draft]});
+ assert.equal(h.site.studioDataReady,true);
+ assert.deepEqual(h.site.content.properties.map(row=>row.id),[...fixture.properties.map(row=>row.id),draft.id]);
+ assert.deepEqual(h.backend.selects.filter(read=>read.table==='properties').map(read=>read.columns),['id,updated_at',STUDIO_PROPERTY_FIELDS]);
+});
+
+test('the media library reads photo names once, then only for listings that changed',async t=>{
+ const src='https://media.example/storage/v1/object/public/property-media/properties/names/front.jpg',named=name=>fixture.properties.map((row,n)=>n?row:{...row,images:[src],image_filenames:{[src]:name}});
+ const h=await harness(t,{staffProperties:named('Front door.JPG')});
+ const open=async tab=>{h.backend.selects.length=0;await act(async()=>{h.renderer.root.findByProps({className:'activity-tabs listing-workspace-tabs'}).findAllByType('button').find(node=>node.children.includes(tab)).props.onClick();await delay(10);});return h.backend.selects.filter(read=>read.table==='properties').map(read=>[read.columns,read.filters.id??'every listing']);};
+ const names=()=>h.renderer.root.findAllByProps({className:'media-filename'}).map(node=>node.children.join(''));
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ assert.deepEqual(await open('Media library'),[['id,updated_at','every listing'],['id,updated_at,image_filenames','every listing']]);
+ assert.ok(names().some(name=>/front door/i.test(name)));
+ await open('Listings');assert.deepEqual(await open('Media library'),[['id,updated_at','every listing']]);
+ assert.ok(names().some(name=>/front door/i.test(name)));
+ await open('Listings');h.backend.rows.properties=named('Garden.JPG');
+ assert.deepEqual(await open('Media library'),[['id,updated_at','every listing'],['id,updated_at,image_filenames',[fixture.properties[0].id]]]);
+ assert.ok(names().some(name=>/garden/i.test(name)));
 });
 
 test('public listing recovery does not wait for a stalled login session',async t=>{

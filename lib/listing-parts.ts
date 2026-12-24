@@ -7,6 +7,8 @@ import type { Content, Property, PropertyOrderScope } from "./types";
 // separate files whose address changes with their content, so browsers can keep them.
 export const LISTING_PARTS = ["photos", "text"] as const;
 export type ListingPart = (typeof LISTING_PARTS)[number];
+/** Studio also starts from "rows": every published listing with the fields Studio lists. No page names it. */
+export type ListingFile = ListingPart | "rows";
 
 const searchText = ["overview_en", "overview_vi", "location_en", "location_vi", "description_en", "description_vi"] as const;
 // Only listing details and Studio show these. Both read complete rows.
@@ -19,12 +21,12 @@ export const LISTING_CARD_COLUMNS = "id,slug,title_en,title_vi,listing_code,auth
   + "district_slug,address,price,price_max,currency,price_vnd,price_vnd_max,listing_type,property_type,bedrooms,bathrooms,"
   + "area_sqm,amenities,images,featured,status,availability,published_at,sort_order,created_at,updated_at";
 
-export function listingPartUrl(part: ListingPart, version?: string) {
+export function listingPartUrl(part: ListingFile, version?: string) {
   return `/catalogue/${part}${version ? `-${version}` : ""}.json`;
 }
-export function readListingPartUrl(file: string): { part: ListingPart; version?: string } | null {
-  const match = /^(photos|text)(?:-([0-9a-f]{16}))?\.json$/.exec(file);
-  return match ? { part: match[1] as ListingPart, version: match[2] } : null;
+export function readListingPartUrl(file: string): { part: ListingFile; version?: string } | null {
+  const match = /^(photos|text|rows)(?:-([0-9a-f]{16}))?\.json$/.exec(file);
+  return match ? { part: match[1] as ListingFile, version: match[2] } : null;
 }
 
 export function listingCard(property: Property): Property {

@@ -1,13 +1,14 @@
 import { listingPartFile, type ListingPartFile } from "@/lib/listing-part-files";
-import { listingPartUrl, readListingPartUrl, type ListingPart } from "@/lib/listing-parts";
+import { listingPartUrl, readListingPartUrl, type ListingFile } from "@/lib/listing-parts";
 import { publicSupabase, publishedListings } from "@/lib/server";
 
-// Photos and long text for the listing pages. A versioned address never changes its
-// content, so browsers and the CDN keep it. This stays outside /api, which crawlers skip.
+// Photos and long text for the listing pages, and the published rows Studio starts from.
+// A versioned address never changes its content, so browsers and the CDN keep it. This
+// stays outside /api, which crawlers skip.
 const headers = { "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" };
-const copies = new Map<ListingPart, { at: number; file: Promise<ListingPartFile> }>();
+const copies = new Map<ListingFile, { at: number; file: Promise<ListingPartFile> }>();
 
-async function currentFile(db: NonNullable<ReturnType<typeof publicSupabase>>, part: ListingPart, version?: string) {
+async function currentFile(db: NonNullable<ReturnType<typeof publicSupabase>>, part: ListingFile, version?: string) {
   const held = copies.get(part), age = held ? Date.now() - held.at : Infinity;
   if (held && age < 60_000) {
     const file = await held.file;

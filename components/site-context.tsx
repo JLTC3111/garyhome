@@ -14,7 +14,7 @@ import { studioText } from "@/lib/studio-i18n";
 import { browserClient, publicBrowserClient } from "@/lib/browser-client";
 import type { R2ListingPhotoConfig } from "@/lib/r2-listing-photo-config";
 import { watchHomeSessionStorage } from "@/lib/home-session-bridge";
-import { completeListingPage, coversListingPage, isListingPage, publicContentPath, readPublishedContent } from "@/lib/public-content";
+import { completeListingPage, coversListingPage, isListingPage, publicContentPath, readPublishedContent, readSharedContent } from "@/lib/public-content";
 import { installRecoveryEvents } from "@/lib/recovery-events";
 import { fetchWithDeadline, request } from "@/lib/requests";
 import { SessionRecovery, type SessionPhase, type SessionState } from "@/lib/session-recovery";
@@ -22,7 +22,7 @@ import { customerError, loadStudioEnquiries } from "@/lib/customer-data";
 import { contentAssets } from "@/lib/content-assets";
 import { propertyOrders } from "@/lib/property-order";
 import { firstPageCount, readAllRows } from "@/lib/pagination";
-import { STUDIO_PROPERTY_FIELDS, STUDIO_REFRESH_AGE_MS } from "@/lib/studio-catalogue";
+import { readPublishedRows, readStudioListings, STUDIO_PROPERTY_FIELDS, STUDIO_REFRESH_AGE_MS, type StudioListings } from "@/lib/studio-catalogue";
 import { readBrowserFavourites,claimBrowserFavourites,acknowledgeBrowserFavourites,releaseBrowserFavouriteClaim } from "@/lib/favourites";
 import { isPublicRental } from "@/lib/rentals";
 import { HOME_PORTAL_ORIGINS } from "@/lib/site-origin";
@@ -164,12 +164,15 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const connectRef = useRef<() => Promise<void>>(async () => {});
   const studioRouteRef = useRef(studioRoute);
   const refreshedAt = useRef<number | null>(null);
+  const studioListings = useRef<StudioListings | null>(null);
+  const leftStudio = useRef(false);
   const refreshFlight = useRef<{ generation: number; promise: Promise<void>; controller: AbortController } | null>(null);
   const profileFlight = useRef<{ recovery: SessionRecovery; generation: number; promise: Promise<void> } | null>(null);
   const clearStudio = useCallback(() => {
     refreshFlight.current?.controller.abort();
     refreshFlight.current = null;
     refreshedAt.current = null;
+    studioListings.current = null;
     updateStudioContent(null);
     updateEnquiries([]);
     setStudioDataReady(false);
@@ -177,7 +180,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   useLayoutEffect(() => {
     if (studioRouteRef.current === studioRoute) return;
     studioRouteRef.current = studioRoute;
-    if (!studioRoute) clearStudio();
+    if (!studioRoute) { leftStudio.current = true; clearStudio(); }
   }, [studioRoute, clearStudio]);
   const publicClientRef = useRef<SupabaseClient | null>(null);
   const publicPathRef = useRef(initial.contentPath);
@@ -273,8 +276,12 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     const promise = (async () => {
       try {
         const path = publicPathRef.current, held = reusableListings(heldListings.current, path);
+        // The shared copy can be a few minutes old. Someone who edited in Studio during this visit
+        // reads Supabase directly, and so does everyone while the site cannot answer.
+        const shared = held || !path || leftStudio.current ? null : await readSharedContent(path, controller.signal).catch(() => null);
+        controller.signal.throwIfAborted();
         const live = held && path ? await completeListingPage(db, held, path, controller.signal)
-          : await readPublishedContent(db, controller.signal, path, { cards: true });
+          : shared ?? await readPublishedContent(db, controller.signal, path, { cards: true });
         if (epoch !== publicContentEpoch.current || controller.signal.aborted || !publicContentNeeded.current || startedVersion !== publicVersion.current) return;
         if (isListingPage(path)) heldListings.current = { content: live, path, readAt: held?.readAt ?? Date.now() };
         initialRef.current = live;
@@ -328,11 +335,12 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     if (refreshFlight.current?.generation === generation) return refreshFlight.current.promise;
     if (background && refreshedAt.current !== null && Date.now() - refreshedAt.current < STUDIO_REFRESH_AGE_MS) return;
     const controller = new AbortController();
+    const heldRows = studioListings.current;
     const promise = (async () => {
-      const [p, n, s, a, act, e, orders, articles] = await request(deadline => {
+      const [listings, n, s, a, act, e, orders, articles] = await request(deadline => {
         const signal = AbortSignal.any([deadline, controller.signal]);
         return Promise.all([
-        readAllRows((from,to)=>db.from("properties").select(STUDIO_PROPERTY_FIELDS,firstPageCount(from)).order("sort_order").order("id").range(from,to).abortSignal(signal)),
+        readStudioListings(db,STUDIO_PROPERTY_FIELDS,heldRows??readPublishedRows(signal),signal),
         readAllRows((from,to)=>db.from("neighbourhoods").select("*",firstPageCount(from)).order("sort_order").order("slug").range(from,to).abortSignal(signal)),
         db.from("site_settings").select("*").eq("id", "main").abortSignal(signal).single(),
         readAllRows((from,to)=>db.from("listing_authors").select("*",firstPageCount(from)).order("sort_order").order("id").range(from,to).abortSignal(signal)),
@@ -341,13 +349,15 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
         readAllRows((from,to)=>db.from("property_display_orders").select("scope,property_ids",firstPageCount(from)).order("scope").range(from,to).abortSignal(signal)),
         readAllRows((from,to)=>db.from("editorial_articles").select("*",firstPageCount(from)).order("updated_at",{ascending:false}).order("id").range(from,to).abortSignal(signal)),
         ]);
-      });
+      // The first load can wait for the site's own file before it needs the usual time for Supabase.
+      }, heldRows ? 20000 : 30000);
       const current = sessionRef.current?.state;
       if (controller.signal.aborted || !studioRouteRef.current || current?.generation !== generation || !current.editor || current.user?.id !== state.user?.id) return;
+      studioListings.current = listings;
       if (s.error) throw new Error("Couldn’t load CMS data. Check your connection and editor permissions.");
       // A slow background read must not overwrite a save that completed meanwhile.
       if (startedVersion !== version.current) return;
-      updateStudioContent(contentAssets({ editorial:articles, properties: p, neighbourhoods: n, settings: s.data, authors:a,activities:act,propertyOrders:propertyOrders(orders) } as Content));
+      updateStudioContent(contentAssets({ editorial:articles, properties: [...listings.values()], neighbourhoods: n, settings: s.data, authors:a,activities:act,propertyOrders:propertyOrders(orders) } as Content));
       setBackendError(false);
       updateEnquiries(e);
       setStudioDataReady(true);

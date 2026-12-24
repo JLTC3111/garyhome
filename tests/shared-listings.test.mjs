@@ -1,5 +1,5 @@
-// Public pages must not download every listing again for each page. That read is large,
-// and it used up most of the Supabase egress allowance in December 2026.
+// Public pages, visitors' browsers and Studio must not download every listing again each time.
+// That read is large, and it used up most of the Supabase egress allowance in December 2026.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,6 +12,7 @@ import {createClient} from '@supabase/supabase-js';
 import {isListingPage,readPublishedContent} from '../lib/public-content.ts';
 import {listingPageContent} from '../lib/listing-part-files.ts';
 import {listingPartUrl} from '../lib/listing-parts.ts';
+import {readPublishedRows,readStudioListings,STUDIO_PROPERTY_FIELDS} from '../lib/studio-catalogue.ts';
 
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url);
 const pages=['/','/homes','/neighbourhoods','/saved','/cart','/account','/homes/home-7','/homes/home-59','/feedback','/sitemap.xml',undefined];
@@ -19,7 +20,8 @@ const home=(n,values={})=>({
  id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,slug:'home-'+n,listing_code:'GH-'+n,title_en:'Rental '+n,title_vi:'Nhà '+n,address:'Address '+n,
  district_slug:n%2?'tay-ho':'ba-dinh',price:500+n,currency:'USD',listing_type:'rent',property_type:'Apartment',status:'published',availability:'available',
  images:[0,1,2].map(i=>`https://media.example/${n}-${i}.webp`),image_metadata:{cover:{alt:'Alt '+n}},description_en:'Long description '+n,description_vi:'Mô tả dài '+n,
- overview_en:null,overview_vi:null,location_en:null,location_vi:null,sort_order:n,published_at:new Date(Date.UTC(2026,10,1,0,n)).toISOString(),
+ overview_en:null,overview_vi:null,location_en:null,location_vi:null,author_id:null,map_address:null,price_max:null,price_vnd:null,price_vnd_max:null,price_period:'month',
+ rental_term:null,bedrooms:1,bathrooms:1,area_sqm:50,amenities:[],video_url:null,featured:false,source_url:null,sort_order:n,published_at:new Date(Date.UTC(2026,10,1,0,n)).toISOString(),
  created_at:'2026-11-01T00:00:00+00:00',updated_at:`2026-12-01T00:00:00.${String(n+1).padStart(6,'0')}+00:00`,...values,
 });
 const tables={
@@ -27,21 +29,24 @@ const tables={
  property_display_orders:[{scope:'home',property_ids:[home(4).id]}],
 };
 
-/** An in-memory Data API that applies the same filters and ranges, and records each listings read. */
+/** An in-memory Data API that applies the same filters and ranges, and records each listings read.
+ *  Visitors read the published homes. Staff read the table behind them, which also has the hidden ones. */
 function backend(count){
- const api={homes:Array.from({length:count},(_,n)=>home(n)),reads:[],down:false};
+ const api={homes:Array.from({length:count},(_,n)=>home(n)),hidden:[],reads:[],staffReads:[],down:false,
+  table:()=>[...api.homes,...api.hidden].sort((a,b)=>a.sort_order-b.sort_order||a.id.localeCompare(b.id))};
  api.fetch=async input=>{
   const {pathname,searchParams:query}=new URL(input),table=pathname.split('/').at(-1);
   // The status Supabase returns once a project is restricted for going over its allowance.
   if(api.down)return Response.json({code:'402',message:'Restricted'},{status:402});
   if(table==='site_settings')return Response.json({id:'main',hero_image:''});
-  if(table!=='home_public_properties')return Response.json(Number(query.get('offset')||0)?[]:tables[table]);
+  if(table!=='home_public_properties'&&table!=='properties')return Response.json(Number(query.get('offset')||0)?[]:tables[table]);
   const value=name=>query.get(name)?.replace(/^n?eq\./,''),ids=/^in\.\((.*)\)$/.exec(query.get('id')??'')?.[1].split(',');
-  const found=api.homes.filter(row=>(!ids||ids.includes(row.id))&&!(query.get('id')?.startsWith('neq.')&&row.id===value('id'))
+  const found=(table==='properties'?api.table():api.homes).filter(row=>(!ids||ids.includes(row.id))&&!(query.get('id')?.startsWith('neq.')&&row.id===value('id'))
    &&(!query.has('slug')||row.slug===value('slug'))&&(!query.has('district_slug')||row.district_slug===value('district_slug')));
   if(query.get('order')==='updated_at.desc')found.sort((a,b)=>b.updated_at.localeCompare(a.updated_at));
   const offset=Number(query.get('offset')||0),rows=found.slice(offset,offset+Number(query.get('limit')||1000)),select=query.get('select');
-  api.reads.push([select,rows.length]);
+  if(table==='properties')api.staffReads.push([select===STUDIO_PROPERTY_FIELDS?'complete':select,rows.length]);
+  else api.reads.push([select,rows.length]);
   return Response.json(select==='*'?rows:rows.map(row=>Object.fromEntries(select.split(',').map(name=>[name,row[name]]))),
    {headers:{'Content-Range':`${offset}-${offset+rows.length-1}/${found.length}`}});
  };
@@ -85,8 +90,9 @@ function site(api,cache){
   vm.runInThisContext('(function(exports,require,module,process){'+code+'\n})',{filename:file})(loaded.exports,dependency,loaded,{env:{NODE_ENV:'production'}});
   return loaded.exports;
  }
- const {loadContent}=load('lib/server.ts'),{GET}=load('app/catalogue/[file]/route.ts');
- return {connect,load:loadContent,file:name=>GET(new Request('https://gary.example'+name),{params:Promise.resolve({file:name.split('/').at(-1)})})};
+ const {loadContent}=load('lib/server.ts'),{GET}=load('app/catalogue/[file]/route.ts'),content=load('app/api/content/[[...path]]/route.ts');
+ return {connect,load:loadContent,file:name=>GET(new Request('https://gary.example'+name),{params:Promise.resolve({file:name.split('/').at(-1)})}),
+  moveTo:page=>content.GET(new Request('https://gary.example/api/content'+page),{params:Promise.resolve(page==='/'?{}:{path:page.slice(1).split('/')})})};
 }
 // Starts just after the hour, so only a test that asks for it crosses into the next one.
 function clock(t){const real=Date.now;let now=Date.UTC(2026,11,25,4,1);Date.now=()=>now;t.after(()=>{Date.now=real;});return ms=>{now+=ms;};}
@@ -174,4 +180,88 @@ test('a failed read keeps the last listings on show and is tried again',async t=
  api.down=true;
  const cold=await site(api,sharedCache()).load('/homes');
  assert.equal(cold.error,true,'with no copy at all, the page reports that content is unavailable');assert.deepEqual(cold.content.properties,[]);
+});
+
+test('a visitor who moves to another page gets its content from the site, not from Supabase',async t=>{
+ const api=backend(120),server=site(api,sharedCache());
+ await server.load('/homes');api.reads.length=0;
+ for(const page of ['/','/homes','/neighbourhoods','/saved','/cart','/account','/homes/home-7','/homes/no-such-home','/feedback','/activities','/tips-and-news','/tips-and-news/a-guide','/shell']){
+  const response=await server.moveTo(page);
+  assert.equal(response.status,200,page);assert.equal(response.headers.get('cache-control'),'public, max-age=60');
+  assert.equal(response.headers.get('netlify-cdn-cache-control'),'public, s-maxage=60, stale-while-revalidate=300, durable');
+  assert.deepEqual(await response.json(),JSON.parse(JSON.stringify({content:(await server.load(page)).content})),page);
+ }
+ assert.deepEqual(api.reads,[],'no listing was downloaded again');
+ for(const page of ['/en/homes','/sitemap.xml','/admin','/homes/Not_A_Slug','/homes/home-7/','/nowhere']){
+  const refused=await server.moveTo(page);assert.equal(refused.status,404,page);assert.equal(refused.headers.get('cache-control'),'no-store');
+ }
+ api.down=true;t.mock.method(console,'warn',()=>{});
+ const failed=await site(api,sharedCache()).moveTo('/homes');
+ assert.equal(failed.status,503);assert.equal(failed.headers.get('cache-control'),'no-store','a failure must never be stored for other visitors');
+ assert.equal((await failed.json()).content,undefined);
+});
+
+/** Studio in a staff browser. Its session reads Supabase, and the published rows come from this site. */
+function studio(t,server,answer=async name=>{let file=await server.file(name);if(file.status===307)file=await server.file(file.headers.get('location'));return file;}){
+ const before=globalThis.fetch;globalThis.fetch=answer;t.after(()=>{globalThis.fetch=before;});
+ const {signal}=new AbortController();
+ return held=>readStudioListings(server.connect(),STUDIO_PROPERTY_FIELDS,held??readPublishedRows(signal),signal);
+}
+const listed=api=>api.table().map(row=>Object.fromEntries(STUDIO_PROPERTY_FIELDS.split(',').map(field=>[field,row[field]])));
+
+test('Studio downloads only drafts and listings that changed, and still shows every one in order',async t=>{
+ const api=backend(120),server=site(api,sharedCache()),read=studio(t,server),edited='2026-12-25T01:00:00+00:00';
+ api.hidden=[home(700,{status:'draft',sort_order:3}),home(701,{availability:'rented',sort_order:60})];
+ await server.load('/homes');
+ // Edited after the site made its copy, so the file still has the old price.
+ api.homes=api.homes.map((row,n)=>n===5?{...row,price:999,updated_at:edited}:row);
+ let rows=await read();
+ assert.deepEqual([...rows.values()],listed(api));
+ assert.deepEqual(api.staffReads,[['id,updated_at',122],['complete',3]]);
+
+ api.staffReads.length=0;rows=await read(rows);
+ assert.deepEqual([...rows.values()],listed(api));
+ assert.deepEqual(api.staffReads,[['id,updated_at',122]],'a refresh without changes downloads no listing');
+
+ // One listing moves to the top, one is hidden, one is deleted and one is new.
+ const [moved,hidden,,...others]=api.homes;
+ api.homes=[{...moved,sort_order:-1,updated_at:edited},...others,home(500,{updated_at:edited})];
+ api.hidden=[...api.hidden,{...hidden,status:'archived',updated_at:edited}];
+ api.staffReads.length=0;rows=await read(rows);
+ assert.deepEqual([...rows.values()],listed(api));
+ assert.deepEqual(api.staffReads,[['id,updated_at',122],['complete',3]]);
+ assert.equal(rows.has(home(2).id),false,'the deleted listing is gone');
+});
+
+test('Studio leaves out a listing deleted while it is reading',async t=>{
+ const api=backend(10),server=site(api,sharedCache()),read=studio(t,server),rows=await read(),fetch=api.fetch;
+ api.homes=api.homes.map((row,n)=>n===4?{...row,price:1,updated_at:'2026-12-25T01:00:00+00:00'}:row);
+ api.fetch=async input=>{const response=await fetch(input);if(new URL(input).searchParams.get('select')==='id,updated_at')api.homes=api.homes.filter((_,n)=>n!==4);return response;};
+ const later=site(api,sharedCache()),{signal}=new AbortController();
+ const next=await readStudioListings(later.connect(),STUDIO_PROPERTY_FIELDS,rows,signal);
+ assert.equal(next.size,9);assert.equal(next.has(home(4).id),false,'its old row must not come back');
+});
+
+test('Studio reads every listing from Supabase when the site cannot supply complete rows',async t=>{
+ const complete=row=>Object.fromEntries(STUDIO_PROPERTY_FIELDS.split(',').map(field=>[field,row[field]]));
+ const answers={
+  'an error':async()=>Response.json({error:'unavailable'},{status:503}),
+  'a page instead of data':async()=>new Response('<!DOCTYPE html>',{headers:{'content-type':'text/html'}}),
+  'an unexpected answer':async()=>Response.json({configured:true}),
+  'no listings':async()=>Response.json([]),
+  'a row without one of the fields':async()=>Response.json([complete(home(0)),{...complete(home(1)),video_url:undefined}]),
+  'no connection':async()=>{throw new TypeError('Failed to fetch');},
+ };
+ for(const [name,answer] of Object.entries(answers))await t.test(name,async sub=>{
+  const api=backend(60);api.hidden=[home(700,{status:'draft'})];
+  const rows=await studio(sub,site(api,sharedCache()),answer)();
+  assert.deepEqual([...rows.values()],listed(api));
+  assert.deepEqual(api.staffReads,[['id,updated_at',61],['complete',61]]);
+ });
+});
+
+test('the published view has every field Studio lists, so the site file can replace those rows',()=>{
+ const setup=fs.readFileSync(path.join(root,'supabase/setup.sql'),'utf8'),views=[...setup.matchAll(/create(?: or replace)? view public\.home_public_properties[^;]*?\bselect\s+([^;]*?)\s+from public\.properties\b/g)];
+ const columns=views.at(-1)[1].split(',').map(name=>name.trim());
+ assert.deepEqual(STUDIO_PROPERTY_FIELDS.split(',').filter(field=>!columns.includes(field)),[]);
 });

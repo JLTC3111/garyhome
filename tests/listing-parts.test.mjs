@@ -213,34 +213,54 @@ test('opening a home replaces its shortened row with the complete listing',async
  await mount(h(Probe));assert.equal(seen,saved);
 });
 
-test('moving between pages reuses downloaded listings, then renews them after five minutes or Studio',async t=>{
- const advance=clock(t),requests=[],browser=new EventTarget();let pathname='/en/homes',brokenTable='',current;
+test('moving between pages reuses downloaded listings, then renews them from the site after five minutes',async t=>{
+ const advance=clock(t),requests=[],asked=[],browser=new EventTarget();let pathname='/en/homes',brokenTable='',current,siteAnswer;
+ // The same content this site embeds in a page.
+ const published=async path=>{const live=await readPublishedContent(database(),undefined,path);return Response.json({content:['/','/homes'].includes(path)?listingPageContent(live,path):live});};
+ siteAnswer=published;
  browser.location=new URL(pathname,'https://www.garyhome.vn');browser.history={replaceState(){}};
  globals(t,{IS_REACT_ACT_ENVIRONMENT:true,window:browser,navigator:{onLine:true,language:'en-US'},localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
   document:Object.assign(new EventTarget(),{visibilityState:'visible',cookie:'',documentElement:{lang:'en',dataset:{}}}),
-  fetch:async url=>{assert.equal(String(url),'/api/config');return Response.json({configured:true,url:'https://listing-parts-test.invalid',publishableKey:'sb_publishable_test'});}});
+  fetch:async url=>{
+   if(String(url).startsWith('/api/content')){asked.push(String(url));return siteAnswer(String(url).slice('/api/content'.length)||'/');}
+   assert.equal(String(url),'/api/config');return Response.json({configured:true,url:'https://listing-parts-test.invalid',publishableKey:'sb_publishable_test'});
+  }});
  const {SiteProvider,useSite}=loader({'next/navigation':{usePathname:()=>pathname,useRouter:()=>({push(){},replace(){}})},'./form-validation':{FormValidationMessages:()=>null},'./swipe-toast':{SwipeToast:()=>null},
   './react-bits/lattice-loader':{LatticeLoader:()=>null},'@/lib/browser-client':{browserClient:()=>new Promise(()=>{}),publicBrowserClient:()=>database(requests,tables,table=>table===brokenTable)}})('components/site-context.tsx');
  const initial={content:listingPageContent(await readPublishedContent(database(),undefined,'/homes'),'/homes'),contentPath:'/homes',configured:true,error:false,publicPath:pathname,seedPreview:false,
   exchangeRate:{usdToVnd:25000,updatedAt:new Date().toISOString(),nextUpdateAt:new Date(Date.now()+86400000).toISOString()}};
  const Probe=()=>{current=useSite();return null;},view=()=>h(SiteProvider,{initial},h(Probe));
  const renderer=await mount(view());await settle();
- const go=async next=>{requests.length=0;pathname=next;browser.location=new URL(next,browser.location);await act(async()=>renderer.update(view()));const immediately=current.content.properties.length;await settle();return {immediately,read:requests.map(call=>call.table)};};
+ const go=async next=>{requests.length=0;asked.length=0;pathname=next;browser.location=new URL(next,browser.location);await act(async()=>renderer.update(view()));const immediately=current.content.properties.length;await settle();return {immediately,read:requests.map(call=>call.table),site:[...asked]};};
 
  assert.deepEqual(requests,[],'the page that just loaded is not read again');
- const detail=await go('/en/homes/home-3');assert.ok(detail.read.includes('home_public_properties'));
+ const detail=await go('/en/homes/home-3');assert.deepEqual([detail.site,detail.read],[['/api/content/homes/home-3'],[]],'the site answers, and Supabase is not asked');
  assert.equal(current.content.properties.find(row=>row.id==='home-3').description_en,'Long description 3');
- assert.deepEqual(await go('/en/homes'),{immediately:20,read:[]},'going back needs no download');
+ assert.deepEqual(await go('/en/homes'),{immediately:20,read:[],site:[]},'going back needs no download');
  assert.equal(current.content.listingParts.photos,initial.content.listingParts.photos);
  brokenTable='site_activities';assert.equal((await go('/vi')).immediately,20);assert.equal(current.backendError,true);assert.equal(current.content.properties.length,20);
  brokenTable='';await go('/vi/homes');assert.equal(current.backendError,false);
  const home=await go('/vi');assert.deepEqual([...new Set(home.read)],['site_activities'],'the home page adds only its activities');assert.equal(current.content.activities.length,1);
- for(const next of ['/vi/saved','/vi/neighbourhoods','/vi/homes','/vi'])assert.deepEqual(await go(next),{immediately:20,read:[]},next);
+ for(const next of ['/vi/saved','/vi/neighbourhoods','/vi/homes','/vi'])assert.deepEqual(await go(next),{immediately:20,read:[],site:[]},next);
  advance(5*60_000+1);
- const renewed=await go('/vi/homes');assert.ok(renewed.read.includes('home_public_properties'));
- assert.equal(requests.find(call=>call.table==='home_public_properties').select,LISTING_CARD_COLUMNS);
- await go('/admin');
- assert.ok((await go('/vi/homes')).read.includes('home_public_properties'),'edits made in Studio appear on the next public page');
+ const renewed=await go('/vi/homes');assert.deepEqual([renewed.site,renewed.read],[['/api/content/homes'],[]]);
+ assert.equal(current.content.properties.length,20);assert.equal(current.content.properties.at(-1).photo_count,3,'later cards still start with their cover');
+
+ // Supabase remains the way out when the site cannot answer.
+ for(const [name,answer] of Object.entries({
+  'an error':async()=>Response.json({error:'unavailable'},{status:503}),'a page instead of data':async()=>new Response('<!DOCTYPE html>'),
+  'an unexpected answer':async()=>Response.json({configured:true}),'no connection':async()=>{throw new TypeError('Failed to fetch');},
+ })){
+  siteAnswer=answer;advance(5*60_000+1);
+  const direct=await go(pathname==='/vi/homes'?'/vi/saved':'/vi/homes');
+  assert.equal(direct.site.length,1,name);assert.ok(direct.read.includes('home_public_properties'),name);
+  assert.equal(requests.find(call=>call.table==='home_public_properties').select,LISTING_CARD_COLUMNS);
+  assert.equal(current.backendError,false,name);assert.equal(current.content.properties.length,20,name);
+ }
+ siteAnswer=published;brokenTable='home_public_properties';advance(5*60_000+1);await go('/vi');
+ assert.equal(current.backendError,false,'the site alone is enough');
+ brokenTable='';await go('/admin');
+ const edited=await go('/vi/homes');assert.ok(edited.read.includes('home_public_properties'),'edits made in Studio appear on the next public page');assert.deepEqual(edited.site,[]);
  assert.equal(current.content.properties.length,20);
 });
 

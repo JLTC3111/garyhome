@@ -4,6 +4,7 @@ import { useDeferredValue, useId, useMemo, useRef, useState, useTransition } fro
 import { useRouter } from "next/navigation";
 import { ArrowRight, Search, SlidersHorizontal } from "lucide-react";
 import { useSite } from "./site-context";
+import { useSearchableListings } from "./use-listing-parts";
 import { SelectField } from "./select-field";
 import { Disclosure } from "./motion-primitives/disclosure";
 import { AMENITIES, amenityLabel, canonicalAmenity, propertyTitle, RENTAL_TYPES, typeLabel } from "@/lib/rentals";
@@ -47,14 +48,17 @@ function BudgetField({ budget, onChange }: { budget: SearchBudget; onChange: (ne
   </fieldset>;
 }
 
-function KeywordResults({ results, query, busy, id }: { results: Property[]; query: string; busy: boolean; id: string }) {
+function KeywordResults({ results, query, busy, pending, failed, id }: { results: Property[]; query: string; busy: boolean; pending: boolean; failed: boolean; id: string }) {
   const {t,language,content}=useSite();
   const terms=propertySearchTerms(query);
   const limit=4;
-  return <section className="rental-keyword-results" id={id} aria-label={t("Keyword matches","Kết quả theo từ khóa")} aria-busy={busy}>
-    <p role="status">{results.length
+  return <section className="rental-keyword-results" id={id} aria-label={t("Keyword matches","Kết quả theo từ khóa")} aria-busy={busy||pending}>
+    <p role="status">{pending
+      ? t("Checking listing descriptions…","Đang tìm trong phần mô tả…")
+      : results.length
       ? t(`${results.length} ${results.length===1?"matching rental":"matching rentals"}`,`${results.length} nhà cho thuê phù hợp`)
       : t("No rentals match these keywords and filters.","Không có nhà cho thuê phù hợp với từ khóa và bộ lọc.")}</p>
+    {failed&&<p className="rental-budget-note">{t("Full descriptions couldn’t be searched. These results match titles, areas and amenities.","Chưa thể tìm trong phần mô tả chi tiết. Kết quả này dựa trên tiêu đề, khu vực và tiện nghi.")}</p>}
     {results.length>0&&<ul>{results.slice(0,limit).map(property=>{
       const area=content.neighbourhoods.find(n=>n.slug===property.district_slug)?.name||property.address;
       const title=propertyTitle(property,language,area,false);
@@ -81,12 +85,14 @@ export function SearchForm({ compact = false, initial = {}, action = "/homes", s
   const [draft, setDraft] = useState<Filters>(() => ({ ...initial, currency: initial.min || initial.max ? currencyValue(initial.currency) : currency }));
   const [editedKeyword, setEditedKeyword] = useState(false);
   const deferred = useDeferredValue(draft);
+  // The descriptions download only once someone starts a keyword search.
+  const { listings, pending, failed } = useSearchableListings(content, editedKeyword ? draft.q || "" : "");
   const matches = useMemo(() => {
     if (!editedKeyword || !deferred.q?.trim()) return null;
     const filters = { ...deferred, ...budgetForCurrency(deferred, currency, exchangeRate) };
-    const properties = savedOnly ? content.properties.filter(property => saved.includes(property.id)) : content.properties;
+    const properties = savedOnly ? listings.filter(property => saved.includes(property.id)) : listings;
     return filterProperties(properties, filters, { currency, exchangeRate, neighbourhoods: content.neighbourhoods });
-  }, [editedKeyword, deferred, currency, exchangeRate, savedOnly, saved, content]);
+  }, [editedKeyword, deferred, currency, exchangeRate, savedOnly, saved, listings, content.neighbourhoods]);
   const budget = budgetForCurrency(draft, currency, exchangeRate);
   const changeBudget = (next: SearchBudget) => setDraft(previous => ({ ...previous, ...next }));
   const setFilter = (key: keyof Filters, value: string) => setDraft(previous => ({ ...previous, [key]: value }));
@@ -126,7 +132,7 @@ export function SearchForm({ compact = false, initial = {}, action = "/homes", s
           onChange={event => { setEditedKeyword(true); setFilter("q", event.target.value); }}
           placeholder={t("Street, area or amenity", "Đường, khu vực, tiện ích")}/>
       </label>
-      {showMatches && <KeywordResults results={matches} query={deferred.q || ""} busy={draft !== deferred || searching} id={`${id}-results`}/>}
+      {showMatches && <KeywordResults results={matches} query={deferred.q || ""} busy={draft !== deferred || searching} pending={pending} failed={failed} id={`${id}-results`}/>}
       <div className="rental-search-filters">
         <label><span>{t("District", "Khu vực")}</span><SelectField name="district" popupClassName="rental-search-popup" value={draft.district || ""} onValueChange={value => setFilter("district", value)} aria-label={t("District", "Khu vực")}>
           <option value="">{t("Any district", "Tất cả")}</option>{content.neighbourhoods.map(n => <option key={n.slug} value={n.slug}>{n.name}</option>)}

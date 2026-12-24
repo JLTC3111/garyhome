@@ -4,7 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { seed } from "./seed";
 import type { Content } from "./types";
 import { fetchWithDeadline } from "./requests";
-import { ContentReadError, readPublishedContent } from "./public-content";
+import { ContentReadError, isListingPage, readPublishedContent } from "./public-content";
+import { listingPageContent } from "./listing-part-files";
 import { unstable_cache } from "next/cache";
 
 function backendCredentials() {
@@ -68,7 +69,9 @@ export async function loadContent(scope?: string): Promise<{ content: Content; c
   try {
     // Only cache anonymous, published data. Throwing on a failed read keeps
     // transient backend failures and preview content out of the shared cache.
-    const content = await cachedPublicRead(["content", scope ?? "all"], () => readPublishedContent(db, undefined, scope));
+    const content = isListingPage(scope)
+      ? await cachedPublicRead(["listing-page", scope], async () => listingPageContent(await readPublishedContent(db, undefined, scope), scope))
+      : await cachedPublicRead(["content", scope ?? "all"], () => readPublishedContent(db, undefined, scope));
     return { content, configured: true, error: false };
   } catch (error) {
     // Log identifiers only: SDK error details can contain URLs and credentials.

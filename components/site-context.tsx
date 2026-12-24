@@ -13,7 +13,7 @@ import { studioText } from "@/lib/studio-i18n";
 import { browserClient, publicBrowserClient } from "@/lib/browser-client";
 import type { R2ListingPhotoConfig } from "@/lib/r2-listing-photo-config";
 import { watchHomeSessionStorage } from "@/lib/home-session-bridge";
-import { publicContentPath, readPublishedContent } from "@/lib/public-content";
+import { completeListingPage, coversListingPage, isListingPage, publicContentPath, readPublishedContent } from "@/lib/public-content";
 import { installRecoveryEvents } from "@/lib/recovery-events";
 import { fetchWithDeadline, request } from "@/lib/requests";
 import { SessionRecovery, type SessionPhase, type SessionState } from "@/lib/session-recovery";
@@ -27,6 +27,13 @@ import { isPublicRental } from "@/lib/rentals";
 import { HOME_PORTAL_ORIGINS } from "@/lib/site-origin";
 import { useStaffAvatarUrl } from "@/lib/staff-avatar-url";
 import type { StaffRole,StaffProfile } from "@/lib/staff";
+
+// Moving between pages reuses listings downloaded this recently instead of fetching them again.
+const LISTING_REUSE_MS = 5 * 60_000;
+type HeldListings = { content: Content; path: string; readAt: number };
+function reusableListings(held: HeldListings | null, path?: string) {
+  return held && isListingPage(path) && Date.now() - held.readAt < LISTING_REUSE_MS ? held : null;
+}
 
 type Update<T> = T | ((previous: T) => T);
 type SiteContext = {
@@ -173,6 +180,10 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const publicContentNeeded = useRef(initial.error);
   const publicContentEpoch = useRef(0);
   const publicContentFlight = useRef<{ promise: Promise<void>; controller: AbortController } | null>(null);
+  const heldListings = useRef<HeldListings | null>(null);
+  useEffect(() => {
+    if (initial.configured && !initial.error && isListingPage(initial.contentPath)) heldListings.current = { content: initial.content, path: initial.contentPath, readAt: Date.now() };
+  }, [initial.content, initial.configured, initial.error, initial.contentPath]);
   const activeUserId = user?.id;
   const ownStaffProfile = editor && staffProfile?.user_id === activeUserId ? staffProfile : null;
   const staffPhoto = useStaffAvatarUrl(client, activeUserId, ownStaffProfile?.avatar_path, ownStaffProfile?.avatar_bucket);
@@ -257,8 +268,11 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     setContentRecovering(true);
     const promise = (async () => {
       try {
-        const live = await readPublishedContent(db, controller.signal, publicPathRef.current);
+        const path = publicPathRef.current, held = reusableListings(heldListings.current, path);
+        const live = held && path ? await completeListingPage(db, held, path, controller.signal)
+          : await readPublishedContent(db, controller.signal, path, { cards: true });
         if (epoch !== publicContentEpoch.current || controller.signal.aborted || !publicContentNeeded.current || startedVersion !== publicVersion.current) return;
+        if (isListingPage(path)) heldListings.current = { content: live, path, readAt: held?.readAt ?? Date.now() };
         initialRef.current = live;
         publicContentNeeded.current = false;
         setBackendError(false);
@@ -277,7 +291,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pathname || !initial.configured || !initial.contentPath) return;
     const path = publicContentPath(pathname);
     if (path === publicPathRef.current) return;
@@ -286,8 +300,22 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     publicContentFlight.current?.controller.abort();
     publicContentFlight.current = null;
     publicContentNeeded.current = true;
+    // Staff expect their edits on the next public page, so listings read before Studio are not reused.
+    if (studioRoute) heldListings.current = null;
+    const held = reusableListings(heldListings.current, path);
+    if (held) {
+      initialRef.current = held.content;
+      // Restore the list before paint. Returning from a home must not flash that home's short list.
+      updateContent(held.content);
+      if (coversListingPage(held.path, path)) {
+        publicContentNeeded.current = false;
+        setBackendError(false);
+        setContentRecovering(false);
+        return;
+      }
+    }
     void recoverPublicContent();
-  }, [pathname, initial.configured, initial.contentPath, recoverPublicContent]);
+  }, [pathname, studioRoute, initial.configured, initial.contentPath, recoverPublicContent]);
 
   const refresh = useCallback(async (background = false) => {
     const db = clientRef.current, state = sessionRef.current?.state;

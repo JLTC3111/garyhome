@@ -1,4 +1,5 @@
 import photographs from "../data/neighbourhood-photos.json" with { type: "json" };
+import bundledImages from "../data/bundled-image-variants.json" with { type: "json" };
 import projects from "../data/vinhomes.json" with { type: "json" };
 import { isPublicRental } from "./rentals.ts";
 import type { Language, Neighbourhood, Property } from "./types";
@@ -23,11 +24,15 @@ export function browseAreas(neighbourhoods: Neighbourhood[], properties: Propert
   return areas;
 }
 
-// Use the small source for cards, while retaining high-resolution sources for guides.
+const smallerImages: Record<string, { url: string; width: number }[] | undefined> = bundledImages;
+
+// Offer small WebP copies first, while retaining the high-resolution source for very large screens.
 // CMS-uploaded replacements retain their own URL instead of using a stale local preview.
 export function areaPhotograph(image: string) {
-  const photo = photographs.find(item => item.image === image);
-  return photo ? { src: photo.preview, srcSet: `${photo.preview} ${photo.preview_width}w, ${photo.image} ${photo.width}w`, width: photo.width, height: photo.height } : { src: image, srcSet: undefined, width: 900, height: 650 };
+  const photo = photographs.find(item => item.image === image), copies = smallerImages[image];
+  const srcSet = copies?.map(copy => `${copy.url} ${copy.width}w`).join(", ");
+  if (!photo) return { src: copies?.at(-1)?.url ?? image, srcSet, width: 900, height: 650 };
+  return { src: photo.preview, srcSet: `${srcSet ?? `${photo.preview} ${photo.preview_width}w`}, ${photo.image} ${photo.width}w`, width: photo.width, height: photo.height };
 }
 
 export function areaEnquiry(slug: string | null, neighbourhoods: Neighbourhood[], language: Language) {

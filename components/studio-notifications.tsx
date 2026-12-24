@@ -1,5 +1,7 @@
 "use client";
 import { useCallback,useEffect,useId,useRef,useState,type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { SwipeToast } from "./swipe-toast";
 import { Bell,CheckCheck,ChevronDown,LoaderCircle,RefreshCw,X } from "lucide-react";
 import { useSite } from "./site-context";
 import { StaffAvatarImage } from "./staff-avatar-image";
@@ -8,11 +10,17 @@ import { notificationActions,type StudioNotification,type StudioCategory } from 
 
 export type StudioNotificationControls={unread:number;render:(afterSelect?:()=>void)=>ReactNode;dismiss:()=>void};
 
+type NotificationTarget=Pick<StudioNotification,"id"|"category"|"action"|"details"|"created_at">;
+const intakeActions=new Set(["enquiry.received","enquiry.chat_started"]);
+const intakeToastDuration=30000;
+
 export function StudioNotifications({navigate,embedded,children}:{
  navigate:(category:StudioCategory,recordId?:string)=>void;embedded:boolean;children:(controls:StudioNotificationControls)=>ReactNode;
 }){
  const {client,user,editorTask,t,language}=useSite();
  const userId=user?.id;
+ const [intakeAlerts,setIntakeAlerts]=useState<NotificationTarget[]>([]);
+ const delivered=useRef(new Set<string>()), pending=useRef(new Set<string>());
  const [disclosure,setDisclosure]=useState({embedded,open:false});
  const [items,setItems]=useState<StudioNotification[]>([]),[unread,setUnread]=useState(0),[loading,setLoading]=useState(true),[marking,setMarking]=useState(false),[failed,setFailed]=useState(false),[more,setMore]=useState(false);
  if(disclosure.embedded!==embedded)setDisclosure({embedded,open:false});
@@ -34,13 +42,22 @@ export function StudioNotifications({navigate,embedded,children}:{
   void read();
   const refresh=()=>void load();
   const refreshTeam=()=>window.dispatchEvent(new Event("gary-staff-directory-changed"));
+  const focus=()=>{if(!document.hidden)refresh();};
   const restore=(event:PageTransitionEvent)=>{if(event.persisted){refresh();refreshTeam();}};
   // The Realtime transport reconnects on restore. Read activity missed while cached.
   window.addEventListener("pageshow",restore);
+  document.addEventListener("visibilitychange",focus);
   window.addEventListener("gary-team-access-changed",refresh);
   let subscribed=false;
   const channel=typeof client.channel==="function"?client.channel("gary-studio-notifications-"+userId)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"studio_notifications"},({new:row})=>{
+      if(!active.current)return;
+      if(row.category==="enquiry"&&intakeActions.has(row.action)&&typeof row.id==="string"
+       &&typeof row.details?.record_id==="string"&&!delivered.current.has(row.id)){
+       delivered.current.add(row.id);
+       if(delivered.current.size>100)delivered.current.delete(delivered.current.values().next().value!);
+       setIntakeAlerts(previous=>[...previous.slice(-2),{id:row.id,category:"enquiry",action:row.action,details:row.details,created_at:row.created_at}]);
+      }
       refresh();
       // Accepting an invitation inserts the authorized membership in the same transaction.
       if(row.category==="team"&&(row.action==="team.created"||typeof row.action==="string"&&row.action.startsWith("team.invitation_")))refreshTeam();
@@ -51,6 +68,7 @@ export function StudioNotifications({navigate,embedded,children}:{
     }):null;
   return()=>{
    window.removeEventListener("pageshow",restore);
+   document.removeEventListener("visibilitychange",focus);
    window.removeEventListener("gary-team-access-changed",refresh);
    if(channel)void client.removeChannel(channel);
   };
@@ -64,12 +82,38 @@ export function StudioNotifications({navigate,embedded,children}:{
  },[dismiss,embedded,open]);
  async function markRead(){
   if(marking)return;setMarking(true);
-  try{const {error}=await editorTask((db,signal)=>db.rpc("mark_studio_notifications_read").abortSignal(signal));if(error)throw error;if(!active.current)return;
+  try{const {data,error}=await editorTask((db,signal)=>db.rpc("mark_studio_notifications_read").abortSignal(signal));if(error)throw error;if(!active.current)return;
    // Invalidate reads started before the write, then reconcile with the server.
    // A late read must not restore a stale unread badge after marking it read.
-   sequence.current++;setUnread(0);setItems(rows=>rows.map(row=>({...row,unread:false})));setFailed(false);void read();}
+   sequence.current++;
+   const cutoff=typeof data==="string"?Date.parse(data):Infinity;
+   setIntakeAlerts(previous=>previous.filter(alert=>Date.parse(alert.created_at)>cutoff));
+   setUnread(0);setItems(rows=>rows.map(row=>({...row,unread:false})));setFailed(false);void read();}
   catch{if(active.current)setFailed(true);}
   finally{if(active.current)setMarking(false);}
+ }
+ async function markOne(notificationId:string){
+  if(pending.current.has(notificationId))return;
+  pending.current.add(notificationId);
+  try{
+   const {data,error}=await editorTask((db,signal)=>db.rpc("mark_studio_notification_read",{target_notification:notificationId}).abortSignal(signal));
+   if(error||data!==true)throw error||new Error("Notification unavailable");
+   if(!active.current)return;
+   sequence.current++;
+   setItems(rows=>rows.map(row=>row.id===notificationId?{...row,unread:false}:row));
+   void read();
+  }catch{if(active.current)setFailed(true);}
+  finally{pending.current.delete(notificationId);}
+ }
+ function dismissAlert(notificationId:string){
+  setIntakeAlerts(previous=>previous.filter(alert=>alert.id!==notificationId));
+ }
+ function select(item:NotificationTarget,mark:boolean,afterSelect?:()=>void){
+  if(mark)void markOne(item.id);
+  dismissAlert(item.id);
+  dismiss();
+  if(afterSelect)afterSelect();else if(trigger.current?.getClientRects?.().length)trigger.current.focus();
+  navigate(item.category,item.category==="enquiry"&&typeof item.details.record_id==="string"?item.details.record_id:undefined);
  }
  const render=(afterSelect?:()=>void)=><div className={embedded?"studio-notifications studio-notifications--embedded":"studio-notifications"} ref={root} onKeyDown={event=>{
   if(!embedded||!open||event.key!=="Escape")return;
@@ -89,9 +133,16 @@ export function StudioNotifications({navigate,embedded,children}:{
  <div className="notification-toolbar"><button className="text-link" type="button" disabled={loading||marking} onClick={()=>void load()}><RefreshCw size={14}/>{t("Refresh","Tải lại")}</button><button className="text-link" type="button" disabled={!unread||loading||marking} onClick={()=>void markRead()}><CheckCheck size={15}/>{t("Mark all read","Đánh dấu đã đọc")}</button></div>
  {failed&&<p className="form-error" role="alert">{t("Couldn’t refresh activity. Reconnect and try again.","Chưa thể tải hoạt động. Kết nối lại rồi thử lại.")}</p>}
  {!items.length&&!loading&&!failed&&<p className="notification-empty">{t("New activity will appear here. Earlier actions are not recreated.","Hoạt động mới sẽ xuất hiện tại đây. Không tạo lại nhật ký cho các thao tác trước đây.")}</p>}
- <ul>{items.map(item=>{const roleName=(value:string)=>t(value==="owner"?"Owner":value==="admin"?"Administrator":value==="manager"?"Manager":value==="editor"?"Staff":value,value==="owner"?"Chủ sở hữu":value==="admin"?"Quản trị viên":value==="manager"?"Quản lý":value==="editor"?"Nhân viên":value);return <li key={item.id}><button type="button" data-unread={item.unread} onClick={()=>{dismiss();if(afterSelect)afterSelect();else trigger.current?.focus();navigate(item.category,item.category==="enquiry"&&typeof item.details.record_id==="string"?item.details.record_id:undefined);}}><span className="notification-avatar"><StaffAvatarImage path={item.actor_avatar_path} bucket={item.actor_avatar_bucket} fallback={<Bell size={15}/>}/></span><span><strong>{t(...(notificationActions[item.action]||["Studio activity","Hoạt động Studio"]))}</strong>{(item.target_name||item.actor_name)&&<span>{item.actor_name||(item.actor_user_id?t("Team member","Thành viên"):t("System","Hệ thống"))}{item.target_name?" · "+item.target_name:""}</span>}{typeof item.details.from==="string"&&typeof item.details.to==="string"&&<small>{roleName(item.details.from)} → {roleName(item.details.to)}</small>}<time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})}</time></span>{item.unread&&<i className="notification-unread-dot" aria-label={t("Unread","Chưa đọc")}/>}</button></li>;})}</ul>
+ <ul>{items.map(item=>{const roleName=(value:string)=>t(value==="owner"?"Owner":value==="admin"?"Administrator":value==="manager"?"Manager":value==="editor"?"Staff":value,value==="owner"?"Chủ sở hữu":value==="admin"?"Quản trị viên":value==="manager"?"Quản lý":value==="editor"?"Nhân viên":value);return <li key={item.id}><button type="button" data-unread={item.unread} onClick={()=>select(item,item.unread,afterSelect)}><span className="notification-avatar"><StaffAvatarImage path={item.actor_avatar_path} bucket={item.actor_avatar_bucket} fallback={<Bell size={15}/>}/></span><span><strong>{t(...(notificationActions[item.action]||["Studio activity","Hoạt động Studio"]))}</strong>{(item.target_name||item.actor_name)&&<span>{item.actor_name||(item.actor_user_id?t("Team member","Thành viên"):t("System","Hệ thống"))}{item.target_name?" · "+item.target_name:""}</span>}{typeof item.details.from==="string"&&typeof item.details.to==="string"&&<small>{roleName(item.details.from)} → {roleName(item.details.to)}</small>}<time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})}</time></span>{item.unread&&<i className="notification-unread-dot" aria-label={t("Unread","Chưa đọc")}/>}</button></li>;})}</ul>
  {loading&&<p className="notification-loading" role="status"><LoaderCircle size={16} className="spin"/>{t("Loading…","Đang tải…")}</p>}{more&&items.length>0&&<button className="text-link notification-load-more" type="button" disabled={loading} onClick={()=>void load(items[items.length-1])}>{t("Load older activity","Tải hoạt động trước")}<ChevronDown size={14}/></button>}
  </div>
  </div>;
- return children({unread,render,dismiss});
+ const toastHost=intakeAlerts.length?document.querySelector("[data-action-toast-host]"):null;
+ return <>{children({unread,render,dismiss})}
+ {toastHost&&createPortal(intakeAlerts.map(alert=><SwipeToast key={alert.id} tone="info" language={language}
+  duration={intakeToastDuration} dismiss={()=>dismissAlert(alert.id)}
+  action={{label:t("Open","Mở"),run:()=>select(alert,true)}}>
+  {t(...notificationActions[alert.action])}
+ </SwipeToast>),toastHost)}
+ </>;
 }

@@ -19,7 +19,9 @@ export function Activities({initialCategory,full=false,reviews=[],reviewsUnavail
     {selected!=="feedback"&&photos.length>0?<div className={`activity-photo-grid ${selected==="team"?"activity-team-gallery":""}`}>{photos.slice(0,full?photos.length:photoLimit).map(item=>{
       const photo=activityPhoto(item.image_url);
       const caption=language==="vi"?item.caption_vi:item.caption_en;
-      const imageProps=photo?.display ?? {
+      const imageProps=photo ? {...photo.display, unoptimized:false,
+        sizes:"(max-width: 365px) 240px, (max-width: 900px) calc(50vw - 27px), (max-width: 1352px) calc(33vw - 35px), 426px",
+      } : {
         src:item.image_url, width:selected==="team"?1212:500, height:selected==="team"?1216:360,
         sizes:selected==="team"?"(max-width: 700px) 100vw, 820px":"(max-width: 600px) 50vw, (max-width: 1000px) 33vw, 25vw",
       };

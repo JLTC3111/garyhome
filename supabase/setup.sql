@@ -12404,3 +12404,166 @@ grant execute on function public.home_r2_storage_scope(text,text,text,text),publ
   to service_role;
 notify pgrst,'reload schema';
 commit;
+
+-- Migration: 20261224081730_home_studio_notification_receipts.sql
+begin;
+
+create table public.studio_notification_item_reads (
+ user_id uuid not null references auth.users(id) on delete cascade,
+ notification_id uuid not null references public.studio_notifications(id) on delete cascade,
+ primary key (user_id, notification_id)
+);
+create index studio_notification_item_reads_notification_idx on public.studio_notification_item_reads(notification_id);
+alter table public.studio_notification_item_reads enable row level security;
+revoke all on public.studio_notification_item_reads from public,anon,authenticated;
+grant select,insert on public.studio_notification_item_reads to authenticated;
+
+create policy studio_notification_item_reads_select_self on public.studio_notification_item_reads
+ for select to authenticated using (user_id=(select auth.uid()) and (select private.is_editor()));
+create policy studio_notification_item_reads_insert_self on public.studio_notification_item_reads
+ for insert to authenticated with check (
+  user_id=(select auth.uid()) and (select private.is_editor())
+  and exists(select 1 from public.studio_notifications n where n.id=notification_id)
+ );
+
+create function public.mark_studio_notification_read(target_notification uuid) returns boolean
+language plpgsql security invoker set search_path='' as $$
+begin
+ if not coalesce(private.is_editor(),false) then raise exception 'Staff access required' using errcode='42501'; end if;
+ -- The existing notification RLS controls which IDs the caller can mark.
+ insert into public.studio_notification_item_reads(user_id,notification_id)
+ select auth.uid(),n.id from public.studio_notifications n where n.id=target_notification
+ on conflict do nothing;
+ return exists(select 1 from public.studio_notification_item_reads r
+  join public.studio_notifications n on n.id=r.notification_id
+  where r.user_id=auth.uid() and n.id=target_notification);
+end;
+$$;
+revoke all on function public.mark_studio_notification_read(uuid) from public,anon,authenticated;
+grant execute on function public.mark_studio_notification_read(uuid) to authenticated;
+
+create or replace function public.get_studio_notifications(before_time timestamptz default null,before_id uuid default null,page_size integer default 30) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$
+declare viewer uuid := auth.uid(); seen timestamptz; items jsonb; unread bigint;
+begin
+ if not coalesce(private.is_editor(),false) then raise exception 'Staff access required' using errcode='42501'; end if;
+ select last_seen_at into seen from public.staff_notification_reads where user_id=viewer;
+ select count(*) into unread from public.studio_notifications n
+ where (seen is null or n.created_at>seen)
+  and not exists(select 1 from public.studio_notification_item_reads r where r.user_id=viewer and r.notification_id=n.id);
+ select coalesce(jsonb_agg(to_jsonb(rows) order by rows.created_at desc,rows.id desc),'[]') into items
+ from (
+  select n.*,coalesce(p.avatar_path,'') as actor_avatar_path,p.avatar_bucket as actor_avatar_bucket,
+   (seen is null or n.created_at>seen) and r.notification_id is null as unread
+  from public.studio_notifications n
+  left join public.staff_profiles p on p.user_id=n.actor_user_id
+  left join public.studio_notification_item_reads r on r.user_id=viewer and r.notification_id=n.id
+  where before_time is null or (n.created_at,n.id)<(before_time,before_id)
+  order by n.created_at desc,n.id desc limit least(greatest(page_size,1),50)
+ ) rows;
+ return jsonb_build_object('items',items,'unread_count',unread);
+end;
+$$;
+
+create or replace function private.log_submission_activity() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare event_category text; event_action text;
+begin
+ event_category:=case tg_table_name when 'enquiries' then 'enquiry' when 'feedback_submissions' then 'feedback' when 'property_assistance' then 'commission' else null end;
+ if event_category is null then raise exception 'Unsupported activity source'; end if;
+ if tg_op='INSERT' then
+  event_action:=case when event_category='enquiry' and to_jsonb(new)->>'live_chat'='true'
+   then 'enquiry.chat_started' else event_category||'.received' end;
+ else
+  if old.status is not distinct from new.status then return new; end if;
+  event_action:=event_category||'.status_changed';
+ end if;
+ perform private.append_studio_event(event_category,event_action,null,'',null,jsonb_build_object('record_id',new.id,'status',new.status));
+ return new;
+end;
+$$;
+
+notify pgrst,'reload schema';
+commit;
+
+-- Migration: 20261224082100_home_intake_emails.sql
+begin;
+
+-- The source write and the delivery intent commit together. The queue contains
+-- references and staff IDs only. Resolve staff email and access at delivery.
+create table private.home_intake_email_outbox (
+ id uuid primary key default gen_random_uuid(),
+ kind text not null check(kind in ('enquiry','chat')),
+ record_id uuid not null,
+ recipient_id uuid not null references auth.users(id) on delete cascade,
+ attempts smallint not null default 0,
+ due_at timestamptz not null default now(),
+ lease uuid,
+ sent_at timestamptz,
+ skipped_at timestamptz,
+ unique(kind,record_id,recipient_id)
+);
+create index home_intake_email_due_idx on private.home_intake_email_outbox(due_at,id)
+ where sent_at is null and skipped_at is null and attempts<8;
+alter table private.home_intake_email_outbox enable row level security;
+revoke all on private.home_intake_email_outbox from public,anon,authenticated,service_role;
+
+create function private.home_intake_email_recipients(p_kind text,p_record_id uuid)
+returns table(user_id uuid,email text) language sql stable set search_path='' as $$
+ select m.user_id,u.email from public.team_members m join auth.users u on u.id=m.user_id
+ where private.home_staff_role_for(m.user_id) in ('owner','admin','manager','editor')
+  and exists(select 1 from public.enquiries e where e.id=p_record_id and p_kind=case when e.live_chat then 'chat' else 'enquiry' end);
+$$;
+revoke all on function private.home_intake_email_recipients(text,uuid) from public,anon,authenticated,service_role;
+
+create function private.home_queue_intake_email() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare event_kind text := case when new.live_chat then 'chat' else 'enquiry' end;
+begin
+ insert into private.home_intake_email_outbox(kind,record_id,recipient_id)
+ select event_kind,new.id,r.user_id from private.home_intake_email_recipients(event_kind,new.id) r
+ on conflict(kind,record_id,recipient_id) do nothing;
+ return new;
+end;
+$$;
+revoke all on function private.home_queue_intake_email() from public,anon,authenticated,service_role;
+create trigger home_queue_intake_email after insert on public.enquiries for each row execute function private.home_queue_intake_email();
+
+create function public.home_claim_intake_emails()
+returns table(id uuid,kind text,record_id uuid,recipient text,lease uuid)
+language sql security definer set search_path='' as $$
+ with due as (
+  select q.id,q.kind,q.record_id,q.recipient_id from private.home_intake_email_outbox q
+  where q.sent_at is null and q.skipped_at is null and q.attempts<8 and q.due_at<=now()
+  order by q.due_at,q.id limit 8 for update skip locked
+ ), eligible as (
+  select d.id,r.email from due d
+  left join lateral private.home_intake_email_recipients(d.kind,d.record_id) r on r.user_id=d.recipient_id
+ ), claimed as (
+  update private.home_intake_email_outbox q set
+   lease=case when e.email is not null then gen_random_uuid() end,
+   due_at=now()+interval '5 minutes',
+   skipped_at=case when e.email is null then now() end,
+   attempts=q.attempts+(e.email is not null)::int
+  from eligible e where q.id=e.id returning q.id,q.kind,q.record_id,e.email,q.lease
+ )
+ select c.id,c.kind,c.record_id,c.email,c.lease from claimed c where c.lease is not null;
+$$;
+
+create function public.home_finish_intake_email(p_id uuid,p_lease uuid,p_sent boolean)
+returns boolean language sql security definer set search_path='' as $$
+ with finished as (
+  update private.home_intake_email_outbox q set
+   sent_at=case when p_sent then now() end,
+   due_at=now()+least(interval '1 hour',interval '5 minutes' * power(2,greatest(q.attempts-1,0))),
+   lease=null
+  where q.id=p_id and q.lease=p_lease and q.sent_at is null and q.skipped_at is null
+  returning 1
+ ) select exists(select 1 from finished);
+$$;
+revoke all on function public.home_claim_intake_emails(),public.home_finish_intake_email(uuid,uuid,boolean)
+ from public,anon,authenticated,service_role;
+grant execute on function public.home_claim_intake_emails(),public.home_finish_intake_email(uuid,uuid,boolean) to service_role;
+
+notify pgrst,'reload schema';
+commit;

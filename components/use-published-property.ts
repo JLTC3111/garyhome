@@ -4,8 +4,9 @@ import type { Neighbourhood, Property } from "@/lib/types";
 import { useSite } from "./site-context";
 
 function latest(incoming: Property, current?: Property) {
+  // A shortened listing-page row never replaces the complete listing.
   // A pending navigation must not roll back a newer CMS save or unpublish.
-  return current && Date.parse(current.updated_at) >= Date.parse(incoming.updated_at) ? current : incoming;
+  return current && !current.card_only && Date.parse(current.updated_at) >= Date.parse(incoming.updated_at) ? current : incoming;
 }
 
 export function usePublishedProperty(slug: string, incoming?: Property, area?: Neighbourhood) {

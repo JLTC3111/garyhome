@@ -25,6 +25,8 @@ async function harness(t, options={}){
  const descriptors=new Map();
  const setGlobal=(key,value)=>{descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
  const browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible',documentElement:{lang:'en',setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];}},body:{style:{overflow:''}}});
+ const toastHost={};
+ if(options.trackNotifications)page.querySelector=selector=>selector==='[data-action-toast-host]'?toastHost:null;
  const network={onLine:!options.offline,userAgent:'Node.js',platform:'',maxTouchPoints:0},stored=new Map(Object.entries(options.storage||{}));
  browser.location=new URL(options.url??'https://gary.example/account');
  browser.history={state:null,replaceState(_state,_title,url){browser.location=new URL(url,browser.location);}};
@@ -138,10 +140,10 @@ async function harness(t, options={}){
   return query;
  }};
  const client={
-  ...(options.trackProfiles?{
+  ...(options.trackProfiles||options.trackNotifications?{
    channel(topic){
-    const subscriptions=backend.subscriptions??=[],binding={topic,events:[],removed:false};
-    const channel={on(_type,filter){binding.events.push(filter);return channel;},subscribe(){subscriptions.push(binding);return channel;},binding};
+    const subscriptions=backend.subscriptions??=[],binding={topic,events:[],callbacks:[],removed:false};
+    const channel={on(_type,filter,callback){binding.events.push(filter);binding.callbacks.push(callback);return channel;},subscribe(){subscriptions.push(binding);return channel;},binding};
     return channel;
    },
    async removeChannel(channel){channel.binding.removed=true;},
@@ -159,7 +161,7 @@ async function harness(t, options={}){
   },
   rpc(name,args){
    if(options.teamBackend&&name==='home_staff_invitation_for_recipient')return options.teamBackend.client(session?.access_token).rpc(name,args);
-   const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);
+   const q={abortSignal:()=>q,then(resolve,reject){backend.rpcCalls.push({name,args});if(['get_studio_notifications','mark_studio_notifications_read'].includes(name)&&backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);if(name==='get_staff_profile')return Promise.resolve({data:{user_id:session?.user.id,display_name:'Test staff',avatar_path:backend.profilePaths?.get(session?.user.id)||'',avatar_bucket:backend.profileBuckets?.get(session?.user.id),password_change_reminder:backend.passwordReminder||false},error:null}).then(resolve,reject);if(name==='acknowledge_staff_password_reminder')backend.passwordReminder=false;if(name==='mark_studio_notifications_read')backend.notifications=backend.notifications?.map(n=>({...n,unread:false}));if(name==='mark_studio_notification_read')backend.notifications=(backend.notifications??[]).map(row=>row.id===args.target_notification?{...row,unread:false}:row);if(name==='get_studio_notifications')return Promise.resolve({data:{items:backend.notifications??[],unread_count:backend.notifications?.filter(n=>n.unread).length||0},error:null}).then(resolve,reject);if(name==='staff_photo_directory')return Promise.resolve({data:[],error:null}).then(resolve,reject);if(backend.rpcPending.has(name))return backend.rpcPending.get(name).promise.then(resolve,reject);
     if(name==='home_media_gallery_checkpoints'){
      backend.galleryCheckpoints??=new Map();const checkpoint=args.p_checkpoint;
      let data;
@@ -262,6 +264,10 @@ async function harness(t, options={}){
   const loaded={exports:{}};modules.set(file,loaded);
   const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   function dependency(id){
+   if(id==='react-dom'&&file.endsWith('/components/studio-notifications.tsx')&&options.trackNotifications)return {createPortal:(child,target)=>{
+    assert.equal(target,toastHost);
+    return React.createElement('notification-portal',null,child);
+   }};
    if(id==='react-dom'&&file.endsWith('/components/home-seasonal-effects.tsx'))return {createPortal:(child,target)=>{
     assert.equal(target,page.body);
     return React.createElement('body-portal',null,child);
@@ -3229,4 +3235,27 @@ test('R2 management uses separate observation, recovery, history and search cont
  await act(async()=>{buttons().find(button=>button.props.title==='Inspect bucket objects without deleting files.').props.onClick();await delay(20);});
  assert.ok(h.backend.r2ManagementCalls.some(call=>call.action==='scan'));
  assert.ok(!h.backend.r2ManagementCalls.some(call=>call.action==='reconcile'));
+});
+
+
+test('new intake subscriptions show a persistent toast and opening it marks just that item read',async t=>{
+ const h=await harness(t,{page:'staff',trackNotifications:true});
+ const subscription=h.backend.subscriptions.find(binding=>binding.topic.startsWith('gary-studio-notifications-'));
+ const alert={id:'chat-event',category:'enquiry',action:'enquiry.chat_started',details:{record_id:'chat-record'},created_at:'2026-12-24T08:24:00Z',unread:true};
+ const older={...alert,id:'older-event',action:'enquiry.received',details:{record_id:'other-record'}};
+ h.backend.notifications=[alert,older];
+ await act(async()=>{
+  subscription.callbacks[0]({new:alert});
+  subscription.callbacks[0]({new:alert});
+  await delay(5);
+ });
+ const portal=h.renderer.root.findByType('notification-portal');
+ assert.equal(portal.findAllByProps({className:'action-toast'}).length,1);
+ assert.equal(portal.findByProps({className:'action-toast-content'}).children.join(''),'New live chat started');
+ assert.equal(portal.findByProps({className:'action-toast-fuse'}).props.style['--toast-duration'],'30000ms');
+ await act(async()=>{portal.findByProps({className:'action-toast-undo'}).props.onClick({detail:0});await delay(5);});
+ assert.ok(h.backend.rpcCalls.some(call=>call.name==='mark_studio_notification_read'&&call.args.target_notification===alert.id));
+ assert.equal(h.renderer.root.findAllByType('notification-portal').length,0);
+ assert.equal(h.backend.notifications.find(row=>row.id===older.id).unread,true);
+ assert.equal(h.renderer.root.findByProps({className:'notification-count'}).children.join(''),'1');
 });

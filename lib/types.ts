@@ -20,6 +20,8 @@ export type Property = {
   status: "published" | "draft" | "archived";
   availability: "on_request" | "available" | "rented" | "sold";
   published_at?: string|null; source_url: string | null; sort_order: number; created_at: string; updated_at: string;
+  // Never stored. Set on the shortened rows used by listing pages; see lib/listing-parts.ts.
+  card_only?: true; photo_count?: number;
 };
 export type Neighbourhood = {
   slug: string; name: string; tagline_en: string; tagline_vi: string;
@@ -67,4 +69,4 @@ export type SiteActivity = {
 export type PropertyOrderScope="home"|"listings";
 export type PropertyOrders=Partial<Record<PropertyOrderScope,string[]>>;
 export type FeedbackProperty = Pick<Property,"id"|"slug"|"listing_code"|"address"|"status"|"listing_type"|"availability">;
-export type Content = { feedbackProperties?:FeedbackProperty[]; editorial?:EditorialArticle[]; propertyOrders?:PropertyOrders; properties: Property[]; neighbourhoods: Neighbourhood[]; settings: Settings; authors?: ListingAuthor[]; activities?: SiteActivity[] };
+export type Content = { listingParts?:{photos?:string;text?:string}; feedbackProperties?:FeedbackProperty[]; editorial?:EditorialArticle[]; propertyOrders?:PropertyOrders; properties: Property[]; neighbourhoods: Neighbourhood[]; settings: Settings; authors?: ListingAuthor[]; activities?: SiteActivity[] };

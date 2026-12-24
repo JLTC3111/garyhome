@@ -33,6 +33,7 @@ function runtime(platform, values = {}, nodeFallback = {}) {
       if (id === './seed') return { seed: {} };
       if (id === './requests') return { fetchWithDeadline() { throw new Error('No external requests in runtime configuration checks.'); } };
       if (id === './public-content') return { ContentReadError: class extends Error {} };
+      if (id === './listing-part-files') return {};
       throw new Error('Unexpected runtime dependency: ' + id);
     };
     vm.runInNewContext('(function(exports,require,module,process){' + source + '\n})', { Response, console, URL }, { filename: relative })(loadedModule.exports, dependency, loadedModule, process);

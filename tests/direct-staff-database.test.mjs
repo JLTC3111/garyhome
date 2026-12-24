@@ -9,6 +9,7 @@ test('direct staff roles, profile photos and persistent activity obey fresh data
  const credentialBoundary=await readFile(new URL('../supabase/migrations/20261124063907_home_staff_credential_boundary.sql',import.meta.url),'utf8');
  const setup=await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8');
  await db.exec(setup.replace(avatarMigration,'').replace(credentialBoundary,''));
+ await db.exec('alter table public.staff_profiles add column avatar_bucket text');
  const ids={},emails={};let next=0;
  for(const name of ['owner','admin','admin2','manager','manager2','staff','customer','pending','unassigned']){
   const id='30000000-0000-4000-8000-'+String(++next).padStart(12,'0');ids[name]=id;emails[name]=name==='owner'?'owner@protonmail.com':name+'@gmail.com';

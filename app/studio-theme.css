@@ -21,7 +21,7 @@ html:has(.admin-shell) {
   --studio-warning: #74572d;
 
   & :is(
-    .button:not(:where(.button-outline, .button-danger, .button-danger-outline, .shiny-button, .manual-video-player .button, .manual-video-placeholder .button)),
+    .button:not(:where(.button-outline, .button-danger, .button-danger-outline, .shiny-button)),
     .team-account-modes > button[aria-pressed="true"],
     .admin-shell .activity-tabs > button[aria-pressed="true"],
     .seo-category-tabs > button[aria-selected="true"],
@@ -38,9 +38,9 @@ html:has(.admin-shell) {
   }
 
   & .button:disabled { transform: none; }
-  & .button-outline:where(:not(.button-danger-outline, .manual-video-player .button, .manual-video-placeholder .button)) { border-color: var(--studio-control-border); }
+  & .button-outline:where(:not(.button-danger-outline)) { border-color: var(--studio-control-border); }
   & :is(
-    .button-outline:where(:not(.button-danger-outline, .manual-video-player .button, .manual-video-placeholder .button)),
+    .button-outline:where(:not(.button-danger-outline)),
     .team-account-modes > button:not([aria-pressed="true"]),
     .admin-shell .activity-tabs > button:not([aria-pressed="true"]),
     .seo-category-tabs > button:not([aria-selected="true"])
@@ -49,7 +49,7 @@ html:has(.admin-shell) {
     &:active { background-color: var(--studio-quiet-active); transform: none; }
   }
 
-  & .admin-shell :is(a, button, input, textarea, select, summary):focus-visible:where(:not(.manual-video-player *)),
+  & .admin-shell :is(a, button, input, textarea, select, summary):focus-visible,
   & :is(.upload-label, .help-upload-label):focus-within {
     outline-color: var(--studio-focus);
   }
@@ -242,7 +242,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     &:hover { background-color: var(--studio-quiet-hover); }
     &:active { background-color: var(--studio-quiet-active); }
   }
-  & :is(.property-video, .rental-cms-row) { border-color: var(--line); }
+  & .rental-cms-row { border-color: var(--line); }
   & .upload-label { border-color: var(--studio-control-border); }
   & :is(.upload-label:hover, .editor-photo-grid button:not([data-button-variant]):hover) { background-color: var(--paper); }
   & .team-invite-form label.team-password-choice { color: var(--ink); }
@@ -260,7 +260,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     &:active:not(:disabled) { background-color: #e5aa9d; border-color: #e5aa9d; transform: none; }
   }
   /* Outline buttons keep a white fill, so the pale dark-theme text color fails contrast. */
-  & .button-outline:where(:not(.button-danger-outline, .manual-video-player .button, .manual-video-placeholder .button)) {
+  & .button-outline:where(:not(.button-danger-outline)) {
     color: var(--home-action-ink);
     &:is(:hover, :active):not(:disabled, [aria-disabled="true"]) { color: var(--home-text); }
   }

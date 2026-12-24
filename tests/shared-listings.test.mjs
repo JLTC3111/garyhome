@@ -249,7 +249,7 @@ test('Studio reads every listing from Supabase when the site cannot supply compl
   'a page instead of data':async()=>new Response('<!DOCTYPE html>',{headers:{'content-type':'text/html'}}),
   'an unexpected answer':async()=>Response.json({configured:true}),
   'no listings':async()=>Response.json([]),
-  'a row without one of the fields':async()=>Response.json([complete(home(0)),{...complete(home(1)),video_url:undefined}]),
+  'a row without one of the fields':async()=>Response.json([complete(home(0)),{...complete(home(1)),source_url:undefined}]),
   'no connection':async()=>{throw new TypeError('Failed to fetch');},
  };
  for(const [name,answer] of Object.entries(answers))await t.test(name,async sub=>{

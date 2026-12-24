@@ -63,7 +63,7 @@ export function propertyPhotoUrl(origin: string, key: string) {
 }
 
 export function listingMediaPublicUrl(backendUrl: string | undefined, bucket: string, path: string): string | null {
-  if (!backendUrl || !URL.canParse(backendUrl) || ![PROPERTY_IMAGE_BUCKET, "listing-videos"].includes(bucket)) return null;
+  if (!backendUrl || !URL.canParse(backendUrl) || bucket !== PROPERTY_IMAGE_BUCKET) return null;
   const parts = path.split("/");
   if (parts.some(part => !part || part === "." || part === ".." || /[\\\u0000-\u001f\u007f]/.test(part))) return null;
   const backend = new URL(backendUrl);

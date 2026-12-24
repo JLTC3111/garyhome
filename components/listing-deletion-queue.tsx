@@ -144,9 +144,7 @@ function MediaFilePreview({bucket,path,filename}:{bucket:string;path:string;file
   return <details className="storage-file-detail" onToggle={event=>{setOpen(event.currentTarget.open);setFailed(false);}}>
     <summary aria-label={label}><Eye size={15} aria-hidden="true"/>{t("Preview file","Xem trước tệp")}</summary>
     {open&&(failed?<small role="status">{t("The preview couldn’t load.","Không tải được bản xem trước.")}</small>:
-      bucket==="listing-videos"?<video src={url} controls playsInline preload="metadata" className="storage-file-preview"
-        aria-label={label} onError={()=>setFailed(true)}/>:
-        <img src={url} alt={filename} decoding="async" className="storage-file-preview" onError={()=>setFailed(true)}/>)}
+      <img src={url} alt={filename} decoding="async" className="storage-file-preview" onError={()=>setFailed(true)}/>)}
   </details>;
 }
 

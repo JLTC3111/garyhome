@@ -201,11 +201,11 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
   & :where(.account-benefits, .account-enquiry-message, .account-team-link, .account-sidebar nav > button,
     .account-sidebar-bottom > a, .account-sidebar-bottom > button, .portal-switcher > a,
     .help-card-bottom, .help-file small, .help-file-row small, .help-intro p, .help-guide-card > p,
-    .help-quick-start small, .help-empty, .help-attachments > p, .help-library-heading p, .account-enquiry .status-badge) {
+    .help-quick-start small, .help-empty, .help-attachments > p, .account-enquiry .status-badge) {
     color: var(--home-secondary);
   }
   & :where(.account-plan-card > svg, .account-stats > button > svg, .account-sidebar nav > button.selected,
-    .help-card-top, .help-library-heading > svg, .account-enquiry .status-scheduled) {
+    .help-card-top, .account-enquiry .status-scheduled) {
     color: var(--home-accent);
   }
   & :where(.account-enquiry .status-new, .portal-switcher > a:hover) { color: var(--home-copper); }

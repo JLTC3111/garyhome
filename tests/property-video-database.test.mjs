@@ -63,3 +63,37 @@ test('nobody can upload a video, while saved listing videos keep their checks, p
  await as();
  assert.equal((await db.query('select 1 from storage.objects where bucket_id=$1 and name=$2',['listing-videos',path])).rows.length,1);
 });
+
+test('clearing links to deleted videos changes nothing else, and keeps guides that still have something to show',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await db.exec(supabasePlatform);
+ await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
+ const migration=await readFile(new URL('../supabase/migrations/20261224210000_home_clear_deleted_videos.sql',import.meta.url),'utf8');
+ const owner='00000000-0000-4000-8000-000000000001',file='00000000-0000-4000-8000-000000000003';
+ await db.exec(`insert into auth.users(id,email,email_confirmed_at)values('${owner}','owner@protonmail.com',now());insert into public.team_members(user_id,role,email,display_name,bootstrap_owner)values('${owner}','owner','owner@protonmail.com','QA owner',true);`);
+ const rows=async(sql,values)=>(await db.query(sql,values)).rows;
+ const [home]=await rows("select id from properties where status='published' order by sort_order limit 1"),path=`${owner}/${home.id}/${file}.mp4`;
+ await db.query("insert into storage.objects(bucket_id,name,metadata)values('listing-videos',$1,$2)",[path,{size:1024,mimetype:'video/mp4'}]);
+ await db.query('update properties set video_url=$1 where id=$2',['https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/listing-videos/'+path,home.id]);
+ const signIn=id=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+ const guide=async(id,body,types)=>{
+  await db.query("insert into portal_guides(id,title_en,title_vi,summary_en,summary_vi,body_en,body_vi,audience,published,created_by)values($1,'Guide','Hướng dẫn','Summary','Tóm tắt',$2,$2,'both',false,$3)",[id,body,owner]);
+  for(const [n,type] of types.entries()){const fileId=id.slice(0,-3)+'9'+n+id.at(-1),name=fileId+(type==='video/mp4'?'.mp4':'.pdf');
+   await db.query("insert into portal_guide_files(id,guide_id,storage_path,original_name,mime_type,size_bytes,guide_version)values($1,$2,$3,$4,$5,128,(select updated_at from portal_guides where id=$2))",[fileId,id,`${owner}/${id}/${name}`,name,type]);
+  }
+  await db.query('update portal_guides set published=true where id=$1',[id]);
+ };
+ const [written,mixed,recording]=['1','2','3'].map(n=>`94000000-0000-4000-8000-00000000000${n}`);
+ await signIn(owner);await guide(written,'Steps',['video/mp4']);await guide(mixed,'',['video/mp4','application/pdf']);await guide(recording,'',['video/mp4']);
+ // The files are deleted in Supabase first, as they were on the live project. Its SQL Editor has no signed-in user.
+ await signIn('');
+ await db.query("delete from storage.objects where bucket_id='listing-videos'");
+ const listings=()=>rows("select to_jsonb(p)-'video_url'-'updated_at' value from properties p order by id"),before=await listings(),queued=await rows('select count(*)::int n from private.home_media_items');
+ await db.exec(migration);
+ assert.deepEqual(await rows('select 1 from properties where video_url is not null'),[]);
+ assert.deepEqual(await listings(),before,'only the link was cleared');
+ assert.deepEqual(await rows('select count(*)::int n from private.home_media_items'),queued,'no cleanup is queued for a file that is already gone');
+ assert.deepEqual(await rows("select distinct mime_type from portal_guide_files"),[{mime_type:'application/pdf'}]);
+ assert.deepEqual(await rows('select id,published from portal_guides where id=any($1) order by id',[[written,mixed,recording]]),[{id:written,published:true},{id:mixed,published:true},{id:recording,published:false}]);
+ await db.exec(migration);assert.deepEqual(await listings(),before,'running it twice is harmless');
+});

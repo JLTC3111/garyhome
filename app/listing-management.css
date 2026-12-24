@@ -567,7 +567,7 @@ html[data-home-theme="dark"] .storage-media-meter[data-progress-state="completed
   border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--warm); color:var(--muted);
 }
 button.storage-review-thumb { cursor:zoom-in; }
-.storage-review-thumb :is(img,video) { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
+.storage-review-thumb img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
 .storage-review-thumb__icon {
   position:absolute; right:4px; bottom:4px; display:grid; place-items:center; width:23px; height:23px;
   border-radius:5px; color:white; background:rgb(0 0 0 /.68);
@@ -603,7 +603,7 @@ button.storage-review-thumb { cursor:zoom-in; }
   border-radius:6px; color:var(--ink); background:var(--paper); cursor:pointer;
 }
 .storage-preview-dialog__header button:hover { background:var(--studio-quiet-hover); }
-.storage-preview-dialog > :is(img,video) {
+.storage-preview-dialog > img {
   display:block; max-width:100%; max-height:calc(100dvh - 120px); margin-inline:auto; object-fit:contain;
 }
 

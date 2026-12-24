@@ -1,7 +1,7 @@
 import type { Property } from "./types";
 import { isWorkingPhotoRemoval, type WorkingPhotoRemoval } from "./listing-photo-recovery.ts";
 
-export type ListingGallery = Pick<Property, "images" | "image_filenames" | "image_metadata" | "video_url">;
+export type ListingGallery = Pick<Property, "images" | "image_filenames" | "image_metadata">;
 export type PlannedListingPhoto = { path: string; url: string; filename: string; bytes: number; mime: string; provider?: "supabase" | "r2"; bucket?: string };
 export type R2PlannedListingPhoto = PlannedListingPhoto & { provider: "r2"; bucket: string };
 
@@ -25,8 +25,7 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const prefix = (actor: string) => `gary-home:gallery:${actor}:`;
 
 export function listingGallery(property: ListingGallery): ListingGallery {
-  return { images: property.images, image_filenames: property.image_filenames ?? {}, image_metadata: property.image_metadata ?? {},
-    ...(property.video_url===undefined?{}:{video_url:property.video_url}) };
+  return { images: property.images, image_filenames: property.image_filenames ?? {}, image_metadata: property.image_metadata ?? {} };
 }
 
 export function sameJson(a: unknown, b: unknown): boolean {
@@ -77,8 +76,8 @@ export function pendingListingPhotos(checkpoint: GalleryCheckpoint, gallery: Lis
 export function canResumeGallery(checkpoint: GalleryCheckpoint, saved: Property | null): boolean {
   if (!saved) return checkpoint.baseVersion === null;
   if (checkpoint.draft) return checkpoint.baseVersion !== null && sameListingVersion(checkpoint.baseVersion, saved.updated_at);
-  const matches = (planned: ListingGallery) => sameJson(planned, listingGallery({ ...saved,
-    video_url: planned.video_url===undefined?undefined:saved.video_url }));
+  // Copies saved before videos were removed can hold more than the photo fields.
+  const matches = (planned: ListingGallery) => sameJson(listingGallery(planned), listingGallery(saved));
   return (checkpoint.baseVersion !== null && sameListingVersion(checkpoint.baseVersion, saved.updated_at)) ||
     matches(checkpoint.baseGallery) || matches(checkpoint.gallery);
 }
@@ -89,7 +88,6 @@ export function isGalleryCheckpoint(candidate: unknown): candidate is GalleryChe
     (value.baseVersion === null || typeof value.baseVersion === "string") && typeof value.title === "string" &&
     Number.isSafeInteger(value.savedAt) && Array.isArray(value.baseGallery?.images) && Array.isArray(value.gallery?.images) &&
     value.gallery.images.length <= 40 && value.gallery.images.every(image => typeof image === "string") &&
-    [value.baseGallery.video_url,value.gallery.video_url].every(video => video==null || typeof video === "string") &&
     (value.draft===undefined || value.draft?.id===value.listingId && Array.isArray(value.draft.amenities) &&
       typeof value.draft.title_en==="string" && typeof value.draft.title_vi==="string") &&
     (value.removed===undefined || Array.isArray(value.removed)&&value.removed.every(isWorkingPhotoRemoval)) &&

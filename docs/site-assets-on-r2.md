@@ -11,7 +11,7 @@ The photos in `public/images` and `public/vinhomes_affiliation` can be served fr
 
 After adding or changing a photo, repeat steps 4 and 5 before deploying. Give a changed photo a new file name.
 
-# Listing photos and videos on a custom domain
+# Listing photos on a custom domain
 
 Listing files are in `garyhome-r2-production`. Their saved addresses use its `r2.dev` address. `NEXT_PUBLIC_LISTING_MEDIA_ORIGIN` changes only the address visitors load, so saved listings, drafts and cleanup records keep working.
 

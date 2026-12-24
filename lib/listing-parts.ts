@@ -12,7 +12,7 @@ export type ListingFile = ListingPart | "rows";
 
 const searchText = ["overview_en", "overview_vi", "location_en", "location_vi", "description_en", "description_vi"] as const;
 // Only listing details and Studio show these. Both read complete rows.
-const detailFields = ["furnishings_en", "furnishings_vi", "image_metadata", "image_filenames", "map_address", "video_url"] as const;
+const detailFields = ["furnishings_en", "furnishings_vi", "image_metadata", "image_filenames", "map_address"] as const;
 
 export type ListingText = Partial<Pick<Property, (typeof searchText)[number]>>;
 export type ListingParts = { photos: Record<string, string[]>; text: Record<string, ListingText> };
@@ -32,6 +32,8 @@ export function readListingPartUrl(file: string): { part: ListingFile; version?:
 export function listingCard(property: Property): Property {
   const card: Property = { ...property, description_en: "", description_vi: "", source_url: null, card_only: true };
   for (const field of ["overview_en", "overview_vi", "location_en", "location_vi", ...detailFields] as const) delete card[field];
+  // The database still returns this unused column.
+  delete (card as { video_url?: unknown }).video_url;
   return card;
 }
 

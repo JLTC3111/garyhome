@@ -1079,9 +1079,7 @@ test('Total Files loads exact previews on demand and shares verification and rem
     assert.deepEqual(menuOptions().map(item=>item.props.disabled),[false,false,false]);
     assert.equal(view.root.findAllByType('video').length,0);
     assert.equal(view.root.findAllByType('img').length,0);
-    await act(async()=>preview('tour % clip.mp4').props.onToggle(openedDetails()));
-    assert.equal(view.root.findByType('video').props.src,'https://fixture.example/storage/v1/object/public/listing-videos/fixtures/tour%20%25%20clip.mp4');
-    assert.equal(view.root.findAllByType('img').length,0);
+    assert.equal(view.root.findAllByProps({'aria-label':'Preview tour % clip.mp4'}).length,0,'an old video record has nothing to preview');
     const selectAll=view.root.findByProps({role:'menuitem','aria-label':'Select all eligible files'});
     assert.ok(selectAll);
     await act(async()=>selectAll.props.onSelect({preventDefault(){}}));

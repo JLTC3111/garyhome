@@ -62,7 +62,7 @@ export async function POST(req:Request){
         const info=await context.storage.stat(ref);
         const name=key.split('/').at(-1)||'media';
         // Serve unknown content as an attachment, including active HTML/SVG.
-        const inline=['image/jpeg','image/png','image/webp','image/avif','video/mp4'].includes(info.contentType);
+        const inline=['image/jpeg','image/png','image/webp','image/avif'].includes(info.contentType);
         const url=await context.storage.signDownload(ref,{expiresInSeconds:300,...(inline?{}:{downloadName:name})});
         return json({url,mime:info.contentType,filename:name,inline});
       }

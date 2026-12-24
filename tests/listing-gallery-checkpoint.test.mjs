@@ -58,14 +58,16 @@ test('working removal receipts survive reload and undo whole batches in their or
   });
 });
 
-test('media checkpoints include video changes and preserve compatibility with earlier photo checkpoints',()=>{
-  const video='https://example.test/listing-videos/tour.mp4';
-  const withVideo={...saved,video_url:video,updated_at:updated};
-  assert.equal(listingGallery(withVideo).video_url,video);
-  assert.equal(canResumeGallery(checkpoint,withVideo),true);
-  const videoEdit={...checkpoint,baseGallery:{...checkpoint.baseGallery,video_url:video},gallery:{...checkpoint.gallery,video_url:null}};
-  assert.equal(canResumeGallery(videoEdit,withVideo),true);
-  assert.equal(canResumeGallery(videoEdit,{...withVideo,video_url:'https://example.test/replacement.mp4'}),false);
+test('recovery copies saved while listings had videos still open, and still refuse a changed gallery',()=>{
+  const video='https://example.test/listing-videos/tour.mp4',current={...saved,video_url:null,updated_at:updated};
+  for(const [before,after] of [[video,video],[video,null],[null,null]]){
+    const old={...checkpoint,baseGallery:{...checkpoint.baseGallery,video_url:before},gallery:{...checkpoint.gallery,video_url:after}};
+    assert.equal(isGalleryCheckpoint(old),true);
+    assert.equal(canResumeGallery(old,current),true,'the saved photos are unchanged');
+    assert.equal(canResumeGallery(old,{...current,...gallery}),true,'the planned photos were saved');
+    assert.equal(canResumeGallery(old,{...current,images:['newer.jpg']}),false);
+  }
+  assert.deepEqual(listingGallery({...saved,video_url:video}),checkpoint.baseGallery);
 });
 
 test('an uncertain save is confirmed only by the intended data and an advanced server version',()=>{

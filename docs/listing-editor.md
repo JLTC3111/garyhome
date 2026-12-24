@@ -6,9 +6,9 @@ Listing links are generated automatically from the final English title, with a V
 
 English and Vietnamese titles are displayed as entered, including features such as “PETS ALLOWED” and “LAKE VIEW”. A title is generated from property facts only when neither language has an authored title. The optional location and furnishings text fills the matching sections of the public property page.
 
-Videos can no longer be uploaded. A listing that already has an MP4 video keeps showing it, and the editor offers **Remove video**. Once the listing is saved without its video, the video cannot be added again. Saving is disabled during photo uploads, and late uploads cannot attach to a different draft. The public video player uses native controls and does not autoplay.
+Listings do not have videos. The player, the editor field and the stored files were removed in December 2026. Saving is disabled during photo uploads, and late uploads cannot attach to a different draft.
 
-The `listing_mp4_video` migration added the optional video URL, its storage bucket, and database validation of stored video type and size. `20261224200000_home_remove_video_uploads.sql` closes that bucket to new files and removes video types from the portal guide bucket. Apply it after the Studio version without the uploader is live.
+The `video_url` column and the `listing-videos` bucket name stay in the database, because the recovery and cleanup functions still name them. `20261224200000_home_remove_video_uploads.sql` closes that bucket to new files, and `20261224210000_home_clear_deleted_videos.sql` clears the links to the deleted files. Apply them in that order.
 
 Form errors explain the affected field and constraint in the selected site language. Native submission checks remain enabled. Global notifications and profile-photo notifications use the React Bits Swipe Row with swipe, close-button, and keyboard dismissal.
 

@@ -4,27 +4,17 @@ Customers can open **Customer account → How to use**. Staff can open **Staff S
 
 Eleven editable starter guides cover portal navigation, customer favourites, property-ID search, enquiries/viewings, feedback and attribution, staff profile/password changes, listing/media work, customer care, publishing, team access and owner-managed guides. Customer and staff content is separated. Higher-level staff procedures can require a minimum role.
 
-## Main video walkthrough
-
-Both help pages feature `home_website_manual.mp4` above the written guides. The existing private upload was verified against the Desktop original (18,920,648 bytes; matching multipart checksum) and its guide is published for **Everyone signed in**. The original file is not copied into the public website or the Git repository.
-
-The custom player offers play/pause, a scrubber, 10-second skips, volume, playback speed and fullscreen (including native iPhone fullscreen where supported). It loads metadata only and never autoplays. Space/K, left/right arrows, M and F work while the player itself is focused; these shortcuts leave form inputs alone. Mobile controls wrap to fit smaller screens. Labels follow the portal language without restarting playback; the recording remains in its original language.
-
-The player obtains one 15-minute signed URL when the help page opens. Signing uses a bounded request with the already-ready session, preserving the session-loop fix in `portal-help.tsx`. If access expires while idle, **Reload video** renews it and retains the playhead, volume and speed. Signing out or changing account clears the viewer. Written guides and owner editing/upload controls continue to work below it.
-
-Videos can no longer be uploaded, so the featured recording cannot be replaced from Studio. If it is removed from its guide, it cannot be added again. An unpublished or staff-only recording is never featured for everyone. This is existing library content; no new database migration or environment variable is needed.
-
 ## Owner workflow
 
 1. Sign in to Staff Studio as the **Owner**, then open **Help & onboarding**.
 2. Choose **Manage guides** to see published guides and private drafts across both audiences.
-3. Select **Add guide**. This creates a private draft immediately. Add English/Vietnamese titles, summaries and written steps. Written steps can also contain a transcript of an existing video.
+3. Select **Add guide**. This creates a private draft immediately. Add English/Vietnamese titles, summaries and written steps.
 4. Choose **Customers**, **Staff**, or **Everyone signed in**. Staff-only guides can be limited to Staff+, Manager+, Administrator+ or Owner only.
 5. Use **Upload files** for animations, PDFs or screenshots. Uploads are saved to the draft; confirm they are listed before leaving. The text is saved with **Save draft** / **Save changes**.
 6. Check the guide in the library, then **Publish guide** to share it with the selected audience. **Unpublish** returns it to a private draft.
 7. Before adding files to an already published guide, select **Unpublish**, then reopen its draft. New uploads can then be reviewed privately before republishing. Use the guide’s edit/delete controls to maintain the library. Only Owner has these controls and database permissions. Administrators and managers cannot upload or publish guides.
 
-Supported files: GIF, WebP, PNG/APNG, JPEG and PDF. Limit: **50 MB per file, 12 files per guide**. Videos can no longer be uploaded. Existing ones still play, do not autoplay and remain downloadable. Animations have explicit play/stop controls. Mobile PDF viewing includes Open file and Download fallbacks.
+Supported files: GIF, WebP, PNG/APNG, JPEG and PDF. Limit: **50 MB per file, 12 files per guide**. Videos are not supported: the player and the recorded walkthrough were removed in December 2026. Animations have explicit play/stop controls. Mobile PDF viewing includes Open file and Download fallbacks.
 
 For accessible walkthroughs, include written steps in both languages.
 

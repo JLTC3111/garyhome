@@ -38,7 +38,7 @@ const readName=(row:Row)=>reviewFilename({path:row.key,filename:row.filename});
 function validSelection(value:unknown):value is Row {
   if(!value||typeof value!=="object")return false;
   const row=value as Row;
-  return (row.bucket==="property-media"||row.bucket==="listing-videos")&&typeof row.key==="string"&&typeof row.objectId==="string"&&
+  return row.bucket==="property-media"&&typeof row.key==="string"&&typeof row.objectId==="string"&&
     typeof row.version==="string"&&typeof row.etag==="string"&&Number.isSafeInteger(row.bytes)&&(row.bytes??-1)>=0&&
     (row.status?row.checkable===true:row.reason==="potential"||row.reason==="verified");
 }
@@ -91,7 +91,6 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
       case "rename":return t("Protected by a rename record.","Được bảo vệ bởi hồ sơ đổi tên.");
       case "reference": case "filename_match":return t("A saved link or filename may refer to this file.","Một liên kết hoặc tên tệp đã lưu có thể tham chiếu đến tệp này.");
       case "tracked":return t("This file is already tracked by another media workflow.","Tệp đã được theo dõi trong quy trình quản lý tệp khác.");
-      case "video_review":return t("This historical video requires a separate custody review.","Video cũ này cần kiểm tra nguồn riêng.");
       case "identity": case "manifest_changed":return t("File identity changed or is incomplete. Refresh or scan again.","Định danh tệp đã thay đổi hoặc chưa đủ. Hãy làm mới hoặc quét lại.");
       case "review":return t("An earlier review still needs resolution.","Lượt rà soát trước chưa được giải quyết.");
       case "evidence_required":return t("Usage check found no references. Moving to Trash requires a verified backup and independent custody evidence.","Kiểm tra không tìm thấy tham chiếu. Cần bản sao đã xác minh và bằng chứng nguồn độc lập để chuyển vào Thùng rác.");

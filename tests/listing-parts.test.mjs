@@ -23,7 +23,7 @@ const homes=Array.from({length:20},(_,i)=>({
  bedrooms:1,bathrooms:1,area_sqm:50,amenities:[],images:[0,1,2].map(n=>`https://media.example/${i}-${n}.webp`),featured:false,status:'published',availability:'available',
  published_at:new Date(Date.UTC(2026,11,24-i)).toISOString(),sort_order:i,created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z',
  description_en:'Long description '+i,description_vi:'Mô tả dài '+i,overview_en:null,overview_vi:null,location_en:i===7?'Beside the observatory':null,location_vi:null,
- furnishings_en:'Sofa',furnishings_vi:'Ghế',image_metadata:{cover:{alt:'Alt'}},map_address:'Map '+i,video_url:null,source_url:'https://source.example/'+i,
+ furnishings_en:'Sofa',furnishings_vi:'Ghế',image_metadata:{cover:{alt:'Alt'}},map_address:'Map '+i,video_url:'https://media.example/listing-videos/'+i+'.mp4',source_url:'https://source.example/'+i,
 }));
 const tables={
  home_public_properties:homes,neighbourhoods:[{slug:'tay-ho',name:'Tây Hồ',image:'',sort_order:1}],listing_authors:[],editorial_articles:[],
@@ -89,7 +89,7 @@ test('listing pages keep every card complete and move long text and later galler
    if(row.images.length===1)assert.equal(row.photo_count,3);
    for(const field of LISTING_CARD_COLUMNS.split(',').filter(field=>field!=='images'))assert.deepEqual(row[field],original[field],field);
   }
-  assert.doesNotMatch(JSON.stringify(result),/Long description|Mô tả dài|observatory|Map 1|source\.example/);
+  assert.doesNotMatch(JSON.stringify(result),/Long description|Mô tả dài|observatory|Map 1|source\.example|video/);
  }
  assert.deepEqual(source,before,'the complete rows used elsewhere are not changed');
 });

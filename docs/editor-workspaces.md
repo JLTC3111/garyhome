@@ -12,7 +12,7 @@ Gary Home's existing listing drawer is the reference for the shared editor works
 | Owner guide editing, EN/VI text and visual uploads | `components/portal-guide-editor.tsx`, same `EditorModal` wrapper | `gary-home:guide` |
 | Staff profile/photo/password editing | `components/staff-profile.tsx`, same `EditorModal` wrapper | `gary-home:staff-profile` |
 
-Articles/rental tips, site settings, team access, customer records, and account forms are existing inline page workspaces; no modal size constrains them. They remain inline. Delete confirmations, a temporary-password security prompt, photo/video galleries, notifications, preferences, and favourites are compact prompts or read-only surfaces rather than substantial content editors, so they retain their existing behavior.
+Articles/rental tips, site settings, team access, customer records, and account forms are existing inline page workspaces; no modal size constrains them. They remain inline. Delete confirmations, a temporary-password security prompt, photo galleries, notifications, preferences, and favourites are compact prompts or read-only surfaces rather than substantial content editors, so they retain their existing behavior.
 
 ## Behavior
 

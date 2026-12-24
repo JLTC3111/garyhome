@@ -1,7 +1,7 @@
 "use client";
 
-import {useEffect,useId,useRef,useState,type ReactNode} from "react";
-import {Eye,FileImage,Film,X} from "lucide-react";
+import {useId,useRef,useState,type ReactNode} from "react";
+import {Eye,FileImage,X} from "lucide-react";
 import {listingMediaPublicUrl} from "@/lib/property-photo-files";
 import {browserBackendConfig} from "@/lib/browser-client";
 import {MediaActionButton} from "./media-selection";
@@ -16,7 +16,7 @@ export function reviewFilename(file:Pick<ReviewFile,"filename"|"path">) {
 }
 
 function fileFormat(file:ReviewFile) {
-  const mimeFormat=file.mime?.match(/^(?:image|video)\/([a-z0-9]+)(?:;|$)/i)?.[1];
+  const mimeFormat=file.mime?.match(/^image\/([a-z0-9]+)(?:;|$)/i)?.[1];
   const extension=file.path.match(/\.([a-z0-9]{1,8})$/i)?.[1];
   return (mimeFormat||extension||"").toUpperCase();
 }
@@ -24,33 +24,19 @@ function fileFormat(file:ReviewFile) {
 function MediaThumbnail({file,filename,available}: {file:ReviewFile;filename:string;available:boolean}) {
   const {t,client}=useSite();
   const url=available?listingMediaPublicUrl(browserBackendConfig(client)?.url,file.bucket,file.path):null;
-  const isVideo=file.bucket==="listing-videos"||file.mime?.startsWith("video/");
-  const [videoInView,setVideoInView]=useState(false);
   const [thumbnailFailed,setThumbnailFailed]=useState(false);
   const [previewOpen,setPreviewOpen]=useState(false);
   const [previewFailed,setPreviewFailed]=useState(false);
   const trigger=useRef<HTMLButtonElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const title=useId();
   const label=t("Preview "+filename,"Xem trước "+filename);
-  const placeholder=isVideo?<Film size={23} aria-hidden="true"/>:<FileImage size={23} aria-hidden="true"/>;
-
-  useEffect(()=>{
-    const button=trigger.current;
-    if(!isVideo||!url||!button||typeof IntersectionObserver==="undefined")return;
-    const observer=new IntersectionObserver(entries=>{
-      if(!entries.some(entry=>entry.isIntersecting))return;
-      setVideoInView(true);observer.disconnect();
-    });
-    observer.observe(button);
-    return ()=>observer.disconnect();
-  },[isVideo,url]);
+  const placeholder=<FileImage size={23} aria-hidden="true"/>;
 
   if(!url)return <span className="storage-review-thumb" role="img" aria-label={t("Preview unavailable","Không có bản xem trước")}>{placeholder}</span>;
   return <>
     <button type="button" ref={trigger} className="storage-review-thumb" aria-label={label} aria-haspopup="dialog"
       onClick={()=>{setPreviewFailed(false);dialog.current?.showModal();setPreviewOpen(true);}}>
-      {thumbnailFailed||isVideo&&!videoInView?placeholder:isVideo?
-        <video src={url+"#t=0.1"} preload="metadata" playsInline muted aria-hidden="true" onError={()=>setThumbnailFailed(true)}/>:
+      {thumbnailFailed?placeholder:
         // eslint-disable-next-line @next/next/no-img-element -- Storage media uses its existing delivery URL.
         <img src={url} loading="lazy" decoding="async" width={112} height={84} alt="" onError={()=>setThumbnailFailed(true)}/>}
       <span className="storage-review-thumb__icon"><Eye size={14} aria-hidden="true"/></span>
@@ -63,7 +49,6 @@ function MediaThumbnail({file,filename,available}: {file:ReviewFile;filename:str
       </header>
       {previewOpen&&(previewFailed?
         <p role="status">{t("The preview couldn’t load.","Không tải được bản xem trước.")}</p>:
-        isVideo?<video src={url} controls playsInline preload="metadata" aria-label={filename} onError={()=>setPreviewFailed(true)}/>:
         // eslint-disable-next-line @next/next/no-img-element -- Full preview intentionally uses the original Storage file.
         <img src={url} alt={filename} decoding="async" onError={()=>setPreviewFailed(true)}/>)}
     </dialog>

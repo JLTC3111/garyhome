@@ -1377,22 +1377,39 @@ test('published listing title edits preserve the existing URL while never-publis
  assert.equal(h.backend.calls.filter(call=>call.table==='properties').at(-1).payload.slug,'final-draft-title-lake-view');
 });
 
-test('a saved listing video survives ordinary edits, can be removed, and cannot be uploaded or replaced',async t=>{
+test('a listing with a leftover video link shows no player, and saving never sends the link',async t=>{
  const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
  const original=fixture.properties[0],uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',video=`https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/listing-videos/${uid}/${uid}/${uid}.mp4`;
  h.backend.rows.properties=structuredClone(fixture.properties).map(row=>row.id===original.id?{...row,video_url:video}:row);
- await act(async()=>h.site.setContent(previous=>({...previous,properties:previous.properties.map(row=>row.id===original.id?{...row,video_url:video}:row)})));
- const form=()=>h.renderer.root.findByProps({className:'editor-form'});
- const edit=title=>act(async()=>h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(strong=>strong.children.includes(title)||strong.findAllByType('a').some(link=>link.children.includes(title)))).findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
- const save=async()=>{await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});return h.backend.calls.filter(call=>call.table==='properties').at(-1).payload;};
- await edit(original.title_en);assert.equal(form().findByType('video').props.src,video);
+ const forms=()=>h.renderer.root.findAllByProps({className:'editor-form'}),form=()=>forms()[0];
+ await act(async()=>h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(strong=>strong.children.includes(original.title_en)||strong.findAllByType('a').some(link=>link.children.includes(original.title_en)))).findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+ assert.equal(form().findAllByType('video').length,0);assert.doesNotMatch(JSON.stringify(h.renderer.toJSON()),/video|\.mp4/i);
  const pickers=form().findAllByProps({type:'file'});assert.ok(pickers.length>0);
  for(const picker of pickers)assert.doesNotMatch(picker.props.accept,/video|mp4/i);
- await act(async()=>form().findAllByType('label').find(node=>node.children.includes('Property title · English')).findByType('input').props.onChange({target:{value:'Edited while keeping its video'}}));
- const kept=await save();assert.equal(kept.title_en,'Edited while keeping its video');assert.equal(kept.video_url,video);
- await edit('Edited while keeping its video');
- await act(async()=>form().findAllByType('button').find(node=>node.children.includes('Remove video')).props.onClick());
- assert.equal(form().findAllByType('video').length,0);assert.equal((await save()).video_url,null);
+ await act(async()=>form().findAllByType('label').find(node=>node.children.includes('Property title · English')).findByType('input').props.onChange({target:{value:'Edited after its video was deleted'}}));
+ await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});
+ const saved=h.backend.calls.filter(call=>call.table==='properties').at(-1).payload;
+ assert.equal(saved.title_en,'Edited after its video was deleted');assert.equal(Object.hasOwn(saved,'video_url'),false);
+ assert.deepEqual(saved.images,original.images);assert.equal(forms().length,0,'the save was confirmed and the editor closed');
+});
+
+for(const [name,before,after] of [['kept','tour','tour'],['had just removed','tour',null]])test(`a draft saved while it ${name} a video can still be reopened and saved`,async t=>{
+ const h=await harness(t),original=fixture.properties[0],uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const link=value=>value&&`https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/listing-videos/${uid}/${uid}/${uid}.mp4`;
+ const photos={images:original.images,image_filenames:{},image_metadata:{}},key='00000000-0000-4000-8000-000000000077';
+ h.backend.rows.properties=structuredClone(fixture.properties).map(row=>row.id===original.id?{...row,video_url:link('tour')}:row);
+ const baseVersion=h.backend.rows.properties.find(row=>row.id===original.id).updated_at;
+ h.backend.galleryCheckpoints=new Map([['owner:'+key,{key,listingId:original.id,baseVersion,baseGallery:{...photos,video_url:link(before)},gallery:{...photos,video_url:link(after)},
+  draft:{...original,...photos,updated_at:baseVersion,title_en:'Drafted before the videos went',video_url:link(after)},pending:[],title:'Drafted before the videos went',savedAt:Date.now()}]]);
+ await h.emit(null);await h.emit(authSession('owner'));
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ const forms=()=>h.renderer.root.findAllByProps({className:'editor-form'});
+ await act(async()=>{h.renderer.root.findAllByProps({className:'storage-label-full'}).find(node=>node.children.includes('Continue editing')).parent.props.onClick();await delay(10);});
+ assert.equal(forms().length,1);assert.equal(forms()[0].findAllByType('video').length,0);
+ await act(async()=>{forms()[0].props.onSubmit({preventDefault(){}});await delay(10);});
+ const saved=h.backend.calls.filter(call=>call.table==='properties').at(-1).payload;
+ assert.equal(saved.title_en,'Drafted before the videos went');assert.equal(Object.hasOwn(saved,'video_url'),false);
+ assert.equal(forms().length,0,'the save was confirmed and the editor closed');
 });
 
 test('automatic listing URL saving avoids a database title collision absent from the local list',async t=>{
@@ -2741,30 +2758,18 @@ test('customer help loads guides once under network latency without cycling sess
  await openHelpWithLatency(h,()=>h.renderer.root.findAllByType('button').find(b=>b.children.includes('How to use')).props.onClick());
 });
 
-function addManual(h,values={}){
- const file={id:'manual-video',guide_id:'manual-guide',storage_path:'owner/manual-guide/manual.mp4',mime_type:'video/mp4',original_name:'home_website_manual.mp4',size_bytes:18920648,created_at:'2026-10-28T09:53:46Z'};
- const guide={id:'manual-guide',title_en:'Full Manual Help',title_vi:'Hướng dẫn sử dụng toàn bộ',summary_en:'The website walkthrough',summary_vi:'Video hướng dẫn website',body_en:'',body_vi:'',audience:'both',minimum_role:null,published:true,sort_order:1000,files:[file],created_at:'2026-10-28T09:53:12Z',updated_at:'2026-10-28T09:55:23Z',...values};
- h.backend.rows.portal_guides.push(guide);return guide;
-}
-
-for(const portal of ['customer','staff'])test(`${portal} help features the private manual immediately without restarting session recovery`,async t=>{
- const h=await harness(t,portal==='customer'?{customer:true}:{page:'staff',role:'editor'});addManual(h);
+for(const portal of ['customer','staff'])test(`${portal} help never lists a video that was deleted, and keeps the guide's other files`,async t=>{
+ const h=await harness(t,portal==='customer'?{customer:true}:{page:'staff',role:'editor'});
+ const file=(id,mime_type,original_name)=>({id,guide_id:'walkthrough',storage_path:'owner/walkthrough/'+original_name,mime_type,original_name,size_bytes:100,created_at:'2026-10-28T09:53:46Z'});
+ const guide=(id,title_en,files)=>({id,title_en,title_vi:title_en,summary_en:'Summary',summary_vi:'Summary',body_en:'Written steps',body_vi:'Written steps',audience:'both',minimum_role:null,published:true,sort_order:1000,files,created_at:'2026-10-28T09:53:12Z',updated_at:'2026-10-28T09:55:23Z'});
+ h.backend.rows.portal_guides.push(guide('walkthrough','Whole walkthrough',[file('old-video','video/mp4','home_website_manual.mp4'),file('steps','application/pdf','steps.pdf')]),guide('video-only','Recording only',[file('old-clip','video/webm','clip.webm')]));
  await openHelpWithLatency(h,()=>portal==='customer'?h.renderer.root.findAllByType('button').find(b=>b.children.includes('How to use')).props.onClick():h.renderer.root.findByProps({'aria-label':'Help & onboarding'}).props.onClick());
- assert.equal(h.renderer.root.findAllByProps({className:'portal-manual'}).length,1);assert.equal(h.renderer.root.findAllByType('video').length,1);assert.equal(h.backend.helpSigned.length,1);assert.equal(h.backend.helpSigned[0].bucket,'portal-guides');assert.equal(h.backend.helpSigned[0].expires,900);
- const source=h.renderer.root.findByType('video').props.src;await act(async()=>h.site.setLanguage('vi'));
- assert.equal(h.renderer.root.findByType('video').props.src,source);assert.equal(h.backend.helpSigned.length,1);assert.match(JSON.stringify(h.renderer.toJSON()),/Video hướng dẫn sử dụng Gary Home/);assert.equal(h.site.sessionPhase,'ready');
- await h.emit(authSession(portal==='customer'?'customer':'owner'));assert.equal(h.renderer.root.findByType('video').props.src,source);assert.equal(h.backend.helpSigned.length,1);
-});
-
-test('the featured manual respects publication and audience instead of exposing owner-only drafts',async t=>{
- const h=await harness(t,{page:'staff'});addManual(h,{published:false});addManual(h,{id:'staff-only-manual',audience:'staff'});
- await act(async()=>h.renderer.root.findByProps({'aria-label':'Help & onboarding'}).props.onClick());assert.equal(h.renderer.root.findAllByProps({className:'portal-manual'}).length,0);assert.equal(h.backend.helpSigned?.length??0,0);
-});
-
-test('a pending manual access response cannot reopen the player after sign-out',async t=>{
- const h=await harness(t,{customer:true});addManual(h);h.backend.helpSignedPending=deferred();
- await act(async()=>h.renderer.root.findAllByType('button').find(b=>b.children.includes('How to use')).props.onClick());assert.equal(h.backend.helpSigned.length,1);
- await h.emit(null);await act(async()=>h.backend.helpSignedPending.resolve());assert.equal(h.renderer.root.findAllByType('video').length,0);assert.equal(h.renderer.root.findAllByProps({className:'portal-manual'}).length,0);
+ const text=()=>JSON.stringify(h.renderer.toJSON()),card=title=>JSON.stringify(h.renderer.root.findAllByProps({className:'help-guide-card'}).find(node=>node.findAllByType('button').some(b=>b.children.includes(title))).findByProps({className:'help-card-bottom'}).findAllByType('span').map(node=>node.children));
+ assert.equal(h.renderer.root.findAllByProps({className:'help-intro'}).length,1);assert.equal(h.renderer.root.findAllByType('video').length,0);assert.equal(h.backend.helpSigned,undefined,'opening help asks for no file');
+ assert.match(card('Whole walkthrough'),/1 visual resources/);assert.doesNotMatch(card('Recording only'),/visual resources/);
+ const open=title=>act(async()=>h.renderer.root.findAllByType('button').find(b=>b.children.includes(title)).props.onClick());
+ await open('Whole walkthrough');assert.equal(h.renderer.root.findAllByProps({className:'help-file'}).length,1);assert.match(text(),/steps\.pdf/);assert.doesNotMatch(text(),/home_website_manual|\.mp4/);
+ await open('All guides');await open('Recording only');assert.equal(h.renderer.root.findAllByProps({className:'help-attachments'}).length,0);assert.match(text(),/Written steps/);
 });
 
 test('Gary apps follow the public-header language without opening authentication',async t=>{

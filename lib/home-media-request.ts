@@ -133,7 +133,7 @@ export async function executeStorageMedia(
     if (code === "55P03") return { status: 409, data: { error: error?.message === "listing_cleanup.scan_busy" ? "scan_busy" : "media_busy" } };
     if (code === "22023" && review) return { status: 400, data: { error: "invalid_manifest" } };
     if (code === "PT409") {
-      const issue = error?.message.match(/^listing_cleanup\.(restore_unavailable|restore_conflict|restore_snapshot_missing|manifest_changed|scan_required|video_review)$/)?.[1];
+      const issue = error?.message.match(/^listing_cleanup\.(restore_unavailable|restore_conflict|restore_snapshot_missing|manifest_changed|scan_required)$/)?.[1];
       return { status: 409, data: { error: issue || "conflict" } };
     }
     return { status: 503, data: { error: "inventory_unavailable" } };

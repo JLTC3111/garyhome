@@ -157,7 +157,7 @@ export function useListingGalleryCheckpoint(actor: string | undefined, property:
     setRemoved(recovered?.removed??[]);
     if (!actor) return;
     const initial = listingGallery(current);
-    const gallery = recovered ? {...initial,...recovered.gallery} : initial;
+    const gallery = recovered ? listingGallery({...initial,...recovered.gallery}) : initial;
     const draft = recovered ? {...(recovered.draft??current),...gallery} : current;
     const checkpoint = {key:crypto.randomUUID(), listingId:current.id, baseVersion:isNew?null:current.updated_at,baseGallery:initial,
       gallery,draft,pending:recovered?.pending??[],removed:recovered?.removed,

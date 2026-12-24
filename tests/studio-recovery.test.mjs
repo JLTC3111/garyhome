@@ -1317,6 +1317,24 @@ test('published listing title edits preserve the existing URL while never-publis
  assert.equal(h.backend.calls.filter(call=>call.table==='properties').at(-1).payload.slug,'final-draft-title-lake-view');
 });
 
+test('a saved listing video survives ordinary edits, can be removed, and cannot be uploaded or replaced',async t=>{
+ const h=await harness(t);await act(async()=>h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick());
+ const original=fixture.properties[0],uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',video=`https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/listing-videos/${uid}/${uid}/${uid}.mp4`;
+ h.backend.rows.properties=structuredClone(fixture.properties).map(row=>row.id===original.id?{...row,video_url:video}:row);
+ await act(async()=>h.site.setContent(previous=>({...previous,properties:previous.properties.map(row=>row.id===original.id?{...row,video_url:video}:row)})));
+ const form=()=>h.renderer.root.findByProps({className:'editor-form'});
+ const edit=title=>act(async()=>h.renderer.root.findAllByType('tr').find(node=>node.findAllByType('strong').some(strong=>strong.children.includes(title)||strong.findAllByType('a').some(link=>link.children.includes(title)))).findAllByType('button').find(node=>node.children.includes('Edit')).props.onClick());
+ const save=async()=>{await act(async()=>{form().props.onSubmit({preventDefault(){}});await delay(10);});return h.backend.calls.filter(call=>call.table==='properties').at(-1).payload;};
+ await edit(original.title_en);assert.equal(form().findByType('video').props.src,video);
+ const pickers=form().findAllByProps({type:'file'});assert.ok(pickers.length>0);
+ for(const picker of pickers)assert.doesNotMatch(picker.props.accept,/video|mp4/i);
+ await act(async()=>form().findAllByType('label').find(node=>node.children.includes('Property title · English')).findByType('input').props.onChange({target:{value:'Edited while keeping its video'}}));
+ const kept=await save();assert.equal(kept.title_en,'Edited while keeping its video');assert.equal(kept.video_url,video);
+ await edit('Edited while keeping its video');
+ await act(async()=>form().findAllByType('button').find(node=>node.children.includes('Remove video')).props.onClick());
+ assert.equal(form().findAllByType('video').length,0);assert.equal((await save()).video_url,null);
+});
+
 test('automatic listing URL saving avoids a database title collision absent from the local list',async t=>{
  const h=await harness(t),occupied={...fixture.properties[0],id:'server-only-url-collision',slug:'stale-database-title'};
  h.backend.rows.properties=[...structuredClone(fixture.properties),occupied];

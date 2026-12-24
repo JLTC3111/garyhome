@@ -1,10 +1,10 @@
 import { runtimeEnv } from "./runtime-env";
 import { homeRuntimeValue as value, usesStagingBackend } from "./home-deployment";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { seed } from "./seed";
-import type { Content } from "./types";
+import type { Content, Property } from "./types";
 import { fetchWithDeadline } from "./requests";
-import { ContentReadError, isListingPage, readPublishedContent } from "./public-content";
+import { ContentReadError, LISTING_BATCH, isListingPage, pageListings, publicContentPath, readListingBatch, readListingIndex, readListingMark, readListingsById, readPublishedContent, showsListings } from "./public-content";
 import { listingPageContent } from "./listing-part-files";
 import { unstable_cache } from "next/cache";
 
@@ -45,6 +45,46 @@ export function cachedPublicRead<T>(key: string[], read: () => Promise<T>, reval
   return unstable_cache(read, ["gary-home-public-v1", backendConfig().url, ...key], { revalidate })();
 }
 
+const LISTING_COPY_SECONDS = 24 * 60 * 60;
+let heldListings: { mark: string; rows: Property[] } | undefined;
+
+function inBatches<T>(rows: T[]): T[][] {
+  return Array.from({ length: Math.ceil(rows.length / LISTING_BATCH) }, (_, i) => rows.slice(i * LISTING_BATCH, (i + 1) * LISTING_BATCH));
+}
+
+// All pages share one copy of the published listings, because the complete rows are a
+// large download from Supabase. Once a minute a 1 KB read shows whether any of them
+// changed, and then only those rows are read again. Treat the rows as read-only.
+// Do not call this inside cachedPublicRead: Next.js skips the cache for nested reads.
+export async function publishedListings(db: SupabaseClient): Promise<Property[]> {
+  try {
+    const mark = await cachedPublicRead(["listing-mark"], () => readListingMark(db));
+    if (heldListings?.mark === mark) return heldListings.rows;
+    const index = await cachedPublicRead(["listing-index", mark], () => readListingIndex(db), LISTING_COPY_SECONDS);
+    const copy = new Map<string, Property>();
+    const add = (batches: Property[][]) => { for (const row of batches.flat()) copy.set(row.id, row); };
+    add(await Promise.all(inBatches(index).map((_, batch) =>
+      cachedPublicRead(["listings", String(batch)], () => readListingBatch(db, batch), LISTING_COPY_SECONDS))));
+    const edited = inBatches(index.filter(row => copy.get(row.id)?.updated_at !== row.updated_at));
+    add(await Promise.all(edited.map(batch => cachedPublicRead(["listing-edits", ...batch.map(row => row.id + "@" + row.updated_at)],
+      () => readListingsById(db, batch.map(row => row.id)), LISTING_COPY_SECONDS))));
+    heldListings = { mark, rows: index.flatMap(({ id }) => copy.get(id) ?? []) };
+    return heldListings.rows;
+  } catch (error) {
+    // Keep the last complete copy on show. The next page tries again.
+    if (!heldListings) throw error;
+    console.warn("[Gary Home] Listing changes unavailable", readIssue(error));
+    return heldListings.rows;
+  }
+}
+
+// Log identifiers only: SDK error details can contain URLs and credentials.
+function readIssue(error: unknown) {
+  return error instanceof ContentReadError
+    ? { resource: error.resource, status: error.status, code: error.code }
+    : { type: error instanceof Error ? error.name : "UnknownError" };
+}
+
 function unavailableContent(): Content {
   return {settings:seed.settings,properties:[],neighbourhoods:[],authors:[],activities:[],editorial:[]};
 }
@@ -69,15 +109,17 @@ export async function loadContent(scope?: string): Promise<{ content: Content; c
   try {
     // Only cache anonymous, published data. Throwing on a failed read keeps
     // transient backend failures and preview content out of the shared cache.
-    const content = isListingPage(scope)
-      ? await cachedPublicRead(["listing-page", scope], async () => listingPageContent(await readPublishedContent(db, undefined, scope), scope))
-      : await cachedPublicRead(["content", scope ?? "all"], () => readPublishedContent(db, undefined, scope));
-    return { content, configured: true, error: false };
+    const path = scope ? publicContentPath(scope) : undefined;
+    // Every listing's own page needs the same small tables.
+    const tables = path?.startsWith("/homes/") ? "/homes/listing" : path;
+    const [base, listings] = await Promise.all([
+      cachedPublicRead(["content-tables", tables ?? "all"], () => readPublishedContent(db, undefined, tables, { withListings: false })),
+      showsListings(path) ? publishedListings(db) : null,
+    ]);
+    const content = listings ? { ...base, ...pageListings(path, listings) } : base;
+    return { content: isListingPage(path) ? listingPageContent(content, path) : content, configured: true, error: false };
   } catch (error) {
-    // Log identifiers only: SDK error details can contain URLs and credentials.
-    console.warn("[Gary Home] Public content unavailable", error instanceof ContentReadError
-      ? { resource: error.resource, status: error.status, code: error.code }
-      : { type: error instanceof Error ? error.name : "UnknownError" });
+    console.warn("[Gary Home] Public content unavailable", readIssue(error));
     return { content: allowSeed ? seed : unavailableContent(), configured: true, error: true };
   }
 }

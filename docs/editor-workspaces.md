@@ -6,7 +6,7 @@ Gary Home's existing listing drawer is the reference for the shared editor works
 
 | Workflow | Implementation | Preference key suffix |
 | --- | --- | --- |
-| Create/edit property listing, including photos/video and SEO | `EditorModal` in `components/admin-page.tsx` | `gary-home:property` |
+| Create/edit property listing, including photos and SEO | `EditorModal` in `components/admin-page.tsx` | `gary-home:property` |
 | Create/edit neighbourhood | `EditorModal` in `components/admin-page.tsx` | `gary-home:neighbourhood` |
 | Edit enquiry/conversation, schedule and internal notes | `EditorModal` in `components/admin-page.tsx` | `gary-home:enquiry` |
 | Owner guide editing, EN/VI text and visual uploads | `components/portal-guide-editor.tsx`, same `EditorModal` wrapper | `gary-home:guide` |

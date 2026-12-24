@@ -6,9 +6,9 @@ Listing links are generated automatically from the final English title, with a V
 
 English and Vietnamese titles are displayed as entered, including features such as “PETS ALLOWED” and “LAKE VIEW”. A title is generated from property facts only when neither language has an authored title. The optional location and furnishings text fills the matching sections of the public property page.
 
-Each listing can have one MP4 video. Files must be nonempty and strictly smaller than 50,000,000 bytes. Uploading another replaces the listing's selected video when saved; removing it clears the listing's video. Saving is disabled during uploads, and late uploads cannot attach to a different draft. The public video player uses native controls and does not autoplay.
+Videos can no longer be uploaded. A listing that already has an MP4 video keeps showing it, and the editor offers **Remove video**. Once the listing is saved without its video, the video cannot be added again. Saving is disabled during photo uploads, and late uploads cannot attach to a different draft. The public video player uses native controls and does not autoplay.
 
-The `listing_mp4_video` migration adds the optional video URL, a staff-upload storage bucket with a 49,999,999-byte maximum, and database validation of stored video type and size. Video URLs must point to this project's upload bucket.
+The `listing_mp4_video` migration added the optional video URL, its storage bucket, and database validation of stored video type and size. `20261224200000_home_remove_video_uploads.sql` closes that bucket to new files and removes video types from the portal guide bucket. Apply it after the Studio version without the uploader is live.
 
 Form errors explain the affected field and constraint in the selected site language. Native submission checks remain enabled. Global notifications and profile-photo notifications use the React Bits Swipe Row with swipe, close-button, and keyboard dismissal.
 
@@ -16,4 +16,4 @@ Session restoration, reconnection and page loading use the React Bits Lattice Lo
 
 The listing editor opens in a wider panel with a flowing left border. Drag the left handle or use its left/right arrow keys to resize; Home/End choose the narrowest/widest width. A full-screen toggle preserves the active draft and uploads. Phones use the full viewport. The decorative border and upload counters respect reduced-motion preferences.
 
-Photos and videos upload in resumable chunks, with real percentage progress, an elapsed-time React Bits Counter, cancellation and retry. There is no total 120-second deadline. After 15 seconds without progress, a separate inactivity countdown appears; 120 seconds without any progress stops the transfer and offers retry. Successfully added photos stay in the draft.
+Photos upload in resumable chunks, with real percentage progress, elapsed time, cancellation and retry. There is no total 120-second deadline. After 15 seconds without progress, a separate inactivity countdown appears; 120 seconds without any progress stops the transfer and offers retry. Successfully added photos stay in the draft.

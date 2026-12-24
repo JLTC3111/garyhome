@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Content, Property } from "./types";
-import { assetPath, contentAssets } from "./content-assets.ts";
-import { LISTING_CARD_COLUMNS, LISTING_PART_COLUMNS, listingCard, type ListingPart } from "./listing-parts.ts";
+import type { Content, FeedbackProperty, Property } from "./types";
+import { assetPath, contentAssets, listingAssets } from "./content-assets.ts";
+import { LISTING_CARD_COLUMNS, listingCard } from "./listing-parts.ts";
 import { propertyOrders } from "./property-order.ts";
 import { request } from "./requests.ts";
 import { firstPageCount, readAllRows } from "./pagination.ts";
@@ -11,6 +11,7 @@ import { unlocalizedPath } from "./localized-routes.ts";
 const listingPages = new Set(["/","/homes","/neighbourhoods","/saved","/cart","/account"]);
 const cataloguePaths = new Set([...listingPages,"/sitemap.xml"]);
 const orderedPages = new Set(["/","/homes","/saved","/cart"]);
+const feedbackColumns = ["id","slug","listing_code","address","status","listing_type","availability"] as const;
 
 export function isListingPage(path?: string): path is string { return !!path && listingPages.has(path); }
 /** Whether content read for one listing page already has everything another one shows. */
@@ -84,17 +85,56 @@ export async function completeListingPage(db: SupabaseClient, held: { content: C
   }, 12000);
 }
 
-/** The rows behind one separate listing file, in the same order as the listing pages. */
-export async function readListingPartRows(db: SupabaseClient, part: ListingPart): Promise<Property[]> {
-  const rows = await request(signal => list("properties", (from,to) => publicProperties(db,LISTING_PART_COLUMNS[part],from).range(from,to).abortSignal(signal)), 12000);
-  const properties = rows.data as unknown as Property[];
-  return part === "photos" ? properties.map(row=>({...row,images:row.images.map(assetPath)})) : properties;
+// The shared copy of the published listings, kept by publishedListings in server.ts.
+// Next.js stores at most 2 MB in one cached value, and 50 complete rows stay well below that.
+export const LISTING_BATCH = 50;
+
+/** Differs whenever a published listing was added, edited or hidden. About 1 KB.
+ *  Saves that overlap can finish out of order and be missed, so it also differs every hour. */
+export async function readListingMark(db: SupabaseClient): Promise<string> {
+  const result = await request(signal => db.from("home_public_properties").select("updated_at",{count:"exact"})
+    .order("updated_at",{ascending:false}).limit(1).abortSignal(signal), 12000);
+  if (result.error) throw new ContentReadError("properties",result.status,result.error.code);
+  return [result.count, result.data[0]?.updated_at, Math.floor(Date.now() / 3600000)].join("@");
+}
+
+/** Every published listing in display order with the time it last changed. About 11 KB. */
+export async function readListingIndex(db: SupabaseClient): Promise<Pick<Property, "id" | "updated_at">[]> {
+  const rows = await request(signal => list("properties", (from,to) => publicProperties(db,"id,updated_at",from).range(from,to).abortSignal(signal)), 12000);
+  return rows.data as unknown as Pick<Property, "id" | "updated_at">[];
+}
+
+/** One batch of complete rows by position. The index finds any row that moved or changed since. */
+export async function readListingBatch(db: SupabaseClient, batch: number): Promise<Property[]> {
+  const from = batch * LISTING_BATCH;
+  const result = await request(signal => publicProperties(db).range(from,from + LISTING_BATCH - 1).abortSignal(signal), 12000);
+  if (result.error) throw new ContentReadError("properties",result.status,result.error.code);
+  return (result.data as unknown as Property[]).map(listingAssets);
+}
+
+export async function readListingsById(db: SupabaseClient, ids: string[]): Promise<Property[]> {
+  return (await request(signal => readSavedPublicProperties(db,ids,signal), 12000)).map(listingAssets);
+}
+
+/** Whether a page shows any listing. No path means all public content. */
+export function showsListings(path?: string) {
+  return !path || cataloguePaths.has(path) || path === "/feedback" || path.startsWith("/homes/");
+}
+
+/** What one page takes from the shared copy: the same listings readPublishedContent reads for it. */
+export function pageListings(path: string | undefined, rows: Property[]): Pick<Content, "properties" | "feedbackProperties"> {
+  if (path === "/feedback") return { properties: [], feedbackProperties: rows.map(row =>
+    Object.fromEntries(feedbackColumns.map(column => [column, row[column]])) as unknown as FeedbackProperty) };
+  if (!path?.startsWith("/homes/")) return { properties: rows };
+  const home = rows.find(row => row.slug === path.slice("/homes/".length));
+  return { properties: home ? [home, ...rows.filter(row => row.id !== home.id && row.district_slug === home.district_slug).slice(0,3)] : [] };
 }
 
 // Use an anonymous client for these reads, including in the browser. A Studio
 // session must never turn the public fallback cache into a cache of draft homes.
 // Browsers ask for cards: listing pages then skip the long text and photo metadata.
-export async function readPublishedContent(db: SupabaseClient, upstream?: AbortSignal, scope?: string, { cards = false } = {}): Promise<Content> {
+// The server leaves listings out and adds them from its shared copy.
+export async function readPublishedContent(db: SupabaseClient, upstream?: AbortSignal, scope?: string, { cards = false, withListings = true } = {}): Promise<Content> {
   return request(async deadline => {
     const signal = upstream ? AbortSignal.any([upstream, deadline]) : deadline;
     const path = scope && publicContentPath(scope);
@@ -103,7 +143,7 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
     const sitemap = path === "/sitemap.xml";
     const feedback = path === "/feedback";
     const cardsOnly = cards && isListingPage(path);
-    const propertyColumns = feedback ? "id,slug,listing_code,address,status,listing_type,availability"
+    const propertyColumns = feedback ? feedbackColumns.join(",")
       : sitemap ? "id,slug,status,listing_type,availability,sort_order" : cardsOnly ? LISTING_CARD_COLUMNS : "*";
     const catalogue = !path || cataloguePaths.has(path);
     const activitiesNeeded = !path || path === "/" || path === "/activities";
@@ -119,7 +159,7 @@ export async function readPublishedContent(db: SupabaseClient, upstream?: AbortS
       return {data:[property,...(related.data ?? [])],error:null};
     }
     const [properties, neighbourhoods, settings, authors, activities, orders, articles] = await Promise.all([
-      propertySlug ? detailProperties() : catalogue || feedback
+      !withListings ? empty : propertySlug ? detailProperties() : catalogue || feedback
         ? list("properties", (from,to) => publicProperties(db,propertyColumns,from).range(from,to).abortSignal(signal)) : empty,
       list("neighbourhoods", (from,to) => db.from("neighbourhoods").select("*",firstPageCount(from)).order("sort_order").order("slug").range(from,to).abortSignal(signal)),
       db.from("site_settings").select("*").eq("id", "main").abortSignal(signal).single(),

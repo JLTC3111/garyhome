@@ -99,7 +99,7 @@ body[data-photo-reordering="true"]{user-select:none;-webkit-user-select:none;cur
 body[data-photo-reordering="true"] .editor-scroll-body{touch-action:none;overscroll-behavior:contain}
 .editor-photo-filename{display:grid;gap:4px;padding:10px;white-space:normal;overflow-wrap:anywhere;line-height:1.5;font-size:11px}
 .editor-photo-filename>span:first-child{font-size:10px;color:var(--muted)}
-.image-upload-filename,.image-upload-error strong,.admin-media-grid .media-filename{white-space:normal;overflow-wrap:anywhere;line-height:1.6}
+.image-upload-error strong,.admin-media-grid .media-filename{white-space:normal;overflow-wrap:anywhere;line-height:1.6}
 .image-upload-error{display:grid;gap:6px}
 .image-upload-error-item{display:grid;gap:2px;overflow-wrap:anywhere}
 

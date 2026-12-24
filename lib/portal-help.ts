@@ -10,6 +10,8 @@ export const HELP_FILE_TYPES: Record<string, { extension: string; kind: "video" 
   "image/png": { extension: "png", kind: "image" }, "image/apng": { extension: "png", kind: "animation" },
   "image/jpeg": { extension: "jpg", kind: "image" },
 };
+// Existing videos still play, but new ones can no longer be uploaded.
+export const HELP_UPLOAD_TYPES = Object.keys(HELP_FILE_TYPES).filter(type => HELP_FILE_TYPES[type].kind !== "video");
 export type HelpFile = { id: string; guide_id: string; storage_path: string; original_name: string; mime_type: string; size_bytes: number; created_at: string };
 export type HelpGuide = {
   id: string; title_en: string; title_vi: string; summary_en: string; summary_vi: string; body_en: string; body_vi: string;
@@ -28,9 +30,8 @@ export function portalManual(guides: HelpGuide[]) {
   return null;
 }
 export function helpFileType(file: Pick<File, "type" | "size">) {
-  const type = HELP_FILE_TYPES[file.type];
-  if (!type || file.size <= 0 || file.size > HELP_MAX_FILE) throw new Error("file_limits");
-  return type;
+  if (!HELP_UPLOAD_TYPES.includes(file.type) || file.size <= 0 || file.size > HELP_MAX_FILE) throw new Error("file_limits");
+  return HELP_FILE_TYPES[file.type];
 }
 export function helpUploadPath(userId: string, guideId: string, fileId: string, file: Pick<File, "type" | "size">) {
   return `${userId}/${guideId}/${fileId}.${helpFileType(file).extension}`;

@@ -1,7 +1,6 @@
 import { listingPartFile, type ListingPartFile } from "@/lib/listing-part-files";
 import { listingPartUrl, readListingPartUrl, type ListingPart } from "@/lib/listing-parts";
-import { readListingPartRows } from "@/lib/public-content";
-import { publicSupabase } from "@/lib/server";
+import { publicSupabase, publishedListings } from "@/lib/server";
 
 // Photos and long text for the listing pages. A versioned address never changes its
 // content, so browsers and the CDN keep it. This stays outside /api, which crawlers skip.
@@ -15,7 +14,7 @@ async function currentFile(db: NonNullable<ReturnType<typeof publicSupabase>>, p
     // A page can name a newer version than this copy. Limit how often that causes a read.
     if (!version || file.version === version || age < 5_000) return file;
   }
-  const next = { at: Date.now(), file: readListingPartRows(db, part).then(rows => listingPartFile(part, rows)) };
+  const next = { at: Date.now(), file: publishedListings(db).then(rows => listingPartFile(part, rows)) };
   copies.set(part, next);
   try { return await next.file; } catch (error) {
     if (copies.get(part) === next) copies.delete(part);

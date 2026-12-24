@@ -18,7 +18,6 @@ export type ListingParts = { photos: Record<string, string[]>; text: Record<stri
 export const LISTING_CARD_COLUMNS = "id,slug,title_en,title_vi,listing_code,author_id,price_period,rental_term,seo_features,"
   + "district_slug,address,price,price_max,currency,price_vnd,price_vnd_max,listing_type,property_type,bedrooms,bathrooms,"
   + "area_sqm,amenities,images,featured,status,availability,published_at,sort_order,created_at,updated_at";
-export const LISTING_PART_COLUMNS: Record<ListingPart, string> = { photos: "id,images", text: ["id", ...searchText].join(",") };
 
 export function listingPartUrl(part: ListingPart, version?: string) {
   return `/catalogue/${part}${version ? `-${version}` : ""}.json`;

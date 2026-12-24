@@ -205,7 +205,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   & :is(.admin-stats > div > span, .team-existing-login-callout > p, .admin-empty) { color: var(--green); }
   & :is(.avatar, .team-avatar, .staff-profile-photo, .notification-avatar, .form-success > span, .team-state.active) { background-color: var(--warm); color: var(--green); }
   & .getting-started > button > span { background-color: var(--paper); color: var(--green); }
-  & :is(.studio-notification-panel li button > span > span, .listing-upload-metrics > div > span:first-child,
+  & :is(.studio-notification-panel li button > span > span,
     .landlord-queue-help, .landlord-facts dt, .landlord-records small, .landlord-review-header small,
     .landlord-attachments small, .landlord-maintenance small, .rental-cms-row small) { color: var(--muted); }
   & :is(.status-badge, .empty-state) { background-color: var(--warm); border-color: var(--line); }

@@ -5,41 +5,23 @@ import { AnimatePresence, m } from "motion/react";
 import { useMotionPreference } from "./use-motion-preference";
 import { LISTING_UPLOAD_IDLE_MS, type ListingUploadProgress } from "@/lib/listing-file-upload";
 import type { PropertyImageUploadProgress } from "@/lib/property-image-upload";
-import Counter from "./react-bits/counter";
 import { useSite } from "./site-context";
 import { useStudioText } from "./use-studio-text";
 
 function useUploadTiming(progress: ListingUploadProgress | undefined, activeSince?: number) {
   const [now, setNow] = useState(() => Date.now());
-  const active = !!progress || activeSince!==undefined;
   useEffect(() => {
-    if (!active) return;
+    if (activeSince===undefined) return;
     const tick = () => setNow(Date.now());
     tick();
-    const timer = setInterval(tick, activeSince===undefined?1000:100);
+    const timer = setInterval(tick, 100);
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
-  }, [active,activeSince]);
-  const elapsedMs = Math.max(0,now-(activeSince??progress?.startedAt??now));
-  const elapsed = Math.floor(elapsedMs/1000);
+  }, [activeSince]);
+  const elapsedMs = Math.max(0,now-(activeSince??now));
   const idle = Math.max(0, now - (progress?.lastActivityAt ?? now));
   const remaining = Math.max(0, Math.ceil((LISTING_UPLOAD_IDLE_MS - idle) / 1000));
-  return { elapsed, elapsedMs, idle, remaining };
-}
-
-export function ListingUploadStatus({ progress, filename, cancel }: { progress: ListingUploadProgress; filename: string; cancel: () => void }) {
-  const text = useStudioText();
-  const { elapsed, idle, remaining } = useUploadTiming(progress);
-  return <div className="listing-upload-status">
-    <div className="listing-upload-metrics" aria-live="off">
-      <div><span>{text("Upload progress")}</span><Counter value={progress.percent} fontSize={32} fontWeight={600} suffix="%" intro={false}/></div>
-      <div><span>{text("Elapsed time")}</span><Counter value={elapsed} fontSize={24} fontWeight={600} suffix={` ${text("seconds")}`} intro={false}/></div>
-      <button className="button button-outline button-small" type="button" onClick={cancel}>{text("Cancel upload")}</button>
-    </div>
-    <progress max={100} value={progress.percent} aria-label={text("Upload progress for {filename}", { filename })}/>
-    <p className="small muted">{text(progress.retrying ? "Connection interrupted. Resuming upload…" : "Uploads can continue beyond 120 seconds while making progress.")}</p>
-    {idle >= 15000 && <p className="upload-idle-note" aria-live="off">{text("Waiting for progress. Retry becomes available in")} <Counter value={remaining} fontSize={18} fontWeight={600} intro={false}/> {text("seconds")}</p>}
-  </div>;
+  return { elapsedMs, idle, remaining };
 }
 
 export type ListingPhotoUploadProgress = PropertyImageUploadProgress | { phase: "done"; count: number } | { phase: "error"; percent?: number; failed?: number; total?: number };

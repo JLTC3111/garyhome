@@ -11,9 +11,9 @@ import sharp from 'sharp';
 import ts from 'typescript';
 import {createClient} from '@supabase/supabase-js';
 import {areaPhotograph} from '../lib/areas.ts';
-import {LISTING_CARD_COLUMNS,LISTING_PART_COLUMNS,listingCard,listingPartUrl,readListingPartUrl} from '../lib/listing-parts.ts';
+import {LISTING_CARD_COLUMNS,listingCard,listingPartUrl,readListingPartUrl} from '../lib/listing-parts.ts';
 import {listingPageContent,listingPartFile} from '../lib/listing-part-files.ts';
-import {readListingPartRows,readPublishedContent} from '../lib/public-content.ts';
+import {readPublishedContent} from '../lib/public-content.ts';
 
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url),h=React.createElement;
 // Home 0 is the newest, so it is first on every page.
@@ -96,8 +96,8 @@ test('listing pages keep every card complete and move long text and later galler
 
 test('a page names the exact files behind it, and an edit changes only the file it affects',async()=>{
  const versions=async rows=>{
-  const db=database([],{...tables,home_public_properties:rows}),page=listingPageContent(await readPublishedContent(db,undefined,'/homes'),'/homes').listingParts;
-  for(const part of ['photos','text'])assert.equal(listingPartFile(part,await readListingPartRows(db,part)).version,page[part],part);
+  const content=await readPublishedContent(database([],{...tables,home_public_properties:rows}),undefined,'/homes'),page=listingPageContent(content,'/homes').listingParts;
+  for(const part of ['photos','text'])assert.equal(listingPartFile(part,content.properties).version,page[part],part);
   return page;
  };
  const first=await versions(homes);
@@ -119,12 +119,11 @@ test('a browser refresh asks for card columns only, while details and the site a
   assert.ok(requests.filter(call=>call.table==='home_public_properties').every(call=>call.select==='*'));
   assert.equal(result.properties.find(row=>row.id==='home-3').description_en,'Long description 3');
  }
- assert.equal(LISTING_PART_COLUMNS.photos,'id,images');
 });
 
 test('listing files are kept for a year under their own version and never stored under another',async t=>{
  const advance=clock(t);let rows=homes,reads=0,failing=false;
- const {GET}=loader({'@/lib/server':{publicSupabase:()=>({})},'@/lib/public-content':{readListingPartRows:async()=>{reads++;if(failing)throw new Error('offline');return rows;}}})('app/catalogue/[file]/route.ts');
+ const {GET}=loader({'@/lib/server':{publicSupabase:()=>({}),publishedListings:async()=>{reads++;if(failing)throw new Error('offline');return rows;}}})('app/catalogue/[file]/route.ts');
  const get=file=>GET(new Request('https://gary.example/catalogue/'+file),{params:Promise.resolve({file})}),cache=response=>response.headers.get('cache-control');
  const current=listingPartFile('photos',homes),url=listingPartUrl('photos',current.version);
  const latest=await get('photos.json');

@@ -12,21 +12,21 @@ The custom player offers play/pause, a scrubber, 10-second skips, volume, playba
 
 The player obtains one 15-minute signed URL when the help page opens. Signing uses a bounded request with the already-ready session, preserving the session-loop fix in `portal-help.tsx`. If access expires while idle, **Reload video** renews it and retains the playhead, volume and speed. Signing out or changing account clears the viewer. Written guides and owner editing/upload controls continue to work below it.
 
-To replace the featured recording, use **Manage guides**, unpublish the manual, replace its video with a file named `home_website_manual.mp4`, keep its audience **Everyone signed in**, then republish. An unpublished or staff-only recording is never featured for everyone. This is existing library content; no new database migration or environment variable is needed.
+Videos can no longer be uploaded, so the featured recording cannot be replaced from Studio. If it is removed from its guide, it cannot be added again. An unpublished or staff-only recording is never featured for everyone. This is existing library content; no new database migration or environment variable is needed.
 
 ## Owner workflow
 
 1. Sign in to Staff Studio as the **Owner**, then open **Help & onboarding**.
 2. Choose **Manage guides** to see published guides and private drafts across both audiences.
-3. Select **Add guide**. This creates a private draft immediately. Add English/Vietnamese titles, summaries and written steps. Written steps can also contain a transcript of an uploaded video.
+3. Select **Add guide**. This creates a private draft immediately. Add English/Vietnamese titles, summaries and written steps. Written steps can also contain a transcript of an existing video.
 4. Choose **Customers**, **Staff**, or **Everyone signed in**. Staff-only guides can be limited to Staff+, Manager+, Administrator+ or Owner only.
-5. Use **Upload files** for videos, animations, PDFs or screenshots. Uploads are saved to the draft; confirm they are listed before leaving. The text is saved with **Save draft** / **Save changes**.
+5. Use **Upload files** for animations, PDFs or screenshots. Uploads are saved to the draft; confirm they are listed before leaving. The text is saved with **Save draft** / **Save changes**.
 6. Check the guide in the library, then **Publish guide** to share it with the selected audience. **Unpublish** returns it to a private draft.
 7. Before adding files to an already published guide, select **Unpublish**, then reopen its draft. New uploads can then be reviewed privately before republishing. Use the guide’s edit/delete controls to maintain the library. Only Owner has these controls and database permissions. Administrators and managers cannot upload or publish guides.
 
-Supported files: MP4, WebM, MOV, GIF, WebP, PNG/APNG, JPEG and PDF. Limit: **50 MB per file, 12 files per guide**. MP4/WebM offer broader browser playback support; the original remains downloadable if a particular codec cannot play. Animations have explicit play/stop controls; videos do not autoplay. Mobile PDF viewing includes Open file and Download fallbacks.
+Supported files: GIF, WebP, PNG/APNG, JPEG and PDF. Limit: **50 MB per file, 12 files per guide**. Videos can no longer be uploaded. Existing ones still play, do not autoplay and remain downloadable. Animations have explicit play/stop controls. Mobile PDF viewing includes Open file and Download fallbacks.
 
-For accessible walkthroughs, include written steps or a transcript in both languages and use captions in spoken videos. Uploading a video does not generate captions or translate it automatically.
+For accessible walkthroughs, include written steps in both languages.
 
 ## Upload and edit recovery
 

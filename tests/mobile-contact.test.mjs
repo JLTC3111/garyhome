@@ -17,7 +17,7 @@ async function harness(t){
  const media=Object.assign(new TrackedTarget(),{matches:true}),page=Object.assign(new TrackedTarget(),{hidden:false}),browser=Object.assign(new TrackedTarget(),{matchMedia:()=>media,localStorage,location:{origin:'https://gary.example'}});
  class FormDataFixture{constructor(fields){this.fields=fields;}get(key){return this.fields[key]??null;}}
  const globals={window:browser,document:page,FormData:FormDataFixture,IS_REACT_ACT_ENVIRONMENT:true},old=Object.entries(globals).map(([name,value])=>{const previous=Object.getOwnPropertyDescriptor(globalThis,name);Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});return [name,previous];});
- let renderer,language='en',focusCount=0,created=false,unread=0,latest='received';const channels=new Set(),posts=[],messages=[];
+ let renderer,language='en',focusCount=0,created=false,replyFails=false,unread=0,latest='received';const channels=new Set(),posts=[],messages=[];
  const client={channel(topic){const callbacks=new Map();const channel={topic,callbacks,on(_type,filter,callback){callbacks.set(filter.event,callback);return this;},subscribe(callback){channels.add(channel);callback('SUBSCRIBED');return this;}};return channel;},async removeChannel(channel){channels.delete(channel);}};
  const site={language,user:null,configured:true,sessionResolved:true,client,publicClient:client,notice:()=>{},content:{settings:{whatsapp_phone:'0363327342',zalo_phone:'0363327342'}},t:(en,vi)=>language==='vi'?vi:en};
  const modules=new Map();function load(file){if(modules.has(file))return modules.get(file).exports;const result={exports:{}};modules.set(file,result);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -30,7 +30,7 @@ async function harness(t){
     if(url==='/api/enquiries/chat'&&!body)return Response.json({available_count:1,server_time:date,available_until:date,within_hours:true});
     if(url==='/api/enquiries/chat')return Response.json({conversations:created?[{id,kind:'general',status:'new',subject:'Hi',created_at:date,last_activity_at:date,unread_count:unread,latest_kind:latest}]:[]});
     if(url==='/api/enquiries'){created=true;unread=1;return Response.json({ok:true,enquiry_id:id,guest:{id,token,reference}},{status:201});}
-    if(url==='/api/enquiries/conversation'){if(body.mark_read)unread=0;if(body.reply)messages.push({id:body.reply_id,sender:'guest',message:body.reply,created_at:date});return Response.json({enquiry:{id,kind:'general',status:'new',created_at:date,message:'Hi'},messages,notifications:[{id:'event',kind:latest,created_at:date,read_at:body.mark_read?date:null}],unread_count:unread});}
+    if(url==='/api/enquiries/conversation'){if(body.reply&&replyFails)return Response.json({error:'save'},{status:503});if(body.mark_read)unread=0;if(body.reply)messages.push({id:body.reply_id,sender:'guest',message:body.reply,created_at:date});return Response.json({enquiry:{id,kind:'general',status:'new',created_at:date,message:'Hi'},messages,notifications:[{id:'event',kind:latest,created_at:date,read_at:body.mark_read?date:null}],unread_count:unread});}
     throw new Error('Unexpected request '+url);
    }};
    if(name.startsWith('.')||name.startsWith('@/')){const base=name.startsWith('@/')?path.join(root,name.slice(2)):path.resolve(path.dirname(file),name);return load([base,base+'.tsx',base+'.ts'].find(f=>fs.existsSync(f)&&fs.statSync(f).isFile()));}return require(name);
@@ -41,7 +41,7 @@ async function harness(t){
  const toggle={focus(){focusCount++;}};
  await act(async()=>{renderer=TestRenderer.create(view(),{createNodeMock:node=>node.props.className==='mobile-contact-toggle'?toggle:null});});
  t.after(async()=>{if(renderer)await act(async()=>renderer.unmount());for(const[name,previous]of old)if(previous)Object.defineProperty(globalThis,name,previous);else delete globalThis[name];});
- return {site,page,browser,media,channels,posts,stored,get renderer(){return renderer;},get focusCount(){return focusCount;},button:()=>renderer.root.findByProps({className:'mobile-contact-toggle'}),panel:()=>renderer.root.findByProps({role:'dialog'}),desktop:()=>renderer.root.findAllByType('button').find(b=>b.props.className==='contact-widget-action contact-widget-live'||b.props.className==='contact-widget-live-fallback'),async refresh(vi){if(vi){language=vi;site.language=vi;}await act(async()=>renderer.update(view()));},async staffReply(){unread=1;latest='reply';messages.push({id:'message-1',sender:'team',message:'Welcome to Gary Home.',created_at:date});await act(async()=>{for(const channel of channels)if(channel.topic==='gary-home:enquiry:'+id)channel.callbacks.get('changed')?.({payload:{ignored:'fixture'}});await new Promise(resolve=>setTimeout(resolve,180));});},async unmount(){await act(async()=>renderer.unmount());renderer=null;}};
+ return {failReplies(value){replyFails=value;},site,page,browser,media,channels,posts,stored,get renderer(){return renderer;},get focusCount(){return focusCount;},button:()=>renderer.root.findByProps({className:'mobile-contact-toggle'}),panel:()=>renderer.root.findByProps({role:'dialog'}),desktop:()=>renderer.root.findAllByType('button').find(b=>b.props.className==='contact-widget-action contact-widget-live'||b.props.className==='contact-widget-live-fallback'),async refresh(vi){if(vi){language=vi;site.language=vi;}await act(async()=>renderer.update(view()));},async staffReply(){unread=1;latest='reply';messages.push({id:'message-1',sender:'team',message:'Welcome to Gary Home.',created_at:date});await act(async()=>{for(const channel of channels)if(channel.topic==='gary-home:enquiry:'+id)channel.callbacks.get('changed')?.({payload:{ignored:'fixture'}});await new Promise(resolve=>setTimeout(resolve,180));});},async unmount(){await act(async()=>renderer.unmount());renderer=null;}};
 }
 
 test('the existing desktop glyph and mobile message icon open the live chat while retaining WhatsApp and Zalo',async t=>{
@@ -52,7 +52,7 @@ test('the existing desktop glyph and mobile message icon open the live chat whil
  assert.equal(h.panel().findAllByProps({name:'consent'}).length,0);
  assert.equal(h.panel().findByProps({name:'message'}).props.placeholder,'Type a message…');
  assert.equal(h.panel().findByProps({'aria-label':'Send message'}).props.disabled,true);
- const links=h.panel().findAllByType('a').filter(a=>a.props.target==='_blank'&&a.props['aria-label']);assert.deepEqual(links.map(a=>a.props.href),['https://wa.me/84363327342','https://zalo.me/0363327342']);
+ const channels=node=>node.findAllByType('a').filter(a=>a.props.target==='_blank'&&a.props['aria-label']);const links=channels(h.panel());assert.deepEqual(channels(h.renderer.root.findByProps({className:'contact-widget contact-widget-desktop '})).map(a=>a.props.href),links.map(a=>a.props.href));assert.deepEqual(links.map(a=>a.props.href),['https://wa.me/84363327342','https://zalo.me/0363327342']);
  await act(async()=>h.button().props.onClick());assert.equal(h.panel().props.hidden,true);
 });
 
@@ -71,10 +71,10 @@ test('language changes preserve the opened chat and removing messaging apps pres
  const h=await harness(t);await act(async()=>h.button().props.onClick());
  await h.refresh('vi');assert.match(h.button().props['aria-label'],/Đóng trao đổi trực tiếp/);assert.equal(h.button().props['aria-expanded'],true);
  assert.equal(h.panel().findByProps({name:'message'}).props.placeholder,'Nhập lời nhắn…');
- assert.ok(h.panel().findAllByType('a').some(a=>a.props['aria-label']==='Liên hệ Gary Home qua WhatsApp'));
- h.site.content.settings.zalo_phone='';await h.refresh();assert.equal(h.panel().findAllByType('a').filter(a=>a.props['aria-label']?.includes('Zalo')).length,0);
+ assert.ok(h.renderer.root.findAllByType('a').some(a=>a.props['aria-label']==='Liên hệ Gary Home qua WhatsApp'));
+ h.site.content.settings.zalo_phone='';await h.refresh();assert.equal(h.renderer.root.findAllByType('a').filter(a=>a.props['aria-label']?.includes('Zalo')).length,0);
  h.site.content.settings.whatsapp_phone='';await h.refresh();assert.ok(h.desktop());assert.equal(h.desktop().props.className,'contact-widget-live-fallback');
- assert.equal(h.panel().findAllByType('a').filter(a=>a.props['aria-label']?.includes('WhatsApp')).length,0);
+ assert.equal(h.renderer.root.findAllByType('a').filter(a=>a.props['aria-label']?.includes('WhatsApp')).length,0);
 });
 
 test('live chat requests contact details after the first draft, saves the conversation and delivers follow-up replies',async t=>{
@@ -102,4 +102,52 @@ test('live chat requests contact details after the first draft, saves the conver
  await h.staffReply();assert.match(h.button().props['aria-label'],/1 unread notifications/);
  await act(async()=>h.button().props.onClick());assert.ok(h.panel().findAllByType('p').some(p=>p.children.includes('Welcome to Gary Home.')));
  assert.ok(h.posts.filter(p=>p.url==='/api/enquiries/conversation').some(p=>p.body.token===token&&p.body.mark_read));
+});
+
+test('customers can add translated emojis to a chat draft and no file attachment is offered',async t=>{
+ const h=await harness(t);await act(async()=>h.button().props.onClick());
+ const button=label=>h.panel().findAllByType('button').find(node=>node.props['aria-label']===label),field=()=>h.panel().findByProps({name:'message'});
+ assert.equal(h.panel().findAllByProps({type:'file'}).length,0);
+ await act(async()=>field().props.onChange({target:{value:'Hi '}}));
+ await act(async()=>button('Insert emoji').props.onClick());await act(async()=>button('Home').props.onClick());
+ assert.equal(field().props.value,'Hi 🏠');
+ const escape={key:'Escape',target:null,prevented:false,stopped:false,preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;}};
+ await act(async()=>h.panel().findByProps({className:'chat-prompt'}).props.onKeyDown(escape));
+ assert.equal(escape.stopped,true);assert.equal(button('Home'),undefined);assert.equal(h.button().props['aria-expanded'],true);
+ await h.refresh('vi');await act(async()=>button('Chèn biểu tượng cảm xúc').props.onClick());assert.ok(button('Chìa khóa'));
+ await act(async()=>field().props.onChange({target:{value:'a'.repeat(2000)}}));await act(async()=>button('Nhà').props.onClick());assert.equal(field().props.value.length,2000);
+});
+test('Enter sends from a desktop keyboard but not while composing Vietnamese text or on touch',async t=>{
+ const h=await harness(t);await act(async()=>h.button().props.onClick());
+ const press=(extra={})=>{const event={key:'Enter',shiftKey:false,nativeEvent:{isComposing:false},prevented:false,preventDefault(){this.prevented=true;},...extra};h.panel().findByProps({name:'message'}).props.onKeyDown(event);return event.prevented;};
+ h.media.matches=false;await act(async()=>{assert.equal(press(),true);assert.equal(press({shiftKey:true}),false);assert.equal(press({nativeEvent:{isComposing:true}}),false);});
+ h.media.matches=true;await act(async()=>assert.equal(press(),false));
+});
+test('phones and tablets get WhatsApp and Zalo only in the chat window and desktop only in the corner bar',()=>{
+ const css=fs.readFileSync(root+'/app/contact-widget.css','utf8'),query='(max-width:1200px),(hover:none) and (pointer:coarse)',start=css.indexOf('@media '+query),touch=css.slice(start,css.indexOf('\n}',start));
+ assert.ok(start>0);assert.match(css.slice(0,start),/\.home-chat-channels\{display:none\}/);
+ assert.match(touch,/\.contact-widget-desktop\{display:none\}/);assert.match(touch,/\.home-chat-channels\{display:flex/);assert.match(touch,/\.mobile-contact-dock\{display:block/);
+ const script=fs.readFileSync(root+'/components/floating-contact.tsx','utf8').match(/TOUCH_LAYOUT="([^"]+)"/)[1];assert.equal(script.replace(/: |, /g,m=>m[0]),query);
+});
+
+test('a confirmed chat reply plays one launch, a failed reply plays none and reduced motion stays still',async t=>{
+ const h=await harness(t);await act(async()=>{h.media.matches=false;h.media.dispatchEvent(new Event('change'));});
+ await act(async()=>h.button().props.onClick());
+ const field=()=>h.panel().findByProps({'aria-label':'Your message'}),bursts=()=>h.renderer.root.findAllByProps({className:'sling-burst'}).length;
+ const send=()=>h.panel().findAllByType('button').find(b=>b.props.className==='button home-chat-send');
+ const wait=ms=>act(async()=>new Promise(resolve=>setTimeout(resolve,ms)));
+ assert.equal(send().props.type,'submit');assert.equal(bursts(),0);
+ await act(async()=>field().props.onChange({target:{value:'Hi'}}));
+ const submit=fields=>act(async()=>h.panel().findByType('form').props.onSubmit({preventDefault(){},currentTarget:fields}));
+ await submit({});await submit({email:'guest@example.invalid',consent:'on'});await wait(20);
+ const reply=()=>h.panel().findByProps({'aria-label':'Your reply'}),replies=()=>h.posts.filter(post=>post.body?.reply).length;
+ assert.equal(send().props.type,'button');assert.equal(bursts(),0);
+ await act(async()=>reply().props.onChange({target:{value:'First reply'}}));await act(async()=>send().props.onClick());
+ assert.equal(replies(),1);assert.equal(reply().props.value,'');assert.equal(bursts(),1);
+ await wait(800);assert.equal(bursts(),0);
+ h.failReplies(true);await act(async()=>reply().props.onChange({target:{value:'Second reply'}}));await act(async()=>send().props.onClick());
+ assert.equal(bursts(),0);assert.equal(reply().props.value,'Second reply');assert.equal(send().props.disabled,false);assert.ok(h.panel().findByProps({role:'alert'}));
+ h.failReplies(false);await act(async()=>{h.media.matches=true;h.media.dispatchEvent(new Event('change'));});
+ await act(async()=>send().props.onClick());assert.equal(reply().props.value,'');assert.equal(bursts(),0);
+ const ids=h.posts.filter(post=>post.body?.reply==='Second reply').map(post=>post.body.reply_id);assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);
 });

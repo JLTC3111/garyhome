@@ -15,7 +15,7 @@ import { RentalPropertyFields } from "./rental-property-fields";
 import { AMENITIES, RENTAL_TYPES, isPublicRental, typeLabel, listingCode } from "@/lib/rentals";
 import { SelectField } from "./select-field";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, Mail, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, RefreshCw, Save, Phone, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, Save, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images } from "lucide-react";
 import { StudioShell } from "./studio-sidebar";
 import { useSite } from "./site-context";
 import { browserBackendConfig } from "@/lib/browser-client";
@@ -71,14 +71,15 @@ import { TeamManager, emptyTeamDraft } from "./team-manager";
 import { canDeleteContent, canRenamePropertyPhotos, canViewTeam, canReorderProperties } from "@/lib/staff";
 import { StaffAccountMenu,StaffPasswordReminder } from "./staff-profile";
 import { StudioNotifications } from "./studio-notifications";
-import { StaffGuestConversation } from "./staff-guest-conversation";
 import { StaffChatPresence } from "./staff-chat-presence";
 import { guestEnquiryReference } from "@/lib/guest-enquiries";
+import { ReplyDrafts,enquiryFields,enquiryFieldsDiffer,mergeEnquiryDraft,type EnquiryFields } from "@/lib/staff-inbox";
+import { StaffInbox } from "./staff-inbox";
 import { DeleteConfirmation } from "./delete-confirmation";
 import { GalleryRecovery, StorageMediaPanel } from "./gallery-recovery-panel";
 import { StorageMediaManagement, listingDeletionMessage, listingDeletionRequest } from "./listing-deletion-queue";
 import type { ListingDeletion } from "@/lib/property-deletion-server";
-import { hanoiInput, type CustomerSummary } from "@/lib/customer-data";
+import { type CustomerSummary } from "@/lib/customer-data";
 import type { Enquiry, Neighbourhood, Property, Settings } from "@/lib/types";
 
 type Tab="landlords"|"overview"|"properties"|"enquiries"|"customers"|"media"|"neighbourhoods"|"settings"|"team"|"rental-content"|"feedback"|"assistance"|"news"|"tips"|"help";
@@ -103,6 +104,13 @@ function AdminWorkspace() {
   const [tab,setTab]=useState<Tab>("properties");
   const posting=useListingProvenance(content.properties.map(row=>row.id),tab==="properties");const [query,setQuery]=useState("");const [status,setStatus]=useState("");const [priceSort,setPriceSort]=useState<ListingPriceSort>("");const [priceMin,setPriceMin]=useState("");const [priceMax,setPriceMax]=useState("");
   const [editing,setEditing]=useState<Property|null>(null);const [newPropertyId,setNewPropertyId]=useState<string|null>(null);const [area,setArea]=useState<Neighbourhood|null>(null);const [newArea,setNewArea]=useState(false);const [lead,setLead]=useState<Enquiry|null>(null);
+  // The saved values behind the open enquiry, and unsaved edits left in others.
+  const [leadSource,setLeadSource]=useState<EnquiryFields|null>(null);const [leadDrafts,setLeadDrafts]=useState<Record<string,{lead:Enquiry;source:EnquiryFields}>>({});const [replyDrafts]=useState(()=>new ReplyDrafts());
+  // A save can fail after staff have moved on, so its error stays with its enquiry.
+  const [leadError,setLeadError]=useState<{id:string;message:string}|null>(null);const leadOnScreen=useRef<string|undefined>(undefined);
+  useLayoutEffect(()=>{leadOnScreen.current=tab==="enquiries"?lead?.id:undefined;},[tab,lead?.id]);
+  const liveLead=lead?enquiries.find(row=>row.id===lead.id):undefined;
+  if(lead&&leadSource&&liveLead&&enquiryFieldsDiffer(liveLead,leadSource)){setLeadSource(enquiryFields(liveLead));setLead(mergeEnquiryDraft(lead,leadSource,liveLead));}
   const [settingsDraft,setSettingsDraft]=useState<Settings|null>(null);
   const [teamDraft,setTeamDraft]=useState(emptyTeamDraft);
   const [customerDraft,setCustomerDraft]=useState<CustomerSummary|null>(null);
@@ -256,7 +264,7 @@ function AdminWorkspace() {
     return()=>{cancelled=true;};
   },[accountId,editor,client,refresh]);
   function discardStaffDrafts(){
-    setEditing(null);setNewPropertyId(null);setArea(null);setLead(null);setSettingsDraft(null);setTeamDraft(emptyTeamDraft());setCustomerDraft(null);
+    setEditing(null);setNewPropertyId(null);setArea(null);setLead(null);setLeadDrafts({});replyDrafts.clear();setSettingsDraft(null);setTeamDraft(emptyTeamDraft());setCustomerDraft(null);
   }
   async function signOut(){
     if(!client)return;
@@ -495,24 +503,46 @@ function AdminWorkspace() {
     }catch(e){setError(e instanceof Error?e.message:"Couldn’t save neighbourhood.");}finally{setBusy(false);}
   }
   async function saveLead(e:Enquiry) {
-    setBusy(true);setError("");try{
+    setBusy(true);setLeadError(null);try{
       if(e.status==="scheduled"&&!e.appointment_at)throw new Error("Choose a confirmed viewing time before scheduling.");
       if(!demo){const {error}=await editorTask((db,signal)=>db.rpc("save_customer_enquiry",{enquiry_id:e.id,new_status:e.status,internal_notes:e.notes,scheduled_at:e.appointment_at||null,public_update:e.customer_update||""}).abortSignal(signal));if(error)throw error;}
-      setEnquiries(previous=>previous.map(x=>x.id===e.id?e:x));setLead(previous=>previous===e?null:previous);notice(text("Enquiry updated."));
-    }catch(e){setError(e instanceof Error?e.message:"Couldn’t update enquiry.");}finally{setBusy(false);}
+      setEnquiries(previous=>previous.map(x=>x.id===e.id?{...x,...enquiryFields(e),...(e.status==="closed"&&x.waiting_since?{waiting_since:null}:{})}:x));notice(text("Enquiry updated."));
+    }catch(problem){
+      setLeadError({id:e.id,message:problem instanceof Error?problem.message:"Couldn’t update enquiry."});
+      if(leadOnScreen.current!==e.id)notice(site.t(`Changes to ${e.name} were not saved. Reopen the conversation to try again.`,`Chưa lưu được thay đổi của ${e.name}. Hãy mở lại cuộc trao đổi để thử lại.`),"error");
+    }finally{setBusy(false);}
+  }
+  function keepLeadDraft(){
+    if(!lead||!leadSource)return;
+    const current=lead,source=leadSource;
+    setLeadDrafts(previous=>{const next={...previous};if(enquiryFieldsDiffer(current,source))next[current.id]={lead:current,source};else delete next[current.id];return next;});
   }
   function openLead(enquiry:Enquiry){
-    setLead({...enquiry});setError("");if(enquiry.read_at||reading.current.has(enquiry.id))return;
-    const actor=user?.id;reading.current.add(enquiry.id);
+    if(lead?.id===enquiry.id)return;
+    keepLeadDraft();
+    const kept=leadDrafts[enquiry.id];
+    setLead(kept?.lead||{...enquiry});setLeadSource(kept?.source||enquiryFields(enquiry));
+  }
+  function closeLead(){keepLeadDraft();setLead(null);setLeadSource(null);}
+  function markLeadRead(id:string){
+    if(reading.current.has(id))return;
+    const actor=user?.id;reading.current.add(id);
     const mark=async()=>{
-      let state:Pick<Enquiry,"read_at"|"read_by"|"property_code"|"property_address">;
+      let state:Partial<Pick<Enquiry,"read_at"|"read_by"|"unread_count"|"property_code"|"property_address">>;
       if(demo)state={read_at:new Date().toISOString(),read_by:null};
-      else{const {data,error}=await editorTask((db,signal)=>db.rpc("mark_enquiry_read",{target_enquiry:enquiry.id}).abortSignal(signal));if(error||!data||typeof data.read_at!=="string")throw error||new Error("Read was not confirmed");state=data;}
+      else{const {data,error}=await editorTask((db,signal)=>db.rpc("mark_enquiry_read",{target_enquiry:id}).abortSignal(signal));if(error||!data||typeof data.read_at!=="string")throw error||new Error("Read was not confirmed");state=data;}
       if(!demo&&currentAccount.current!==actor)return;
-      setEnquiries(rows=>rows.map(row=>row.id===enquiry.id?{...row,...state}:row));
-      setLead(current=>current?.id===enquiry.id?{...current,...state}:current);
+      setEnquiries(rows=>rows.map(row=>row.id===id?{...row,...state}:row));
     };
-    void mark().catch(()=>{if(demo||currentAccount.current===actor)notice(text("Couldn’t mark this enquiry as read. Reopen it to try again."), "error");}).finally(()=>reading.current.delete(enquiry.id));
+    void mark().catch(()=>{if(demo||currentAccount.current===actor)notice(text("Couldn’t mark this enquiry as read. Reopen it to try again."), "error");}).finally(()=>reading.current.delete(id));
+  }
+  async function claimLead(id:string,claim:boolean){
+    const actor=user?.id;
+    try{
+      const {data,error}=await editorTask((db,signal)=>db.rpc("claim_enquiry",{target_enquiry:id,claim}).abortSignal(signal));
+      if(error||!data)throw error||new Error("Claim was not confirmed");
+      if(currentAccount.current===actor)setEnquiries(rows=>rows.map(row=>row.id===id?{...row,assigned_to:data.assigned_to,assigned_name:data.assigned_name}:row));
+    }catch{if(currentAccount.current===actor)notice(site.t("Couldn’t change who handles this conversation. Try again.","Chưa thể đổi người phụ trách. Hãy thử lại."),"error");}
   }
   async function removeRecord(){
     if(!pendingDelete||busy||!canDeleteContent(site.staffRole))return;
@@ -595,8 +625,9 @@ function AdminWorkspace() {
         {trigger}{!mobile&&<BackNavigation/>}
         <div className="admin-breadcrumb"><span>{text("Staff workspace")}</span><ChevronRight size={13}/><strong>{text(tabs.find(([id])=>id===(tab==="media"?"properties":tab))?.[1]||"")}</strong></div>
         <div className="admin-topbar-actions">
+          {!demo&&<StaffChatPresence key={user?.id} watching={tab==="enquiries"}/>}
           <ServiceAppsMenu className="gary-apps-menu--studio"/>
-          {demo?<>{connection}<SitePreferences studio/></>:<StudioNotifications key={user?.id+"-"+site.staffRole} embedded={mobile} navigate={(category,recordId)=>{
+          {demo?<>{connection}<SitePreferences studio/></>:<StudioNotifications key={user?.id+"-"+site.staffRole} embedded={mobile} openEnquiry={tab==="enquiries"?lead?.id:undefined} navigate={(category,recordId)=>{
             if(category==="enquiry"&&recordId){const conversation=enquiries.find(e=>e.id===recordId);if(conversation)openLead(conversation);else{const actor=user?.id;void site.refreshEnquiryInbox().then(rows=>{const match=rows.find(e=>e.id===recordId);if(match&&currentAccount.current===actor)openLead(match);}).catch(()=>refreshWorkspace());}}
             if(category==="profile"){window.dispatchEvent(new Event("gary-open-staff-profile"));return;}
             setTab(category==="landlord"?"landlords":category==="enquiry"?"enquiries":category==="feedback"?"feedback":category==="commission"?"assistance":canViewTeam(site.staffRole)?"team":"overview");
@@ -635,13 +666,17 @@ function AdminWorkspace() {
     return <tr key={p.id}><td><div className="admin-property-cell">
       {href?<a className="listing-thumbnail-link" href={href} target="_blank" rel="noopener noreferrer" aria-label={viewLabel}>{thumbnail}</a>:thumbnail}
       <div><strong>{href?<a className="listing-title-link" href={href} target="_blank" rel="noopener noreferrer">{title}</a>:title}</strong><small>{listingCode(p)} · {typeLabel(p.property_type,language)} · {p.bedrooms} {text("beds")} {p.featured?text("· Featured"):""}</small></div></div></td><td>{content.neighbourhoods.find(n=>n.slug===p.district_slug)?.name||p.district_slug}</td><td>{formatPropertyPrice(p,language)??text("On request")}{p.price!==null&&p.price_vnd!=null&&<small>{formatPropertyPrice(p,language,"VND")}</small>}{p.listing_type==="rent"&&(p.price!==null||p.price_vnd!=null)&&<small>{p.price_period==="night"?text("/ night"):p.price_period==="week"?text("/ week"):text("/ month")}</small>}</td><td><span className={`status-badge status-${p.status}`}>{text(p.status)}</span></td><td className="listing-created">{created?<time dateTime={created.iso}><span>{created.date}</span><small>{created.time} GMT+7</small></time>:text("Not recorded")}</td><td className="listing-poster">{posting.records[p.id]?posting.records[p.id].actor_name||text("Recorded staff member"):text("Not recorded")}</td><td><div className="row-actions"><button type="button" data-button-variant="edit" disabled={openingProperty!==null} aria-busy={openingProperty===p.id} onClick={()=>void openProperty(p)}>{text("Edit")}</button>{canDeleteContent(site.staffRole)&&<button data-button-variant="danger" type="button" className="text-danger" aria-label={text("Delete listing")+" · "+listingCode(p)} onClick={()=>{setDeleteError("");setPendingDelete({kind:"property",id:p.id,version:p.updated_at,label:listingCode(p)+" · "+(language==="vi"?p.title_vi:p.title_en)});}}><Trash2 size={14}/>{text("Delete")}</button>}{href&&<a href={href} target="_blank" rel="noopener" aria-label={viewLabel} data-button-variant="view" data-button-size="icon"><ArrowUpRight size={17} aria-hidden="true"/></a>}</div></td></tr>;})}</tbody></table></div>{posting.error&&<p className="form-info" role="status">{posting.error}</p>}{!filtered.length&&<div className="admin-empty"><p>{text("No properties match this search.")}</p></div>}<div className="table-footer">{text("{count} properties",{count:filtered.length})} · {text("Creation times use Hanoi time (GMT+7). Earlier poster identities may not be recorded.")}</div></section>}
-  {tab==="enquiries"&&<section className="admin-panel"><div className="panel-heading"><h2>{text("{count} conversations",{count:enquiries.length})}</h2>{!demo&&<StaffChatPresence/>}{!demo&&<button className="text-link" onClick={refreshWorkspace} disabled={refreshing} aria-busy={refreshing}><RefreshCw size={15} className={refreshing?"spin":""}/>{text("Refresh")}</button>}</div>{enquiries.length?enquiries.map(e=><button className="enquiry-row" data-unread={!e.read_at} key={e.id} onClick={()=>openLead(e)}><span className="avatar">{e.name[0]}</span><span><strong>{e.name}<small>{e.guest_thread?`${site.t(e.live_chat?"Live chat":"Private enquiry",e.live_chat?"Trao đổi trực tiếp":"Yêu cầu riêng tư")} · ${guestEnquiryReference(e.id)}${e.email?" · "+e.email:""}`:e.email} · {e.live_chat?site.t("Live chat","Trao đổi trực tiếp"):text(e.kind)}</small></strong><small>{e.message.slice(0,120)}</small><small className="enquiry-read-state">{text(e.read_at?"Read":"Unread")}</small></span><time>{new Date(e.created_at).toLocaleDateString(language==="vi"?"vi-VN":"en-US")}</time><span className={`status-badge status-${e.status}`}>{text(e.status==="new"?"Awaiting response":e.status)}</span><ChevronRight size={17}/></button>):<div className="admin-empty"><MessageSquare size={31}/><h3>{text("Your next conversation will appear here.")}</h3><p>{demo?text("Try sending a request from the website’s contact form."):text("You’ll find contact and viewing requests here.")}</p></div>}</section>}
+  {tab==="enquiries"&&<StaffInbox enquiries={enquiries} selected={lead} changed={!!lead&&!!leadSource&&enquiryFieldsDiffer(lead,leadSource)} drafts={replyDrafts} busy={busy} error={lead&&leadError?.id===lead.id?leadError.message:""} demo={demo} userId={user?.id} canDelete={canDeleteContent(site.staffRole)}
+    refreshing={refreshing} onRefresh={refreshWorkspace} onSelect={openLead} onClose={closeLead} onChange={setLead} onSeen={markLeadRead} onClaim={claimLead}
+    onSave={()=>{if(lead)void saveLead(lead);}} onDiscard={()=>{if(lead&&leadSource)setLead({...lead,...leadSource});setLeadError(null);}}
+    onReplied={()=>void site.refreshEnquiryInbox().catch(()=>{})}
+    onDelete={()=>{if(!lead)return;setDeleteError("");setPendingDelete({kind:"enquiry",id:lead.id,label:lead.name+" · "+(lead.email||guestEnquiryReference(lead.id))});}}/>}
   {tab==="landlords"&&<LandlordManager openListing={openLoadedProperty}/>}
   {(tab==="news"||tab==="tips")&&<EditorialManager key={user?.id||"preview"} kind={tab==="news"?"news":"tip"} upload={upload}/>}
   {tab==="rental-content"&&<RentalContentManager key={user?.id||"preview"} upload={upload}/>}
   {(tab==="feedback"||tab==="assistance")&&<SubmissionManager kind={tab}/>}
   {tab==="team"&&canViewTeam(site.staffRole)&&<TeamManager key={(user?.id||"preview")+"-"+site.staffRole} draft={teamDraft} setDraft={setTeamDraft}/>}
-  {tab==="customers"&&<CustomerManager key={user?.id||"preview"} openEnquiry={openLead} draft={customerDraft} setDraft={setCustomerDraft}/>}
+  {tab==="customers"&&<CustomerManager key={user?.id||"preview"} openEnquiry={enquiry=>{openLead(enquiry);setTab("enquiries");}} draft={customerDraft} setDraft={setCustomerDraft}/>}
   {tab==="neighbourhoods"&&<div className="admin-area-grid">{content.neighbourhoods.map(n=><article className="admin-panel" key={n.slug}><img src={n.image} alt={n.name}/><div><h2>{n.name}</h2><p>{language==="vi"?n.tagline_vi||n.tagline_en:n.tagline_en}</p><button className="button button-outline button-small" onClick={()=>{setNewArea(false);setArea({...n});setError("");}}>{text("Edit neighbourhood")}<ArrowRight size={16}/></button></div></article>)}</div>}
   {tab==="media"&&<><div className="form-info">{site.t("Upload and reorder photos in a property’s editor. The first photo is its cover. JPG, PNG, WebP, and AVIF are supported.", "Tải lên và sắp xếp ảnh trong trình chỉnh sửa tin đăng. Ảnh đầu tiên là ảnh bìa. Hỗ trợ JPG, PNG, WebP và AVIF.")} {demo?site.t("Browser preview limit is 2 MB per file.", "Bản xem trước trên trình duyệt giới hạn 2 MB mỗi tệp."):site.t("Original photos up to 32 MB are optimized before upload.", "Ảnh gốc tối đa 32 MB được tối ưu trước khi tải lên.")}).</div><div className="admin-media-grid">{content.properties.flatMap(p=>p.images.map((src,i)=>({src,p,i}))).map(({src,p,i})=><button key={p.id+"-"+i} disabled={openingProperty!==null} aria-busy={openingProperty===p.id} onClick={()=>void openProperty(p)}><ContentImage src={draftPreviews.source(src)} alt={language==="vi"?p.title_vi||p.title_en:p.title_en} width={320} height={210} sizes="(max-width: 650px) 50vw, 240px" loading="lazy"/><span><strong>{language==="vi"?p.title_vi||p.title_en:p.title_en}</strong><small>{i===0?text("Cover photo"):text("Photo {number}",{number:i+1})}</small><small className="media-filename">{imageFilename(src,p.image_filenames??mediaFilenames[p.id])||text("Filename unavailable")}</small></span></button>)}</div></>}
   {tab==="settings"&&<SettingsForm settings={settingsDraft||content.settings} onChange={next=>setSettingsDraft(previous=>typeof next==="function"?next(previous||content.settings):next)} onSave={saveSettings} upload={upload} busy={busy}/>}
@@ -656,7 +691,6 @@ function AdminWorkspace() {
     onCancel={()=>setPendingDelete(null)} onConfirm={removeRecord}/>}</AnimatePresence>
   <AnimatePresence initial={false}>{editing&&<EditorModal closeDisabled={busy||photoTransfer} workspaceKey="property" listingCode={editing.listing_code} resizable title={listingTitle||""} subtitle={text("PROPERTY EDITOR")} close={closeListing}><PropertyEditor key={editing.id} property={editing} isNew={newPropertyId===editing.id} setProperty={next=>setEditing(previous=>previous?.id===editing.id?(typeof next==="function"?next(previous):next):previous)} neighbourhoods={content.neighbourhoods} onSave={saveProperty} onCancel={closeListing} upload={upload} onPlanned={photo=>gallery.plan(editing.id,photo)} onPhotoTransfer={setPhotoTransfer} galleryChanged={gallery.hasChanges(editing)} galleryUnavailable={gallery.unavailable} removed={gallery.removed} setRemoved={gallery.setRemoved} onRestoreSaved={restoreSavedPhotos} busy={busy} error={error} renamePhotos={photoRenameControls(editing)}/></EditorModal>}</AnimatePresence>
   <AnimatePresence initial={false}>{area&&<EditorModal closeDisabled={busy} workspaceKey="neighbourhood" title={area.name} subtitle={text("NEIGHBOURHOOD EDITOR")} close={()=>{if(!busy)setArea(null);}}><form className="editor-form" onSubmit={e=>{e.preventDefault();void saveArea(area);}}><PublicUrlField kind="neighbourhood" value={area.slug} disabled={!newArea} onChange={value=>setArea({...area,slug:value})}/><label>{text("Neighbourhood name")}<input value={area.name} onChange={e=>setArea({...area,name:e.target.value})} required/></label><div className="form-row"><label>{text("Tagline · English")}<input value={area.tagline_en} onChange={e=>setArea({...area,tagline_en:e.target.value})}/></label><label>{text("Tagline · Vietnamese")}<input value={area.tagline_vi} onChange={e=>setArea({...area,tagline_vi:e.target.value})}/></label></div><label>{text("Description · English")}<textarea rows={4} value={area.description_en} onChange={e=>setArea({...area,description_en:e.target.value})} required/></label><label>{text("Description · Vietnamese")}<textarea rows={4} value={area.description_vi} onChange={e=>setArea({...area,description_vi:e.target.value})} required/></label><ImageUpload value={area.image} onChange={image=>setArea(previous=>previous?{...previous,image}:previous)} upload={upload}/>{error&&<div className="form-error" role="alert">{text(error)}</div>}<footer className="gw-editor-actions"><button data-button-variant="cancel" type="button" className="button button-outline" disabled={busy} onClick={()=>setArea(null)}>{text("Cancel")}</button><button data-button-variant="save" className="button" disabled={busy}><Save size={17}/>{busy?text("Saving…"):text("Save neighbourhood")}</button></footer></form></EditorModal>}</AnimatePresence>
-  <AnimatePresence initial={false}>{lead&&<EditorModal closeDisabled={busy} workspaceKey="enquiry" title={lead.name} subtitle={text(lead.kind)} close={()=>{if(!busy)setLead(null);}}><form className="editor-form" onSubmit={e=>{e.preventDefault();void saveLead(lead);}}><div className="lead-contact">{lead.guest_thread&&<strong>{site.t("Guest reference","Mã khách")} {guestEnquiryReference(lead.id)}</strong>}{lead.email&&<a href={`mailto:${lead.email}`}><Mail size={16}/>{lead.email}</a>}{lead.phone&&<a href={`tel:${lead.phone}`}><Phone size={16}/>{lead.phone}</a>}{!lead.email&&!lead.phone&&<span className="small muted">{site.t("No contact details provided","Khách chưa cung cấp thông tin liên hệ")}</span>}</div><div className="lead-message">{lead.message}</div><p className="lead-read-state">{text(lead.read_at?"Read":"Unread")}{lead.read_at?" · "+new Date(lead.read_at).toLocaleString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"}):""}</p>{!lead.property_id&&lead.property_code&&<p><strong>{text("Property:")} </strong>{lead.property_code} · {lead.property_address}</p>}{lead.property_id&&<p><strong>{text("Property:")} </strong>{(language==="vi"?content.properties.find(p=>p.id===lead.property_id)?.title_vi:content.properties.find(p=>p.id===lead.property_id)?.title_en)||content.properties.find(p=>p.id===lead.property_id)?.title_en||text("Property no longer listed")}</p>}{lead.preferred_date&&<p><strong>{text("Requested date:")} </strong>{new Date(lead.preferred_date+"T12:00:00").toLocaleDateString(language==="vi"?"vi-VN":"en-US")} <span className="muted">{text("(not yet confirmed)")}</span></p>}<label>{text("Conversation status")}<SelectField value={lead.status} onValueChange={value=>setLead({...lead,status:value as Enquiry["status"]})}><option value="new">{text("New")}</option><option value="contacted">{text("Contacted")}</option><option value="scheduled" disabled={lead.kind!=="viewing"}>{text("Viewing scheduled")}</option><option value="closed">{text("Closed")}</option></SelectField></label>{lead.cancelled_at&&<div className="form-info">{text("The customer cancelled this viewing request.")}</div>}{(lead.kind==="viewing"||lead.status==="scheduled")&&<label>{text("Confirmed viewing time · Hanoi (GMT+7)")}<input type="datetime-local" value={hanoiInput(lead.appointment_at)} onChange={e=>setLead({...lead,appointment_at:e.target.value?new Date(e.target.value+"+07:00").toISOString():null})}/></label>}{(lead.guest_thread||lead.user_id)&&!demo&&<StaffGuestConversation key={lead.id} enquiryId={lead.id} guest={!!lead.guest_thread} disabled={busy} onBusyChange={setBusy}/>} {!lead.guest_thread&&<label>{text("Update for the customer")}<textarea rows={3} value={lead.customer_update||""} onChange={e=>setLead({...lead,customer_update:e.target.value})} maxLength={2000}/><small>{lead.user_id?text("Visible in the customer’s account. Keep internal details in the notes below."):site.t("This update is saved with the enquiry. Contact this guest directly using their details.","Cập nhật được lưu cùng yêu cầu. Hãy liên hệ trực tiếp với khách qua thông tin họ cung cấp.")}</small></label>}<label>{text("Internal notes")}<textarea rows={5} value={lead.notes} onChange={e=>setLead({...lead,notes:e.target.value})} maxLength={8000} placeholder={text("Next steps, viewing details, a note for the team…")}/></label><p className="small muted">{lead.guest_thread?site.t("Agree on a time with the guest before scheduling. Confirmed times and replies are available through their private link.","Hãy thống nhất thời gian với khách trước khi đặt lịch. Khách có thể xem lịch xác nhận và phản hồi qua liên kết riêng tư."):text("Agree on a time with the customer before scheduling. Confirmed times and customer updates appear in their account. No email is sent; contact guests directly.")}</p>{error&&<div className="form-error" role="alert">{text(error)}</div>}<footer className="gw-editor-actions"><button data-button-variant="cancel" type="button" className="button button-outline" disabled={busy} onClick={()=>setLead(null)}>{text("Cancel")}</button><button data-button-variant="save" className="button" disabled={busy}><Save size={17}/>{busy?text("Saving…"):text("Save conversation")}</button>{canDeleteContent(site.staffRole)&&<button data-button-variant="danger" type="button" className="button button-outline button-danger-outline" disabled={busy} onClick={()=>{setDeleteError("");setPendingDelete({kind:"enquiry",id:lead.id,label:lead.name+" · "+(lead.email||guestEnquiryReference(lead.id))});}}><Trash2 size={16}/>{text("Delete enquiry")}</button>}</footer></form></EditorModal>}</AnimatePresence>
   </>}</StudioShell>;
 }
 

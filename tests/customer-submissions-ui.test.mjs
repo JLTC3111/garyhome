@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import {createRequire} from 'node:module';import React from 'react';import TestRenderer,{act} from 'react-test-renderer';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import {ReplyDrafts} from '../lib/staff-inbox.ts';
+import {createRequire} from 'node:module';import React from 'react';import TestRenderer,{act} from 'react-test-renderer';import ts from 'typescript';
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url);
 const Calendar=()=>null;
 const PopoverContent=({children})=>children;
@@ -78,6 +79,45 @@ test('an ambiguous timeout leaves the form available and never automatically rep
  assert.equal(h.calls.length,1);assert.match(r.root.findByProps({role:'alert'}).children.join(''),/could not be confirmed/);assert.equal(r.root.findAllByType('button').find(n=>n.props.type==='submit').props.disabled,false);await h.language('vi');assert.equal(h.calls.length,1);assert.ok(r.root.findByType('form'));
 });
 
+const feedbackFields={name:'A Customer',email:'customer@example.invalid',consent:'on',message:'A helpful experience.'};
+const withMotion=h=>{h.browser.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});};
+const submitButton=r=>r.root.findAllByType('button').find(node=>node.props.type==='submit');
+const sendForm=(r,fields)=>act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:fields}));
+
+test('the animated feedback send flies only after confirmation, cannot repeat and then shows the receipt',async t=>{
+ const h=await harness(t);withMotion(h);let sent=0,release;h.respond(()=>new Promise(resolve=>{release=()=>resolve(Response.json({ok:true},{status:201}));}));
+ const r=await h.render('CustomerSubmissionForm',{kind:'feedback',onSent:()=>sent++});
+ assert.equal(submitButton(r).props['data-phase'],'idle');assert.equal(submitButton(r).props.disabled,false);
+ // The held response settles later, so do not make act() wait for this submit promise.
+ await act(async()=>{void r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:feedbackFields});});
+ assert.equal(submitButton(r).props['data-phase'],'sending');assert.equal(submitButton(r).props.disabled,true);assert.equal(submitButton(r).props['aria-label'],'Sending…');assert.equal(sent,0);
+ await act(async()=>release());
+ assert.equal(submitButton(r).props['data-phase'],'flying');assert.equal(submitButton(r).props.disabled,true);assert.equal(sent,1);
+ await sendForm(r,feedbackFields);assert.equal(h.calls.length,1);
+ await h.language('vi');assert.equal(submitButton(r).props['aria-label'],'Đang gửi…');
+ await act(async()=>new Promise(resolve=>setTimeout(resolve,1200)));
+ assert.ok(r.root.findByProps({role:'status'}));assert.equal(r.root.findAllByType('form').length,0);assert.equal(sent,1);assert.equal(h.calls.length,1);
+});
+
+test('a failed animated send returns the button to rest and permits a deliberate retry',async t=>{
+ const h=await harness(t);withMotion(h);let sent=0;const r=await h.render('CustomerSubmissionForm',{kind:'feedback',onSent:()=>sent++});
+ h.respond(()=>Response.json({error:'rate'},{status:429}));await sendForm(r,feedbackFields);
+ assert.match(r.root.findByProps({role:'alert'}).children.join(''),/wait a few minutes/);assert.equal(submitButton(r).props['data-phase'],'idle');assert.equal(submitButton(r).props.disabled,false);assert.equal(sent,0);
+ h.respond(null);await sendForm(r,feedbackFields);assert.equal(h.calls.length,2);assert.equal(submitButton(r).props['data-phase'],'flying');assert.equal(r.root.findAllByProps({role:'alert'}).length,0);
+});
+
+test('assistance keeps its standard button and immediate receipt when motion is allowed',async t=>{
+ const h=await harness(t);withMotion(h);const r=await h.render('CustomerSubmissionForm',{kind:'assistance',property:h.property});
+ assert.equal(submitButton(r).props.className,'button');assert.equal(submitButton(r).props['data-button-variant'],'confirm');
+ await sendForm(r,{...feedbackFields,helper_name:'Named Helper',channel:'zalo',helped_where:'Zalo',helped_on:'2026-01-12'});
+ assert.ok(r.root.findByProps({role:'status'}));assert.equal(h.calls.length,1);
+});
+
+test('an unavailable feedback form keeps its animated button disabled',async t=>{
+ const h=await harness(t);withMotion(h);h.site.configured=false;const r=await h.render('CustomerSubmissionForm',{kind:'feedback'});
+ assert.equal(submitButton(r).props.disabled,true);assert.equal(submitButton(r).props['data-phase'],'idle');
+});
+
 test('feedback offers the published rental from the lightweight property index in both languages',async t=>{
  const h=await harness(t);
  h.site.content.properties=[];
@@ -139,9 +179,10 @@ test('staff can send and reload replies in the existing enquiry editor without s
  const h=await harness(t),enquiryId='90000000-0000-4000-8000-000000000002',sent=[],messages=[];
  const db={from(table){assert.equal(table,'enquiry_messages');const query={select:()=>query,eq:()=>query,order:()=>query,range:()=>query,abortSignal:async()=>({data:messages,count:messages.length,error:null})};return query;},rpc(name,args){sent.push({name,args});messages.push({id:args.reply_id,sender:'team',message:args.reply_body,created_at:'2026-12-17T06:00:00Z'});return {abortSignal:async()=>({data:null,error:null})};}};
  h.site.editorTask=async work=>work(db,new AbortController().signal);
- const r=await h.render('StaffGuestConversation',{enquiryId,disabled:false,onBusyChange:()=>{}});
+ const r=await h.render('StaffGuestConversation',{enquiryId,customerName:'Lan',opening:{message:'Hello',created_at:'2026-12-17T05:00:00Z'},drafts:new ReplyDrafts(),disabled:false,onBusyChange:()=>{}});
  await act(async()=>r.root.findByType('textarea').props.onChange({target:{value:'We can arrange a viewing.'}}));
- const send=r.root.findAllByType('button').find(b=>b.children.includes('Send reply'));assert.equal(send.props.type,'button');
+ const send=r.root.findAllByType('button').find(b=>b.props['aria-label']==='Send reply');assert.equal(send.props.type,'button');
+ assert.equal(r.root.findAllByProps({className:'chat-send-sling'}).length,0);
  await act(async()=>send.props.onClick());
  assert.equal(sent[0].name,'reply_to_guest_enquiry');assert.equal(sent[0].args.target_enquiry,enquiryId);
  assert.equal(sent[0].args.reply_body,'We can arrange a viewing.');assert.equal(r.root.findByType('textarea').props.value,'');

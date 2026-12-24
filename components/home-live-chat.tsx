@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUpRight, MessageCircle, Plus, RefreshCw, Send, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MessageCircle, Plus, RefreshCw, X } from "lucide-react";
 import Link from "./localized-link";
+import { ChatPromptBar } from "./chat-prompt-bar";
 import { useSite } from "./site-context";
 import { ClientEnquiryConversation, clientActivityLabel } from "./client-enquiry-conversation";
 import { HomeChatError, readChatAvailability, useHomeChatApi } from "./home-chat-api";
@@ -46,8 +47,7 @@ function ChatStartForm({ start, disabled }: { start: (details: { name: string; e
     </fieldset>}
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="home-chat-composer">
-      <textarea name="message" rows={2} required maxLength={2000} aria-label={t("Your message", "Lời nhắn của bạn")} placeholder={t("Type a message…", "Nhập lời nhắn…")} value={draft} disabled={busy} onChange={event=>setDraft(event.target.value)}/>
-      <button className="button home-chat-send" type="submit" disabled={busy || disabled || !draft.trim()} aria-label={sendLabel} title={sendLabel}>{busy?<RefreshCw size={18} className="spin" aria-hidden="true"/>:<Send size={18} aria-hidden="true"/>}</button>
+      <ChatPromptBar fieldName="message" fieldLabel={t("Your message", "Lời nhắn của bạn")} buttonLabel={sendLabel} value={draft} onValueChange={setDraft} busy={busy} sendDisabled={disabled} sentCount={0}/>
     </div>
   </form>;
 }
@@ -188,6 +188,7 @@ export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, whatsap
       {!user&&links.filter(item=>!summaries.some(summary=>summary.id===item.id)).map(item=><div key={item.id} className="home-chat-list-row"><button type="button" onClick={()=>setSelectedId(item.id)}><MessageCircle size={18}/><span>{item.reference}</span><ArrowUpRight size={15}/></button><button className="text-link" type="button" onClick={()=>forgetGuestConversation(item.id)}>{t("Forget on this device", "Xóa khỏi thiết bị")}</button></div>)}
       <button type="button" className="button" onClick={()=>setNewChat(true)}><Plus size={16}/>{t("New conversation", "Cuộc trao đổi mới")}</button>
     </div>}
+    {/* CSS shows these on phones and tablets only; desktop has them in the corner bar. */}
     {(whatsapp||zalo)&&<footer className="home-chat-channels"><span className="small muted">{t("Other contact options", "Cách liên hệ khác")}</span>{whatsapp&&<a href={whatsapp} target="_blank" rel="noreferrer" aria-label={t("Contact Gary Home on WhatsApp","Liên hệ Gary Home qua WhatsApp")}><img src="/svg/WhatsApp.svg" width="25" height="25" alt=""/>WhatsApp</a>}{zalo&&<a href={zalo} target="_blank" rel="noreferrer" aria-label={t("Contact Gary Home on Zalo","Liên hệ Gary Home qua Zalo")}><img src="/svg/Zalo.svg" width="25" height="25" alt=""/>Zalo</a>}</footer>}
   </aside>;
 }

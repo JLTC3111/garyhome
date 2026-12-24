@@ -271,7 +271,10 @@ test('small photo copies match their declared width and the current source photo
 test('browser cache rules cover real folders once and leave unversioned shared files alone',()=>{
  const config=fs.readFileSync(path.join(root,'netlify.toml'),'utf8');
  const rules=[...config.matchAll(/^\[\[headers\]\]\n {2}for = "(\/[^"]+\/)\*"\n {2}\[headers\.values\]\n {4}Cache-Control = "([^"]+)"$/gm)].map(match=>({folder:match[1],value:match[2]}));
- assert.equal(rules.length,config.split('[[headers]]').length-1);assert.equal(config.match(/^\[(?!\[headers\]\])/gm),null,'this file sets headers only');
+ assert.equal(rules.length,config.split('[[headers]]').length-1);
+ // One exception: the secret scanner skips the public Supabase URL, and nothing else.
+ const scan='[build.environment]\n  SECRETS_SCAN_OMIT_KEYS = "INTAKE_EMAIL_SUPABASE_URL"\n\n';
+ assert.equal(config.split(scan).length,2);assert.doesNotMatch(config.replace(scan,''),/^\[(?!\[headers\]\])|^\s*SECRETS_SCAN/m,'this file otherwise sets headers only');
  for(const {folder,value} of rules){
   assert.ok(fs.statSync(path.join(root,'public',folder)).isDirectory(),folder);
   assert.equal(value,folder==='/images/optimized/'?'public, max-age=31536000, immutable':'public, max-age=604800, stale-while-revalidate=2592000');

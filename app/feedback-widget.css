@@ -1,0 +1,27 @@
+/* Feedback drawer. Closed it sits under the header (60) and live chat (45); open it rises above both. */
+.feedback-widget{--feedback-surface:#fff;position:fixed;inset:0;z-index:35;overflow:hidden;pointer-events:none;color:var(--ink)}
+.feedback-widget[data-open]{z-index:70}
+html[data-home-theme="dark"] .feedback-widget{--feedback-surface:var(--home-surface)}
+.feedback-widget-slider{--feedback-reveal:0;position:absolute;left:0}
+.feedback-widget-surface{position:absolute;top:0;right:0;overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 4px #142b2226) drop-shadow(0 14px 22px rgb(20 43 34 / calc(var(--feedback-reveal) * .24)))}
+.feedback-widget-fill{fill:var(--feedback-surface)}
+.feedback-widget-rim{fill:none;stroke:var(--line);stroke-width:2}
+.feedback-widget-flap{position:absolute;right:0;z-index:2;display:flex;flex-direction:column;align-items:center;gap:10px;width:40px;min-height:56px;padding:18px 0;border:0;background:transparent;color:var(--ink);font:600 13px/1 var(--sans);cursor:pointer;user-select:none;touch-action:pan-y;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.feedback-widget-flap:hover{color:var(--green)}
+.feedback-widget-flap:focus-visible{outline:2px solid var(--home-input-focus-ring);outline-offset:-6px;border-radius:14px}
+.feedback-widget-icons{display:grid}
+.feedback-widget-icons>svg{grid-area:1/1}
+.feedback-widget-icons>svg:first-child{opacity:calc(1.75 - var(--feedback-reveal) * 3);transform:rotate(calc(var(--feedback-reveal) * -90deg)) scale(calc(1 - var(--feedback-reveal) * .4))}
+.feedback-widget-icons>svg:last-child{opacity:calc(var(--feedback-reveal) * 3 - 1.25);transform:rotate(calc((1 - var(--feedback-reveal)) * 90deg)) scale(calc(.6 + var(--feedback-reveal) * .4))}
+.feedback-widget-label{writing-mode:vertical-rl;white-space:nowrap}
+.feedback-widget-panel{position:absolute;top:0;right:40px;z-index:3;pointer-events:auto}
+.feedback-widget-scroll{overflow-y:auto;overscroll-behavior:contain;padding:22px;border-radius:20px;scrollbar-width:thin}
+.feedback-widget-scroll>h2{margin:0;font-size:22px;line-height:1.4}
+.feedback-widget-scroll>p{margin:4px 0 8px;font-size:13px;color:var(--muted)}
+.feedback-widget .customer-submission-form{margin-top:18px}
+.feedback-widget .customer-submission-form .form-row{grid-template-columns:1fr}
+@media(max-width:680px){
+ .feedback-widget-label{display:none}
+ .feedback-widget-scroll{padding:18px}
+}
+@media print{.feedback-widget{display:none}}

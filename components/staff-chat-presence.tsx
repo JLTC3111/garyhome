@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, RefreshCw } from "lucide-react";
 import { useSite } from "./site-context";
 import { HOME_CHAT_SUPPORT_TOPIC } from "@/lib/home-chat";
 import { listenHomeChat } from "@/lib/home-chat-realtime";
 
-export function StaffChatPresence() {
+/** Lives in the Studio header, so staff stay available while they work in other tabs. */
+export function StaffChatPresence({ watching = true }: { /** Poll as a fallback while the inbox is on screen. */ watching?: boolean }) {
   const { t, client, editorTask, refreshEnquiryInbox } = useSite();
   const [wanted, setWanted] = useState(false), [connected, setConnected] = useState(false), [online, setOnline] = useState(false), [failed, setFailed] = useState(false), [retry,setRetry]=useState(0);
   const session = useRef<string | null>(null), writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -20,7 +21,7 @@ export function StaffChatPresence() {
     window.addEventListener("focus",schedule);
     return()=>{active=false;clearTimeout(timer);stop();window.removeEventListener("focus",schedule);};
   }, [client,refreshEnquiryInbox,retry]);
-  useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)void refreshEnquiryInbox().catch(()=>{});},connected?60000:30000);return()=>clearInterval(timer);},[connected,refreshEnquiryInbox]);
+  useEffect(()=>{if(!watching)return;const timer=setInterval(()=>{if(!document.hidden)void refreshEnquiryInbox().catch(()=>{});},connected?60000:30000);return()=>clearInterval(timer);},[connected,refreshEnquiryInbox,watching]);
   useEffect(() => {
     if (!wanted || !connected) { setOnline(false); return; }
     if (!session.current) session.current = crypto.randomUUID();
@@ -47,7 +48,7 @@ export function StaffChatPresence() {
   }, [wanted, connected, editorTask]);
   return <div className="staff-chat-presence">
     <span className="home-chat-availability" data-online={online} role="status"><i aria-hidden="true"/>{online ? t("Available for live chat", "Đang trực tuyến") : wanted ? failed ? t("Availability not confirmed", "Chưa xác nhận trạng thái") : connected ? t("Going online…", "Đang kết nối…") : t("Waiting for live connection", "Đang chờ kết nối trực tiếp") : t("Chat availability off", "Đang ngoại tuyến")}</span>
-    <button type="button" className="button button-outline" aria-pressed={wanted} onClick={()=>{setFailed(false);setWanted(value=>!value);}}><MessageCircle size={16}/>{wanted?t("Go offline","Chuyển ngoại tuyến"):t("Go online","Chuyển trực tuyến")}</button>
-    {wanted&&!connected&&<button type="button" className="text-link" onClick={()=>setRetry(value=>value+1)}>{t("Retry connection","Kết nối lại")}</button>}
+    <button type="button" className="button button-outline" aria-pressed={wanted} data-online={online} aria-label={wanted?t("Go offline for live chat","Chuyển trò chuyện sang ngoại tuyến"):t("Go online for live chat","Chuyển trò chuyện sang trực tuyến")} title={wanted?t("Go offline","Chuyển ngoại tuyến"):t("Go online","Chuyển trực tuyến")} onClick={()=>{setFailed(false);setWanted(value=>!value);}}><MessageCircle size={16} aria-hidden="true"/><span>{wanted?t("Go offline","Chuyển ngoại tuyến"):t("Go online","Chuyển trực tuyến")}</span></button>
+    {wanted&&!connected&&<button type="button" className="icon-button" aria-label={t("Retry connection","Kết nối lại")} title={t("Retry connection","Kết nối lại")} onClick={()=>setRetry(value=>value+1)}><RefreshCw size={16}/></button>}
   </div>;
 }

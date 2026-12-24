@@ -1,3 +1,8 @@
+# This is the public Supabase project URL, which the browser also uses. Every other
+# secret is still scanned. Never list a key or password here.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "INTAKE_EMAIL_SUPABASE_URL"
+
 # Browser caching for files in public/. Next.js headers() does not reach these files on
 # Netlify, so without these rules every visit asks the server about every file again.
 #

@@ -4,14 +4,29 @@ import { firstPageCount, readAllRows } from "./pagination.ts";
 
 // Never use select('*') on enquiries: legacy notes have no client SELECT grant.
 export const ENQUIRY_FIELDS = "id,property_id,name,email,phone,message,preferred_date,kind,consent,status,created_at,user_id,appointment_at,customer_update,cancelled_at,guest_thread,live_chat";
+const NOTE_FIELDS = "notes,read_at,read_by,property_code,property_address";
+const INBOX_FIELDS = "last_message,last_sender,last_message_at,unread_count,waiting_since,assigned_to,assigned_name";
+type PrivateNotes = Pick<Enquiry, "notes" | "read_at" | "read_by" | "property_code" | "property_address" | "last_message" | "last_sender" | "last_message_at" | "unread_count" | "waiting_since" | "assigned_to" | "assigned_name">;
+// The site can be released before the staff inbox migration. Remember a missing
+// column until the page reloads, so each refresh does not repeat a failing read.
+let inboxReady = true;
+export function missingColumn(error: unknown) { return (error as { code?: string } | null)?.code === "42703"; }
+
 export async function loadStudioEnquiries(db: SupabaseClient, signal: AbortSignal): Promise<Enquiry[]> {
-  const rows = await readAllRows((from, to) => db.from("enquiries").select(`${ENQUIRY_FIELDS},enquiry_notes(notes,read_at,read_by,property_code,property_address)`, firstPageCount(from)).order("created_at", { ascending: false }).order("id").range(from, to).abortSignal(signal));
+  const read = (fields: string) => readAllRows<Record<string, unknown>>((from, to) => db.from("enquiries").select(`${ENQUIRY_FIELDS},enquiry_notes(${fields})`, firstPageCount(from)).order("created_at", { ascending: false }).order("id").range(from, to).abortSignal(signal) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: unknown; count?: number | null }>);
+  let rows: Record<string, unknown>[];
+  try { rows = await read(inboxReady ? `${NOTE_FIELDS},${INBOX_FIELDS}` : NOTE_FIELDS); }
+  catch (error) {
+    if (!inboxReady || !missingColumn(error)) throw error;
+    inboxReady = false;
+    rows = await read(NOTE_FIELDS);
+  }
   return rows.map(row => {
     const { enquiry_notes, ...enquiry } = row;
-    type PrivateNotes = Pick<Enquiry, "notes" | "read_at" | "read_by" | "property_code" | "property_address">;
-    const privateNotes = enquiry_notes as unknown as PrivateNotes | PrivateNotes[] | null;
+    const privateNotes = enquiry_notes as PrivateNotes | PrivateNotes[] | null;
     const note = Array.isArray(privateNotes) ? privateNotes[0] : privateNotes;
-    return { ...enquiry, notes: note?.notes ?? "", read_at: note?.read_at ?? null, read_by: note?.read_by ?? null, property_code: note?.property_code || "", property_address: note?.property_address || "" } as Enquiry;
+    const inbox = inboxReady ? { last_message: note?.last_message ?? "", last_sender: note?.last_sender ?? null, last_message_at: note?.last_message_at ?? null, unread_count: note?.unread_count ?? 0, waiting_since: note?.waiting_since ?? null, assigned_to: note?.assigned_to ?? null, assigned_name: note?.assigned_name ?? "" } : {};
+    return { ...enquiry, notes: note?.notes ?? "", read_at: note?.read_at ?? null, read_by: note?.read_by ?? null, property_code: note?.property_code || "", property_address: note?.property_address || "", ...inbox } as Enquiry;
   });
 }
 export const CUSTOMER_STAGES = ["new", "contacted", "viewing", "tenant", "closed"] as const;

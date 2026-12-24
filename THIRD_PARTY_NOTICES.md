@@ -26,6 +26,10 @@ Call Chip (https://reactbits.dev/micro/call-chip, reviewed 2026-12-20) is adapte
 
 Status Mark (https://reactbits.dev/micro/status-mark, reviewed 2026-12-20) is adapted for listing upload confirmation. Its progress arc closes into a circle, followed by the drawn check stroke and a brief settling animation.
 
+Fold Send is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. It is used for the feedback form with native submit semantics, theme colours, localized labels and reduced-motion support.
+
+Sling Button is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. The customer live chat uses only its press feel and launch burst, without dragging, and keeps the existing send button.
+
 The following notice is retained from the upstream `LICENSE.md` reviewed on 2026-10-22:
 
 ```text

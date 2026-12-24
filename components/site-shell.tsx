@@ -19,6 +19,8 @@ import { useFestiveMotion } from "./use-festive-motion";
 
 const compactHeaderQuery = "(max-width: 1200px)";
 
+const FeedbackWidget = dynamic(() => import("./feedback-widget").then(m => m.FeedbackWidget), { ssr: false });
+const GiftOffer = dynamic(() => import("./gift-offer").then(m => m.GiftOffer), { ssr: false });
 const FernFrost = dynamic(() => import("./home-seasonal-effects").then(m => m.HomeFernFrost), { ssr: false });
 
 function HomeFernBand() {
@@ -167,5 +169,5 @@ export function Footer(){
   </div>
   <CurrencyNotice/>
   <div className="footer-bottom"><span>© {new Date().getFullYear()} Gary Home.</span><div className="footer-desktop-legal"><FooterItems items={legal}/></div></div>
- </div></footer><FloatingContact/></>;
+ </div></footer><FloatingContact/>{path!=="/feedback"&&<FeedbackWidget/>}<GiftOffer/></>;
 }

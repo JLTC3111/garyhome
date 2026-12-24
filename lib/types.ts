@@ -44,8 +44,11 @@ export type Enquiry = {
   guest_thread?: boolean;
   live_chat?: boolean;
   read_at?: string|null; read_by?: string|null; property_code?:string; property_address?:string;
+  // Staff inbox state. Undefined until the staff inbox migration is applied.
+  last_message?: string; last_sender?: "guest"|"customer"|"team"|null; last_message_at?: string|null;
+  unread_count?: number; waiting_since?: string|null; assigned_to?: string|null; assigned_name?: string;
 };
-export type CustomerEnquiry = Omit<Enquiry, "notes"|"read_at"|"read_by"|"property_code"|"property_address">;
+export type CustomerEnquiry = Omit<Enquiry, "notes"|"read_at"|"read_by"|"property_code"|"property_address"|"last_message"|"last_sender"|"last_message_at"|"unread_count"|"waiting_since"|"assigned_to"|"assigned_name">;
 export type CustomerProfile = {
   user_id: string; full_name: string; email: string; phone: string;
   preferred_district: string | null; budget_min: number | null; budget_max: number | null;

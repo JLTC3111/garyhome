@@ -6,6 +6,9 @@ import { channelUrl } from "@/lib/rentals";
 import { ContactWidgetNightArt } from "./contact-widget-night-art";
 import { HomeLiveChat } from "./home-live-chat";
 
+// Phones and tablets, including wide tablets in landscape. Keep in step with contact-widget.css.
+const TOUCH_LAYOUT="(max-width: 1200px), (hover: none) and (pointer: coarse)";
+
 type ChannelProps={whatsapp:string;zalo:string;whatsappLabel:string;zaloLabel:string;language:"en"|"vi"};
 
 function ChannelLinks({whatsapp,zalo,whatsappLabel,zaloLabel,language}:ChannelProps){
@@ -30,7 +33,7 @@ export function FloatingContact(){
  const channels={whatsapp,zalo,whatsappLabel,zaloLabel,language};
  const combined=!!whatsapp&&!!zalo;
  const show=useCallback(()=>setOpen(true),[]);
- const close=useCallback(()=>{setOpen(false);const small=window.matchMedia?.("(max-width: 680px)")?.matches;(small?mobile:desktop).current?.focus({preventScroll:true});},[]);
+ const close=useCallback(()=>{setOpen(false);const small=window.matchMedia?.(TOUCH_LAYOUT)?.matches;(small?mobile:desktop).current?.focus({preventScroll:true});},[]);
  const toggle=()=>open?close():show();
  const label=(open?t("Close live chat","Đóng trao đổi trực tiếp"):t("Open live chat","Mở trao đổi trực tiếp"))+(unread?` (${t(`${unread} unread notifications`,`${unread} thông báo chưa đọc`)})`:"");
  const badge=unread>0?<span className="home-chat-count contact-chat-badge" aria-hidden="true">{unread>99?"99+":unread}</span>:null;

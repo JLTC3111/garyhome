@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
-import { ArrowUpRight, Copy, MessageSquare, Send } from "lucide-react";
+import { ArrowUpRight, Copy, MessageSquare } from "lucide-react";
+import { ChatPromptBar } from "./chat-prompt-bar";
 import { useSite } from "./site-context";
 import { GUEST_ENQUIRY_PATH, type EnquiryMessage, type GuestEnquiryLink } from "@/lib/guest-enquiries";
 import { rememberGuestConversation } from "@/lib/home-chat";
@@ -57,6 +58,7 @@ export function ConversationReply({ send, disabled = false, onBusyChange, compac
 }) {
   const { t } = useSite();
   const [draft, setDraft] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [sentCount, setSentCount] = useState(0);
   const pending = useRef<{ message: string; id: string } | null>(null);
   async function reply() {
     const message = draft.trim();
@@ -65,16 +67,21 @@ export function ConversationReply({ send, disabled = false, onBusyChange, compac
     setBusy(true); onBusyChange?.(true); setError("");
     try {
       await send(message, pending.current.id);
-      setDraft(""); pending.current = null;
+      setDraft(""); pending.current = null; setSentCount(count => count + 1);
     } catch (error) {
       setError(error instanceof Error ? error.message : t("Couldn’t confirm your reply. Try again.", "Chưa thể xác nhận đã gửi phản hồi. Vui lòng thử lại."));
     } finally { setBusy(false); onBusyChange?.(false); }
   }
   const replyLabel = t("Your reply", "Phản hồi của bạn");
   const sendLabel = busy ? t("Sending…", "Đang gửi…") : t("Send reply", "Gửi phản hồi");
-  return <div className={compact?"guest-conversation-reply home-chat-composer":"guest-conversation-reply enquiry-form"}>
-    <label>{compact?<span className="sr-only">{replyLabel}</span>:replyLabel}<textarea rows={compact?2:4} maxLength={2000} value={draft} disabled={busy || disabled} placeholder={compact?t("Type a message…", "Nhập lời nhắn…"):undefined} onChange={event => setDraft(event.target.value)}/></label>
-    {error && <div className="form-error" role="alert">{error}</div>}
-    <button className={compact?"button home-chat-send":"button"} type="button" disabled={busy || disabled || !draft.trim()} aria-label={compact?sendLabel:undefined} title={compact?sendLabel:undefined} onClick={() => void reply()}>{compact?<Send size={18} aria-hidden="true"/>:<><MessageSquare size={16}/>{sendLabel}</>}</button>
+  const problem = error && <div className="form-error" role="alert">{error}</div>;
+  if (compact) return <div className="guest-conversation-reply home-chat-composer">
+    {problem}
+    <ChatPromptBar fieldLabel={replyLabel} buttonLabel={sendLabel} value={draft} onValueChange={setDraft} onSend={() => void reply()} busy={busy} disabled={disabled} sentCount={sentCount}/>
+  </div>;
+  return <div className="guest-conversation-reply enquiry-form">
+    <label>{replyLabel}<textarea rows={4} maxLength={2000} value={draft} disabled={busy || disabled} onChange={event => setDraft(event.target.value)}/></label>
+    {problem}
+    <button className="button" type="button" disabled={busy || disabled || !draft.trim()} onClick={() => void reply()}><MessageSquare size={16}/>{sendLabel}</button>
   </div>;
 }

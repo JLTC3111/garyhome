@@ -1,0 +1,56 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import {createRequire} from 'node:module';import React from 'react';import TestRenderer,{act} from 'react-test-renderer';import ts from 'typescript';
+const require=createRequire(import.meta.url),root=new URL('../components/',import.meta.url);
+const Foldout=()=>null;
+async function offer(t,{language='en',reduced=false,failed=false}={}){
+ let frames=[],now=0;const log={idle:0,opening:0,disposed:0,focused:[]};
+ const globals={IS_REACT_ACT_ENVIRONMENT:true,window:{matchMedia:()=>({matches:reduced})},document:{createElement:()=>({style:{},setAttribute(){},remove(){}})},
+  requestAnimationFrame:job=>frames.push(job),cancelAnimationFrame(){frames=[];},ResizeObserver:class{observe(){}disconnect(){}}};
+ const previous=Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+ for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
+ const scene={GIFT_TIMES:{pop:.55,end:1.75},createGiftScene(){if(failed)throw Error('no WebGL');return {resize(){},idle(){log.idle++;},opening(){log.opening++;},dispose(){log.disposed++;}};}};
+ const load=name=>{const m={exports:{}};const code=ts.transpileModule(fs.readFileSync(new URL(name+'.tsx',root),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+  const dep=id=>id==='next/dynamic'?{__esModule:true,default:()=>Foldout}:id==='./site-context'?{useSite:()=>({t:(en,vi)=>language==='vi'?vi:en})}:id==='./localized-link'?{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)}:id==='./gift-scene'?scene:id==='./gift-box'?load('gift-box'):require(id);
+  vm.runInThisContext('(function(exports,require,module){'+code+'\n})')(m.exports,dep,m);return m.exports;};
+ let renderer;const {GiftOffer}=load('gift-offer'),settle=()=>new Promise(resolve=>setImmediate(resolve));
+ await act(async()=>{renderer=TestRenderer.create(React.createElement(GiftOffer),{createNodeMock:node=>({style:{},offsetWidth:150,appendChild(){},focus(){log.focused.push(node.props.className);}})});await settle();});
+ t.after(async()=>{await act(async()=>renderer.unmount());for(const [key,old] of previous)if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
+ return {log,foldout:()=>renderer.root.findAllByType(Foldout)[0],stage:()=>renderer.root.findAllByProps({className:'gift-card-stage'}).length,box:()=>renderer.root.findAllByProps({className:'gift-box-open'})[0],content:()=>renderer.root.findByProps({className:'gift-box-content'}),close:()=>act(async()=>{renderer.root.findByProps({className:'gift-card-close'}).props.onClick();await settle();}),json:()=>JSON.stringify(renderer.toJSON()),pending:()=>frames.length,
+  play:()=>act(async()=>{for(let i=0;i<400&&frames.length;i++){const job=frames.shift();job(now+=30);}})};
+}
+test('the gift opens into the 30% service fee card and closing it wraps the box again',async t=>{
+ const h=await offer(t);assert.equal(h.content().props.inert,true);
+ await act(async()=>h.box().props.onClick());assert.equal(h.box(),undefined);assert.equal(h.content().props.inert,true);
+ await h.play();assert.ok(h.log.opening>10);assert.equal(h.content().props.inert,false);assert.equal(h.log.disposed,1);assert.deepEqual(h.log.focused,['gift-box-content']);
+ assert.match(h.json(),/30% off/);assert.match(h.json(),/our service fee/);
+ await h.close();assert.ok(h.box());assert.equal(h.content().props.inert,true);assert.equal(h.log.focused.at(-1),'gift-box-open');
+});
+test('the waiting box stops rendering after a short sway and wakes on hover',async t=>{
+ const h=await offer(t);await h.play();assert.equal(h.pending(),0);assert.ok(h.log.idle>100);
+ await act(async()=>h.box().props.onPointerEnter());assert.equal(h.pending(),1);
+});
+test('reduced motion skips the animation and Vietnamese visitors get a translated card',async t=>{
+ const h=await offer(t,{reduced:true,language:'vi'});assert.equal(h.pending(),0);
+ await act(async()=>h.box().props.onClick());assert.equal(h.log.opening,0);assert.equal(h.content().props.inert,false);assert.match(h.json(),/Giảm 30%/);
+});
+test('without WebGL a gift icon still opens the card',async t=>{
+ const h=await offer(t,{failed:true});assert.match(h.json(),/lucide-gift/);assert.equal(h.content().props.inert,true);
+ await act(async()=>h.box().props.onClick());assert.equal(h.content().props.inert,false);
+});
+test('the gift is mounted by the shared public shell',()=>assert.match(fs.readFileSync(new URL('site-shell.tsx',root),'utf8'),/<GiftOffer\/><\/>;/));
+test('the folding card mounts only once opened, unmounts on close and leaves the offer text if 3D fails',async t=>{
+ const h=await offer(t,{reduced:true});assert.equal(h.foldout(),undefined);
+ await act(async()=>h.box().props.onClick());assert.ok(h.foldout());
+ await h.close();assert.equal(h.foldout(),undefined);
+ await act(async()=>h.box().props.onClick());await act(async()=>h.foldout().props.onUnavailable());
+ assert.equal(h.stage(),0);assert.match(h.json(),/30% off/);assert.match(h.json(),/\/contact/);
+});
+test('the folded card keeps its left panel in front and its right panel behind the sheet',()=>{
+ const m={exports:{}},source=fs.readFileSync(new URL('foldout.tsx',root),'utf8').replace('function buildSheet','export function buildSheet');
+ vm.runInThisContext('(function(exports,require,module){'+ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText+'\n})')(m.exports,require,m);
+ const width=.59,sheet=m.exports.buildSheet(width,null,null),position=sheet.front.geometry.getAttribute('position');
+ for(const angle of [Math.PI,Math.PI*.75,Math.PI/2]){
+  sheet.shape([angle,angle],[0,0]);
+  assert.ok(position.getZ(0)>0);assert.ok(position.getZ(position.count-1)<0);
+ }
+ sheet.shape([0,0],[0,0]);assert.ok(Math.abs(position.getX(position.count-1)-position.getX(0)-sheet.total)<1e-6);
+});

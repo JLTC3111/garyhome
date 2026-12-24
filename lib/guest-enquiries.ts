@@ -20,7 +20,7 @@ export function guestEnquiryReference(id: string) {
 }
 
 export type GuestEnquiryLink = { token: string; reference: string; id?: string };
-export type EnquiryMessage = { id: string; sender: "guest" | "customer" | "team"; message: string; created_at: string };
+export type EnquiryMessage = { id: string; sender: "guest" | "customer" | "team"; message: string; created_at: string; author_name?: string };
 export type EnquiryActivity = { id: string; kind: "received" | "updated" | "reply"; created_at: string; read_at: string | null };
 export type GuestEnquiryConversation = {
   enquiry: Pick<Enquiry, "id" | "message" | "kind" | "status" | "created_at" | "appointment_at" | "cancelled_at" | "customer_update">;

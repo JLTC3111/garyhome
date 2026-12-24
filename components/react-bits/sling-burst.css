@@ -1,0 +1,19 @@
+/* Customer live chat only. Size, colours, focus and disabled styling stay with .home-chat-send. */
+.chat-send-sling{position:relative;display:inline-grid;flex:none}
+.chat-send-sling .home-chat-send.button{transition:background .2s,border-color .2s,color .2s,opacity .2s,box-shadow .16s,transform .32s cubic-bezier(.34,1.56,.64,1)}
+.chat-send-sling .home-chat-send>svg:not(.spin){transition:transform .32s cubic-bezier(.34,1.56,.64,1)}
+.chat-send-sling .home-chat-send.button:active:not(:disabled){transform:scale(.9);box-shadow:0 0 0 4px color-mix(in srgb,var(--sling-accent) 28%,transparent);transition-duration:.09s}
+.chat-send-sling .home-chat-send:active:not(:disabled)>svg:not(.spin){transform:translateY(3px);transition-duration:.09s}
+.chat-send-sling{--sling-accent:var(--green)}
+html[data-home-theme="dark"] .chat-send-sling{--sling-accent:var(--home-accent)}
+.sling-burst{position:absolute;inset:0;z-index:1;display:grid;place-items:center;color:var(--sling-accent);pointer-events:none}
+.sling-burst>*{grid-area:1/1}
+.sling-burst-arrow{animation:sling-arrow .42s cubic-bezier(.23,1,.32,1) both}
+.sling-burst>i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:0;animation:sling-dot .46s cubic-bezier(.23,1,.32,1) both}
+@keyframes sling-arrow{0%{transform:translateY(-12px);opacity:0}20%{opacity:1}100%{transform:translateY(-58px) scale(.7);opacity:0}}
+@keyframes sling-dot{0%{transform:translate(-6px,-16px) scale(var(--sling-scale));opacity:0}15%,55%{opacity:1}100%{transform:translate(var(--sling-x),var(--sling-y)) scale(calc(var(--sling-scale) * .4));opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ .sling-burst{display:none}
+ .chat-send-sling .home-chat-send.button,.chat-send-sling .home-chat-send>svg:not(.spin){transition:none}
+ .chat-send-sling .home-chat-send.button:active:not(:disabled),.chat-send-sling .home-chat-send:active:not(:disabled)>svg:not(.spin){transform:none}
+}

@@ -11,14 +11,17 @@ import { notificationActions,type StudioNotification,type StudioCategory } from 
 export type StudioNotificationControls={unread:number;render:(afterSelect?:()=>void)=>ReactNode;dismiss:()=>void};
 
 type NotificationTarget=Pick<StudioNotification,"id"|"category"|"action"|"details"|"created_at">;
-const intakeActions=new Set(["enquiry.received","enquiry.chat_started"]);
+const intakeActions=new Set(["enquiry.received","enquiry.chat_started","enquiry.reply_received"]);
 const intakeToastDuration=30000;
 
-export function StudioNotifications({navigate,embedded,children}:{
+export function StudioNotifications({navigate,embedded,openEnquiry,children}:{
+ /** The conversation on screen; its new messages need no pop-up. */ openEnquiry?:string;
  navigate:(category:StudioCategory,recordId?:string)=>void;embedded:boolean;children:(controls:StudioNotificationControls)=>ReactNode;
 }){
  const {client,user,editorTask,t,language}=useSite();
  const userId=user?.id;
+ const viewing=useRef(openEnquiry);
+ useEffect(()=>{viewing.current=openEnquiry;},[openEnquiry]);
  const [intakeAlerts,setIntakeAlerts]=useState<NotificationTarget[]>([]);
  const delivered=useRef(new Set<string>()), pending=useRef(new Set<string>());
  const [disclosure,setDisclosure]=useState({embedded,open:false});
@@ -56,7 +59,9 @@ export function StudioNotifications({navigate,embedded,children}:{
        &&typeof row.details?.record_id==="string"&&!delivered.current.has(row.id)){
        delivered.current.add(row.id);
        if(delivered.current.size>100)delivered.current.delete(delivered.current.values().next().value!);
-       setIntakeAlerts(previous=>[...previous.slice(-2),{id:row.id,category:"enquiry",action:row.action,details:row.details,created_at:row.created_at}]);
+       const conversation=row.details.record_id,reply=row.action==="enquiry.reply_received";
+       // Several quick messages from one customer share a single pop-up.
+       if(!reply||conversation!==viewing.current||document.hidden)setIntakeAlerts(previous=>[...previous.filter(alert=>!reply||alert.action!==row.action||alert.details.record_id!==conversation).slice(-2),{id:row.id,category:"enquiry",action:row.action,details:row.details,created_at:row.created_at}]);
       }
       refresh();
       // Accepting an invitation inserts the authorized membership in the same transaction.

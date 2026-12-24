@@ -1740,7 +1740,7 @@ test('staff keep a separate unsent reply for each conversation, across tabs, wit
  const lan={...base,id:'chat-lan',name:'Lan',message:'Is it free?',created_at:'2026-10-25T00:00:00Z'},minh={...base,id:'chat-minh',name:'Minh',message:'Pets?',created_at:'2026-10-25T01:00:00Z'};
  h.backend.rows.enquiries=[lan,minh];h.backend.rows.enquiry_messages=[];
  const root=h.renderer.root,tab=name=>act(async()=>{root.findByProps({'aria-label':name}).props.onClick();await delay(5);});
- const presence=()=>root.findAllByType('button').filter(n=>n.props['aria-label']==='Go online for live chat').length;
+ const presence=()=>root.findAllByType('button').filter(n=>n.props['aria-label']==='Available to chat').length;
  assert.equal(presence(),1);
  await act(async()=>h.site.setEnquiries([lan,minh]));await tab('Enquiries');assert.equal(presence(),1);
  const open=id=>act(async()=>{root.findByProps({'data-enquiry':id}).props.onClick();await delay(5);});
@@ -1790,6 +1790,18 @@ test('a closed chat can be settled, a late cancellation shows, and a failed save
  const record=()=>root.findByProps({className:'editor-form staff-record'}).findAllByProps({role:'alert'});
  assert.equal(record().length,0);await open('case-b');assert.deepEqual(record()[0].children,['Save failed for Minh']);
  assert.equal(root.findAllByType('textarea').find(n=>n.props.maxLength===8000).props.value,'Call back');
+});
+test('live chats and enquiries have distinct rows, icons and colours',async t=>{
+ const h=await harness(t),home=fixture.properties[0],base={email:'',phone:'',status:'new',notes:'',guest_thread:true,read_at:null,created_at:'2026-10-25T00:00:00Z'};
+ const chat={...base,id:'look-chat',name:'Lan',message:'Hi',kind:'general',live_chat:true,property_id:null},viewing={...base,id:'look-view',name:'Minh',message:'May I visit?',kind:'viewing',property_id:home.id,preferred_date:'2026-11-02'};
+ h.backend.rows.enquiries=[chat,viewing];h.backend.rows.enquiry_messages=[];const root=h.renderer.root;
+ await act(async()=>{h.site.setEnquiries([chat,viewing]);root.findByProps({'aria-label':'Enquiries'}).props.onClick();await delay(5);});
+ const inbox=()=>root.findAll(n=>n.type==='section'&&n.props['data-view'])[0],row=id=>root.findByProps({'data-enquiry':id}),has=(id,className)=>row(id).findAllByProps({className}).length;
+ assert.equal(inbox().props['data-queue'],'chat');assert.deepEqual([has('look-chat','avatar'),has('look-chat','enquiry-kind')],[1,0]);
+ await act(async()=>root.findAll(n=>n.type==='button'&&n.props['data-queue']==='enquiry')[0].props.onClick());
+ assert.equal(inbox().props['data-queue'],'enquiry');assert.deepEqual([has('look-view','avatar'),has('look-view','enquiry-kind'),has('look-view','enquiry-row-request')],[0,1,1]);
+ assert.deepEqual(row('look-view').findByProps({className:'enquiry-row-home'}).children,[home.title_en]);
+ await act(async()=>{row('look-view').props.onClick();await delay(5);});assert.equal(root.findByProps({className:'staff-inbox-type'}).props['aria-label'],'Enquiry');
 });
 test('a property changing publication status requires confirmation while draft and published edits still submit normally',async t=>{
  const holdTarget={ownerDocument:{hidden:false},disabled:false,closest:()=>null,form:{reportValidity:()=>true}};

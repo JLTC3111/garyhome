@@ -8,6 +8,8 @@ import { useSite } from "./site-context";
 
 // The drawer docks left: live chat and the WhatsApp/Zalo links own the right edge.
 const FLAP = 40, TIP = 16, FILLET = 18, RADIUS = 20, GAP = 12, MARGIN = 12, WIDTH = 400;
+// Hovering must last a moment, so a pointer crossing the tab does not open the drawer.
+const HOVER_DELAY = 120, SETTLE = 600;
 const STIFFNESS = 290, DAMPING = 27, KAPPA = 0.5523;
 
 type Box = { width: number; height: number; limit: number; flap: number; top: number };
@@ -53,6 +55,7 @@ export function FeedbackWidget() {
   const motion = useRef({ x: 0, v: 0, target: 0, travel: 0, frame: 0, last: 0, placed: false });
   const drag = useRef<Drag | null>(null);
   const skipClick = useRef(false), touch = useRef(false);
+  const hovered = useRef(false), hoverTimer = useRef(0), changedAt = useRef(-SETTLE);
 
   const paint = useCallback(() => {
     const element = slider.current, state = motion.current;
@@ -123,21 +126,23 @@ export function FeedbackWidget() {
 
   useEffect(() => {
     const state = motion.current;
-    return () => { cancelAnimationFrame(state.frame); state.frame = 0; };
+    return () => { cancelAnimationFrame(state.frame); state.frame = 0; window.clearTimeout(hoverTimer.current); };
   }, []);
 
   useEffect(() => {
     if (!open) return;
-    const timer = touch.current ? 0 : window.setTimeout(() =>
-      panel.current?.querySelector<HTMLElement>('input[name="name"]')?.focus({ preventScroll: true }), 240);
+    // Hovering must not take the cursor away from whatever the visitor is typing in.
+    const timer = touch.current || hovered.current ? 0 : window.setTimeout(() =>
+      panel.current?.querySelector<HTMLElement>('input[data-field="name"]')?.focus({ preventScroll: true }), 240);
     // Capture runs before the select closes itself, so its Escape does not also close the drawer.
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || panel.current?.querySelector('[aria-expanded="true"]')) return;
+      changedAt.current = performance.now();
       setOpen(false);
       flap.current?.focus({ preventScroll: true });
     };
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !slider.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !slider.current?.contains(event.target)) { changedAt.current = performance.now(); setOpen(false); }
     };
     window.addEventListener("keydown", key, true);
     document.addEventListener("pointerdown", outside);
@@ -149,8 +154,21 @@ export function FeedbackWidget() {
   }, [open]);
 
   const prepare = () => setMounted(true);
+  const enter = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    prepare();
+    // The tab can also slide under a resting pointer while the drawer closes; that is not a hover.
+    if (open || event.pointerType !== "mouse" || event.buttons || performance.now() - changedAt.current < SETTLE) return;
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
+      hovered.current = true;
+      changedAt.current = performance.now();
+      setOpen(true);
+    }, HOVER_DELAY);
+  };
+  const leave = () => window.clearTimeout(hoverTimer.current);
   const down = (event: ReactPointerEvent<HTMLButtonElement>) => {
     prepare();
+    leave();
     touch.current = event.pointerType === "touch";
     skipClick.current = false;
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -186,12 +204,18 @@ export function FeedbackWidget() {
     const next = state.x + velocity * 0.18 < state.travel / 2;
     state.v = velocity;
     state.target = next ? 0 : state.travel;
+    hovered.current = false;
+    changedAt.current = performance.now();
     setOpen(next);
     run();
   };
   const toggle = () => {
     if (skipClick.current) { skipClick.current = false; return; }
     prepare();
+    // Hovering has just opened it, so the click that follows means "open", not "close".
+    if (open && hovered.current && performance.now() - changedAt.current < SETTLE) return;
+    hovered.current = false;
+    changedAt.current = performance.now();
     setOpen(!open);
   };
 
@@ -209,7 +233,7 @@ export function FeedbackWidget() {
         style={box ? { top: Math.round((box.height - box.flap) / 2) } : undefined}
         aria-label={open ? t("Close feedback form", "Đóng biểu mẫu phản hồi") : t("Open feedback form", "Mở biểu mẫu phản hồi")}
         aria-expanded={open} aria-controls={`${id}-panel`}
-        onPointerEnter={prepare} onFocus={prepare} onClick={toggle}
+        onPointerEnter={enter} onPointerLeave={leave} onFocus={prepare} onClick={toggle}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <span className="feedback-widget-icons" aria-hidden="true"><MessageSquareText size={18}/><X size={18}/></span>
         <span className="feedback-widget-label">{t("Feedback", "Phản hồi")}</span>
@@ -221,7 +245,7 @@ export function FeedbackWidget() {
           <h2 id={`${id}-title`}>{t("Share your feedback", "Chia sẻ ý kiến của bạn")}</h2>
           <p>{t("Tell us what works and what needs fixing.", "Cho chúng tôi biết điều gì tốt và điều gì cần cải thiện.")}</p>
           <Link className="text-link" href="/feedback" onClick={() => setOpen(false)}>{t("Read customer feedback", "Xem phản hồi khách hàng")}<ArrowUpRight size={14} aria-hidden="true"/></Link>
-          {mounted && <CustomerSubmissionForm kind="feedback"/>}
+          {mounted && <CustomerSubmissionForm kind="feedback" noAutofill/>}
         </div>
       </div>
     </div>

@@ -25,7 +25,7 @@ export function GiftOffer() {
       {!flat && <div className="gift-card-stage">{opened && <GiftFoldout onUnavailable={unavailable}/>}</div>}
       <h2 id="gift-card-title"><strong>{t("30% off", "Giảm 30%")}</strong> <span>{t("our service fee", "phí dịch vụ")}</span></h2>
       <p>{t("Contact our team to use this offer and confirm how it applies to you.", "Liên hệ đội ngũ để sử dụng ưu đãi và xác nhận điều kiện áp dụng.")}</p>
-      <Link className="button" href="/contact" onClick={close}>{t("Contact us", "Liên hệ")}<ArrowUpRight size={17} aria-hidden="true"/></Link>
+      <Link className="button gift-card-contact" href="/contact" onClick={close}>{t("Contact us", "Liên hệ")}<ArrowUpRight size={17} aria-hidden="true"/></Link>
     </article>
   </GiftBox>;
 }

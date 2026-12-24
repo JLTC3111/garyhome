@@ -62,6 +62,15 @@ test('scheduled removal is gated, validates the target, and reconciles an interr
  assert.equal(calls.filter(call=>call.method==='DELETE').length,1);
 });
 
+test('a database timeout is named in the response and the function log',async()=>{
+ const warnings=[];
+ const handler=createMediaCleanup({...configuration,warn:(...args)=>warnings.push(args),fetcher:async url=>url.endsWith('_claim')
+  ?Response.json({code:'57014',message:'canceling statement due to statement timeout'},{status:500}):Response.json({status:'complete'})});
+ const response=await invoke(handler,cron);
+ assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'cleanup_timeout'});
+ assert.deepEqual(warnings,[['Home media cleanup failed',{error:'cleanup_timeout'}]]);
+});
+
 test('the scheduler caps the number of pending observation batches per run',async()=>{
  const calls=[];
  const handler=createMediaCleanup({...configuration,fetcher:async (url,init)=>{

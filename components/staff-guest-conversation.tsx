@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, RefreshCw } from "lucide-react";
+import { ChatMessages } from "./chat-messages";
 import { ChatPromptBar } from "./chat-prompt-bar";
 import { useSite } from "./site-context";
 import { customerError, missingColumn } from "@/lib/customer-data";
@@ -10,27 +11,7 @@ import { enquiryChatTopic } from "@/lib/home-chat";
 import { listenHomeChat } from "@/lib/home-chat-realtime";
 import { SAVED_REPLIES, type ReplyDrafts } from "@/lib/staff-inbox";
 
-const GROUP_GAP = 5 * 60_000, NEAR_BOTTOM = 80;
-const hanoi = { timeZone: "Asia/Ho_Chi_Minh" } as const;
-
-/** Messages in time order: customer on the left, team on the right. */
-export function StaffMessages({ messages, customerName }: { messages: EnquiryMessage[]; customerName: string }) {
-  const { t, language } = useSite();
-  const locale = language === "vi" ? "vi-VN" : "en-GB";
-  const day = (date: string) => new Date(date).toLocaleDateString(locale, { ...hanoi, weekday: "short", day: "numeric", month: "long", year: "numeric" });
-  return <ol className="staff-messages">{messages.map((message, index) => {
-    const previous = messages[index - 1], today = day(message.created_at), newDay = !previous || day(previous.created_at) !== today;
-    const team = message.sender === "team";
-    const grouped = !newDay && previous.sender === message.sender && (previous.author_name || "") === (message.author_name || "")
-      && Date.parse(message.created_at) - Date.parse(previous.created_at) < GROUP_GAP;
-    return <li key={message.id} className="staff-message" data-sender={message.sender} data-grouped={grouped || undefined}>
-      {newDay && <div className="staff-message-day"><span>{today}</span></div>}
-      {!grouped && <strong>{team ? message.author_name || t("Gary Home team", "Đội ngũ Gary Home") : customerName}</strong>}
-      <p>{message.message}</p>
-      <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString(locale, { ...hanoi, hour: "2-digit", minute: "2-digit" })}</time>
-    </li>;
-  })}</ol>;
-}
+const NEAR_BOTTOM = 80;
 
 function StaffReply({ enquiryId, drafts, send, disabled, onBusyChange }: {
   enquiryId: string; drafts: ReplyDrafts; send: (message: string, id: string) => Promise<void>; disabled: boolean; onBusyChange?: (busy: boolean) => void;
@@ -119,7 +100,7 @@ export function StaffGuestConversation({ enquiryId, guest = true, customerName, 
     <div className="staff-conversation-tools"><span className="chat-connection-status" data-connected={connected}>{connected?t("Live updates","Cập nhật trực tiếp"):t("Checking for replies","Đang kiểm tra phản hồi")}</span>
       <button type="button" className="icon-button" disabled={loading} aria-label={t("Refresh replies", "Tải lại phản hồi")} title={t("Refresh replies", "Tải lại phản hồi")} onClick={() => void load(true)}><RefreshCw size={15} className={loading ? "spin" : ""}/></button></div>
     <div className="staff-messages-scroll" ref={scroller} onScroll={scrolled} role="log" aria-label={t("Messages", "Tin nhắn")} tabIndex={0}>
-      <StaffMessages customerName={customerName} messages={[{ id: "opening", sender: guest ? "guest" : "customer", ...opening }, ...messages]}/>
+      <ChatMessages key={loading && !messages.length ? "loading" : "ready"} viewer="staff" customerName={customerName} messages={[{ id: "opening", sender: guest ? "guest" : "customer", ...opening }, ...messages]}/>
       {loading && !messages.length && <p role="status" className="small muted">{t("Loading…", "Đang tải…")}</p>}
     </div>
     {below && <button type="button" className="staff-messages-latest" onClick={showLatest}><ArrowDown size={14} aria-hidden="true"/>{t("New messages", "Tin nhắn mới")}</button>}

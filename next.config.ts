@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import movedAssets from "./data/asset-paths.json";
 import { LOCAL_STAFF_HOST } from "./lib/site-origin";
+import { publicPageCache } from "./lib/page-cache";
 
 const branch = process.env.BRANCH?.toLowerCase();
 const deployment = branch === "r2migration" ? "staging"
@@ -14,7 +15,7 @@ const nextConfig: NextConfig = {
   // for browsers and crawlers alike, rather than streaming it after the body.
   htmlLimitedBots: /.*/,
   async headers() {
-    return [{ source: "/shared/gary-apps/v1/:asset*", headers: [
+    return [...publicPageCache, { source: "/shared/gary-apps/v1/:asset*", headers: [
       { key: "Access-Control-Allow-Origin", value: "*" },
       { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
       { key: "X-Content-Type-Options", value: "nosniff" },

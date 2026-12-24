@@ -66,6 +66,7 @@ test('homepage cards render native responsive WebP source sets in both languages
   const {ContentImage} = load('components/content-image.tsx', {
     'next/image': () => assert.fail('Prebuilt source sets must bypass the Next image optimizer'),
     '@/lib/optimized-property-images': {publicPropertyImageSource: src => src},
+    '@/lib/asset-origin': {assetUrl: src => src, assetSrcSet: srcSet => srcSet},
   });
   for (const language of ['en', 'vi']) {
     const {VinhomesCollection} = load('components/vinhomes-collection.tsx', {

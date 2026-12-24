@@ -21,22 +21,31 @@ const errors:Record<string,readonly[string,string]>={
  save:["Couldn’t save this submission. Check the details or contact the team.","Không thể lưu thông tin. Kiểm tra chi tiết hoặc liên hệ đội ngũ."],
  origin:["Reload this page before sending.","Tải lại trang trước khi gửi."],
 };
-export function CustomerSubmissionForm(props:{kind:"feedback"|"assistance";property?:Property;onSent?:()=>void}){
+/* Browsers often ignore autocomplete="off" on name and email fields. A value they do not know stops
+   contact autofill, a new field name on each visit matches no typing history, and the data
+   attributes are the opt-outs that password managers document. */
+function unfilled(id:string){
+ return {autoComplete:id,"data-1p-ignore":true,"data-lpignore":"true","data-bwignore":"true","data-form-type":"other"};
+}
+type SubmissionProps={kind:"feedback"|"assistance";property?:Property;onSent?:()=>void;/** Ask browsers not to fill in or suggest saved details. */ noAutofill?:boolean};
+export function CustomerSubmissionForm(props:SubmissionProps){
  const {user}=useSite();
  return <SubmissionBody key={(user?.id||"guest")+(props.property?.id||"")+props.kind} {...props}/>;
 }
-function SubmissionBody({kind,property,onSent}:{kind:"feedback"|"assistance";property?:Property;onSent?:()=>void}){
+function SubmissionBody({kind,property,onSent,noAutofill=false}:SubmissionProps){
  const {t,configured,user,accountTask,content}=useSite();
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[rating,setRating]=useState(0);
  const dateTrigger=useRef<HTMLButtonElement>(null);
  const flight=useFoldSend();
+ const [visit]=useState(()=>Math.random().toString(36).slice(2,10));
+ const nameField=noAutofill?`fb-${visit}-a`:"name",emailField=noAutofill?`fb-${visit}-b`:"email";
  const feedback=kind==="feedback",phone=content.settings.contact_phone;
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(busy||flight.phase!=="idle")return;
   const data=new FormData(event.currentTarget);
   if(!feedback&&!validHelpDate(String(data.get("helped_on")||""))){setError("date");dateTrigger.current?.focus();return;}
   setBusy(true);setError("");if(feedback)flight.start();
-  const common={name:String(data.get("name")||""),email:String(data.get("email")||""),consent:data.get("consent")==="on",website:String(data.get("website")||"")};
+  const common={name:String(data.get(nameField)||""),email:String(data.get(emailField)||""),consent:data.get("consent")==="on",website:String(data.get("website")||"")};
   const input=feedback?{...common,rating,message:String(data.get("message")||""),property_id:String(data.get("property_id")||"")||null,publish_consent:data.get("publish_consent")==="on"}:{...common,property_id:property?.id,phone:String(data.get("phone")||""),helper_name:String(data.get("helper_name")||""),channel:String(data.get("channel")||""),helped_where:String(data.get("helped_where")||""),helped_on:String(data.get("helped_on")||""),helped_time:String(data.get("helped_time")||"")||null,notes:String(data.get("notes")||"")};
   try{
    if(!configured)throw new Error("unavailable");
@@ -49,9 +58,9 @@ function SubmissionBody({kind,property,onSent}:{kind:"feedback"|"assistance";pro
   }catch(error){flight.cancel();setError(error instanceof Error&&errors[error.message]?error.message:"connection");}finally{setBusy(false);}
  }
  if(sent)return <div className="submission-success" role="status"><Check size={30}/><h3>{feedback?t("Thank you for sharing.","Cảm ơn bạn đã chia sẻ."):t("Your help record is received.","Đã nhận thông tin hỗ trợ.")}</h3><p>{feedback?t("The team will review your feedback. It will only be published if you gave permission and it is approved.","Đội ngũ sẽ xem xét phản hồi. Nội dung chỉ được đăng khi bạn cho phép và đã được duyệt."):t("An owner, admin or manager will verify the details before confirming whom to credit.","Chủ sở hữu, quản trị viên hoặc quản lý sẽ xác minh trước khi ghi nhận người được hưởng hoa hồng.")}</p>{!user&&<p>{t("Guest submissions are not linked to a future account. Contact the team if you need to correct your details.","Thông tin gửi khi chưa đăng nhập không tự liên kết với tài khoản sau này. Liên hệ đội ngũ nếu cần chỉnh sửa.")}</p>}<button type="button" className="text-link" onClick={()=>{setSent(false);setRating(0);}}>{t("Send another","Gửi thêm")}</button></div>;
- return <form className="enquiry-form customer-submission-form" onSubmit={submit}>
+ return <form className="enquiry-form customer-submission-form" autoComplete={noAutofill?"off":undefined} onSubmit={submit}>
   {!configured&&<p className="form-info">{t(...errors.unavailable)}</p>}
-  <div className="form-row"><label>{t("Your name","Họ và tên")}<input name="name" autoComplete="name" required minLength={2} maxLength={120} defaultValue={typeof user?.user_metadata?.full_name==="string"?user.user_metadata.full_name:""}/></label><label>{t("Email address","Địa chỉ email")}<input type="email" name="email" autoComplete="email" required maxLength={254} defaultValue={user?.email||""}/></label></div>
+  <div className="form-row"><label>{t("Your name","Họ và tên")}<input name={nameField} {...(noAutofill?unfilled(nameField):{autoComplete:"name"})} data-field="name" required minLength={2} maxLength={120} defaultValue={typeof user?.user_metadata?.full_name==="string"?user.user_metadata.full_name:""}/></label><label>{t("Email address","Địa chỉ email")}<input type="email" name={emailField} {...(noAutofill?unfilled(emailField):{autoComplete:"email"})} required maxLength={254} defaultValue={user?.email||""}/></label></div>
   {feedback?<>
    <fieldset className="feedback-rating"><legend>{t("Your experience","Trải nghiệm của bạn")}</legend><div>{[1,2,3,4,5].map(n=><label key={n} className={rating>=n?"rated":""}><input type="radio" name="rating" value={n} checked={rating===n} onChange={()=>setRating(n)} required/><Star size={25} fill={rating>=n?"currentColor":"none"} aria-hidden="true"/><span className="sr-only">{t(`${n} out of 5 stars`,`${n} trên 5 sao`)}</span></label>)}</div><span aria-live="polite">{rating?`${rating} / 5`:t("Choose a rating","Chọn mức đánh giá")}</span></fieldset>
    <label>{t("Property (optional)","Bất động sản (tùy chọn)")}<SelectField name="property_id" defaultValue=""><option value="">{t("My experience with Gary Home","Trải nghiệm với Gary Home")}</option>{(content.feedbackProperties??content.properties).filter(isPublicRental).map(p=><option key={p.id} value={p.id}>{listingCode(p)} · {p.address}</option>)}</SelectField></label>

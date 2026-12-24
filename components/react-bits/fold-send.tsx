@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { m } from "motion/react";
 import { useMotionPreference } from "../use-motion-preference";
 
-const FOLD_MS = 480, FLIGHT_MS = 570;
+const FOLD_MS = 480, UNFOLD_MS = 280, FLIGHT_MS = 570;
 // Each shape is a page, a half fold and a finished plane with matching path commands.
 const outlines = [
   "M4 12 Q2 11 4 10.4 L26 3.8 Q29 3 28 6 L21 28 Q20.4 30 19.3 28 L14 18 Q13.8 17.5 13.2 17.2 Z",
@@ -51,13 +51,21 @@ export function useFoldSend() {
 export function FoldSendButton({ label, pendingLabel, busy, disabled, phase, delay }: {
   label: string; pendingLabel: string; busy: boolean; disabled: boolean; phase: Phase; delay: number;
 }) {
-  const active = phase !== "idle", pending = busy || active;
+  const reduced = useMotionPreference();
+  // Hovering or tabbing to the button folds the page into a plane; leaving unfolds it.
+  const [aimed, setAimed] = useState(false);
+  const active = phase !== "idle", pending = busy || active, folded = active || aimed && !disabled && !reduced;
+  // A disabled button may never report the pointer leaving, so start fresh after each request.
+  if (pending && aimed) setAimed(false);
   const fold = (shapes: string[]) => ({
     initial: false as const,
-    animate: { d: active ? shapes : shapes[0] },
-    transition: { duration: active ? FOLD_MS / 1000 : 0, ease: "easeInOut" as const },
+    // null continues from the current shape, so quick hovers and a click mid-fold never jump.
+    animate: { d: folded ? [null, shapes[1], shapes[2]] : shapes[0] },
+    transition: { duration: reduced ? 0 : (folded ? FOLD_MS : UNFOLD_MS) / 1000, ease: "easeInOut" as const },
   });
-  return <button type="submit" className="button fold-send" data-phase={phase} disabled={disabled || pending}
+  return <button type="submit" className="button fold-send" data-phase={phase} data-folded={folded || undefined} disabled={disabled || pending}
+    onPointerEnter={event => { if (event.pointerType === "mouse") setAimed(true); }} onPointerLeave={() => setAimed(false)}
+    onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setAimed(true); }} onBlur={() => setAimed(false)}
     aria-busy={pending || undefined} aria-label={active ? pendingLabel : undefined}
     style={{ "--fold-send-delay": `${delay}ms` } as CSSProperties}>
     <span className="fold-send-tile" aria-hidden="true">

@@ -282,3 +282,16 @@ test('browser cache rules cover real folders once and leave unversioned shared f
   assert.doesNotMatch(folder,/^\/(shared|_next|api|catalogue)\//);
  }
 });
+
+test('the homes page shows 24 cards at a time and restarts when the search changes',async t=>{
+ globals(t,{IS_REACT_ACT_ENVIRONMENT:true,fetch:async()=>new Response(null,{status:503})});
+ const many=Array.from({length:60},(_,i)=>({...homes[i%homes.length],id:'many-'+i,slug:'many-'+i})),current=site({content:{...content(),properties:many,propertyOrders:undefined}});
+ let query='';const stubs=searchStubs(current);stubs['next/navigation'].useSearchParams=()=>new URLSearchParams(query);
+ const {HomesPage}=loader({...stubs,'./search-form':{SearchForm:()=>null}})('components/homes-page.tsx');
+ const page=await mount(h(HomesPage)),cards=()=>page.root.findAllByType('article').length,more=()=>page.root.findAll(node=>node.type==='button'&&/Show more homes/.test(text(node)));
+ assert.equal(cards(),24);assert.match(text(more()[0]),/36/);
+ await act(async()=>more()[0].props.onClick());assert.equal(cards(),48);
+ const back=await mount(h(HomesPage));assert.equal(back.root.findAllByType('article').length,48,'Back keeps the place');
+ query='sort=newest';await act(async()=>page.update(h(HomesPage)));assert.equal(cards(),24);
+ query='';await act(async()=>page.update(h(HomesPage)));assert.equal(cards(),48);await act(async()=>more()[0].props.onClick());assert.equal(cards(),60);assert.equal(more().length,0);
+});

@@ -1,6 +1,7 @@
 import photographs from "../data/neighbourhood-photos.json" with { type: "json" };
 import bundledImages from "../data/bundled-image-variants.json" with { type: "json" };
 import projects from "../data/vinhomes.json" with { type: "json" };
+import { assetSrcSet, assetUrl } from "./asset-origin.ts";
 import { isPublicRental } from "./rentals.ts";
 import type { Language, Neighbourhood, Property } from "./types";
 
@@ -31,8 +32,8 @@ const smallerImages: Record<string, { url: string; width: number }[] | undefined
 export function areaPhotograph(image: string) {
   const photo = photographs.find(item => item.image === image), copies = smallerImages[image];
   const srcSet = copies?.map(copy => `${copy.url} ${copy.width}w`).join(", ");
-  if (!photo) return { src: copies?.at(-1)?.url ?? image, srcSet, width: 900, height: 650 };
-  return { src: photo.preview, srcSet: `${srcSet ?? `${photo.preview} ${photo.preview_width}w`}, ${photo.image} ${photo.width}w`, width: photo.width, height: photo.height };
+  if (!photo) return { src: assetUrl(copies?.at(-1)?.url ?? image), srcSet: srcSet && assetSrcSet(srcSet), width: 900, height: 650 };
+  return { src: assetUrl(photo.preview), srcSet: assetSrcSet(`${srcSet ?? `${photo.preview} ${photo.preview_width}w`}, ${photo.image} ${photo.width}w`), width: photo.width, height: photo.height };
 }
 
 export function areaEnquiry(slug: string | null, neighbourhoods: Neighbourhood[], language: Language) {

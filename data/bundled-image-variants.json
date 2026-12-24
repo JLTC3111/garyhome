@@ -372,5 +372,29 @@
       "url": "/images/customers/1792758410603_250296199991685643_250296199991685643_f2a18d093dbd9d44cc5834f51d32e306-960w.webp",
       "width": 960
     }
+  ],
+  "/images/apartments/can-ho-studio-tai-dao-tan-ba-dinh-0.jpg": [
+    {
+      "url": "/images/optimized/can-ho-studio-tai-dao-tan-ba-dinh-0-b91462bedda6-480w.webp",
+      "width": 480
+    },
+    {
+      "url": "/images/optimized/can-ho-studio-tai-dao-tan-ba-dinh-0-b91462bedda6-960w.webp",
+      "width": 960
+    },
+    {
+      "url": "/images/optimized/can-ho-studio-tai-dao-tan-ba-dinh-0-b91462bedda6-1440w.webp",
+      "width": 1440
+    }
+  ],
+  "/images/apartments/can-ho-3-ngu-tai-ngoc-thuy-long-bien-sieu-dep-0.jpg": [
+    {
+      "url": "/images/optimized/can-ho-3-ngu-tai-ngoc-thuy-long-bien-sieu-dep-0-199b8381bb6c-480w.webp",
+      "width": 480
+    },
+    {
+      "url": "/images/optimized/can-ho-3-ngu-tai-ngoc-thuy-long-bien-sieu-dep-0-199b8381bb6c-960w.webp",
+      "width": 960
+    }
   ]
 }

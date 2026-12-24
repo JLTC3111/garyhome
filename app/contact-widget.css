@@ -62,13 +62,7 @@ html[data-home-theme="dark"] .home-live-chat{background:var(--home-surface)}
 .home-chat-list-row>button:first-child small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .home-chat-list-row>.text-link{justify-self:start;font-size:10px}
 .home-chat-back{justify-self:start}
-.staff-chat-presence{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.staff-chat-presence .button{font-size:11px;min-height:38px}
 .home-live-chat .client-chat-conversation{min-width:0;gap:10px}
-.home-live-chat .guest-conversation-message{width:fit-content;max-width:92%;padding:10px 12px;border-radius:14px}
-.home-live-chat .guest-conversation-message time{color:var(--home-input-placeholder)}
-.home-live-chat .guest-conversation-message[data-sender=team]{justify-self:start;border-inline-start-width:1px;border-start-start-radius:4px}
-.home-live-chat .guest-conversation-message:not([data-sender=team]){justify-self:end;border-end-end-radius:4px;background:color-mix(in srgb,var(--green) 12%,var(--paper))}
 .home-live-chat summary,.chat-activity-list summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:600}
 .chat-activity-list ul{list-style:none;margin:8px 0 0;padding:0;gap:6px}
 .chat-activity-list li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;color:var(--ink);font-size:11px;flex-wrap:wrap}

@@ -20,6 +20,23 @@ html[data-home-theme="dark"] .feedback-widget{--feedback-surface:var(--home-surf
 .feedback-widget-scroll>p{margin:4px 0 8px;font-size:13px;color:var(--muted)}
 .feedback-widget .customer-submission-form{margin-top:18px}
 .feedback-widget .customer-submission-form .form-row{grid-template-columns:1fr}
+/* Stars fill with a warm glow up to the one under the pointer; the chosen rating keeps a softer glow. */
+.feedback-widget{--star:#c07f0c;--star-glow:#f2b632}
+html[data-home-theme="dark"] .feedback-widget{--star:#f6cb6b;--star-glow:#f6b93b}
+.feedback-widget .feedback-rating>div{gap:0}
+.feedback-widget .feedback-rating label{width:46px}
+.feedback-widget .feedback-rating svg{transition:fill .18s,color .18s,filter .25s,transform .25s cubic-bezier(.3,1.6,.5,1)}
+.feedback-widget .feedback-rating label.rated{color:var(--star)}
+.feedback-widget .feedback-rating label.rated svg{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--star-glow) 55%,transparent))}
+@media(hover:hover){
+ .feedback-widget .feedback-rating label:is(:hover,:has(~ label:hover)){color:var(--star)}
+ .feedback-widget .feedback-rating label:is(:hover,:has(~ label:hover)) svg{fill:currentColor;filter:drop-shadow(0 0 3px var(--star-glow)) drop-shadow(0 0 9px color-mix(in srgb,var(--star-glow) 75%,transparent))}
+ .feedback-widget .feedback-rating label:hover svg{transform:scale(1.14)}
+ /* Previewing a lower rating empties the stars after it. */
+ .feedback-widget .feedback-rating label:hover~label{color:#8a8f82}
+ .feedback-widget .feedback-rating label:hover~label svg{fill:none;filter:none}
+}
+@media(prefers-reduced-motion:reduce){.feedback-widget .feedback-rating svg{transition:none}.feedback-widget .feedback-rating label:hover svg{transform:none}}
 @media(max-width:680px){
  .feedback-widget-label{display:none}
  .feedback-widget-scroll{padding:18px}

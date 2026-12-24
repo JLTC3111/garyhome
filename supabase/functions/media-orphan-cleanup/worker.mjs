@@ -45,7 +45,7 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
         throw Object.assign(new Error(reason),{status:503});
       }
       throw Object.assign(new Error(res.status===401?'session_expired':res.status===403?'forbidden':
-        result?.code==='55P03'?'media_busy':code||'unavailable'),{status:[400,401,403,409].includes(res.status)?res.status:503});
+        result?.code==='55P03'?'media_busy':result?.code==='57014'?'cleanup_timeout':code||'unavailable'),{status:[400,401,403,409].includes(res.status)?res.status:503});
     }
     return result;
   }
@@ -59,7 +59,7 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
         const response=await request('/rest/v1/rpc/home_r2_'+action,service,service,{method:'POST',body:JSON.stringify(args)});
         if (!response.ok) {
           const error=await response.json().catch(()=>null);
-          throw Object.assign(new Error('r2_cleanup_unavailable'),{migrationMissing:['PGRST202','42883'].includes(error?.code)});
+          throw Object.assign(new Error(error?.code==='57014'?'r2_cleanup_timeout':'r2_cleanup_unavailable'),{migrationMissing:['PGRST202','42883'].includes(error?.code)});
         }
         return response.json();
       };
@@ -75,12 +75,12 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
       try {
         const lifecycle=await runR2Lifecycle({...r2,signal:deadline,rpc:call});
         return {...direct,lifecycle};
-      } catch {
-        warn('Home R2 media lifecycle requires attention');
+      } catch(error) {
+        warn('Home R2 media lifecycle requires attention',{error:error.message});
         return {...direct,lifecycle:{unavailable:true}};
       }
-    } catch {
-      warn('Home R2 cleanup requires attention');
+    } catch(error) {
+      warn('Home R2 cleanup requires attention',{error:error.message});
       return {unavailable:true};
     }
   }
@@ -176,7 +176,10 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
         const r2Work=runR2(req.signal);
         let cleanup;
         try { cleanup=await run(null,req.signal); }
-        catch(error) { await Promise.all([observeHourly(req.signal),r2Work]); throw error; }
+        catch(error) {
+          warn('Home media cleanup failed',{error:error.status?error.message:error.name});
+          await Promise.all([observeHourly(req.signal),r2Work]); throw error;
+        }
         const [observation,r2Cleanup]=await Promise.all([observeHourly(req.signal),r2Work]);
         return json({...cleanup,observation,...(r2Cleanup?{r2Cleanup}:{})});
       }

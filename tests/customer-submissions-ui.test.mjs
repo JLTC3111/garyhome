@@ -36,6 +36,26 @@ test('feedback retains its selected rating through language changes and sends an
  await act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{name:'A Customer',email:'customer@example.invalid',consent:'on',publish_consent:null,message:'A helpful experience.'}}));
  assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'/api/feedback');assert.equal(h.calls[0].headers.Authorization,'Bearer test-session');assert.equal(h.calls[0].body.rating,4);assert.equal(h.calls[0].body.publish_consent,false);assert.ok(!('user_id' in h.calls[0].body));assert.ok(r.root.findByProps({role:'status'}));
 });
+test('the feedback widget form opts out of autofill and still submits the name and email',async t=>{
+ const h=await harness(t),r=await h.render('CustomerSubmissionForm',{kind:'feedback',noAutofill:true}),form=r.root.findByType('form');
+ const [name,email]=[r.root.findByProps({'data-field':'name'}),r.root.findByProps({type:'email'})];
+ assert.equal(form.props.autoComplete,'off');
+ for(const field of [name,email]){assert.doesNotMatch(field.props.name+field.props.autoComplete,/name|email/i);assert.equal(field.props['data-lpignore'],'true');}
+ await act(async()=>r.root.findAllByType('input').find(n=>n.props.name==='rating'&&n.props.value===5).props.onChange());
+ await act(async()=>form.props.onSubmit({preventDefault(){},currentTarget:{[name.props.name]:'A Customer',[email.props.name]:'customer@example.invalid',consent:'on',message:'A helpful experience.'}}));
+ assert.equal(h.calls[0].body.name,'A Customer');assert.equal(h.calls[0].body.email,'customer@example.invalid');
+});
+test('the send button folds into a plane for mouse hover and keyboard focus, never for touch or reduced motion',async t=>{
+ const h=await harness(t);let reduced=false;h.browser.matchMedia=()=>({matches:reduced,addEventListener(){},removeEventListener(){}});
+ const r=await h.render('CustomerSubmissionForm',{kind:'feedback'}),button=()=>r.root.findAllByType('button').find(b=>b.props.type==='submit'),folded=()=>!!button().props['data-folded'];
+ const run=(event,...args)=>act(async()=>button().props[event](...args));
+ assert.equal(folded(),false);
+ await run('onPointerEnter',{pointerType:'touch'});assert.equal(folded(),false);
+ await run('onPointerEnter',{pointerType:'mouse'});assert.equal(folded(),true);assert.equal(button().props['data-phase'],'idle');assert.equal(button().props.disabled,false);
+ await run('onPointerLeave');assert.equal(folded(),false);
+ await run('onFocus',{currentTarget:{matches:()=>true}});assert.equal(folded(),true);await run('onBlur');assert.equal(folded(),false);
+ reduced=true;await h.language('vi');await run('onPointerEnter',{pointerType:'mouse'});assert.equal(folded(),false);
+});
 test('assistance records the linked property and who, where and when without creating a viewing request',async t=>{
  const h=await harness(t),r=await h.render('CustomerSubmissionForm',{kind:'assistance',property:h.property});
  const fields={name:'A Customer',email:'customer@example.invalid',consent:'on',helper_name:'Named Helper',channel:'zalo',helped_where:'Zalo conversation',helped_on:'2026-01-12',helped_time:'14:30',notes:'The viewing introduction'};
@@ -196,8 +216,81 @@ test('staff availability starts only on connection and releases the same tab lea
  h.site.refreshEnquiryInbox=async()=>[];
  h.site.editorTask=async work=>work({rpc(name,args){writes.push({name,args});return {abortSignal:async()=>({data:null,error:null})};}},new AbortController().signal);
  const r=await h.render('StaffChatPresence');
- const button=()=>r.root.findAllByType('button').find(node=>node.props['aria-pressed']!==undefined);
+ const button=()=>r.root.findAllByType('button').find(node=>node.props.role==='switch');
  await act(async()=>button().props.onClick());assert.equal(writes.length,0);
  await act(async()=>status('SUBSCRIBED'));assert.equal(writes.length,1);assert.equal(writes[0].name,'set_home_chat_presence');assert.equal(writes[0].args.p_available,true);
  await act(async()=>button().props.onClick());assert.equal(writes.length,2);assert.equal(writes[1].args.p_session,writes[0].args.p_session);assert.equal(writes[1].args.p_available,false);
+});
+test('the availability switch shows each state, retries, and survives a refresh but not going away',async t=>{
+ const h=await harness(t),writes=[],stored=new Map();let status,failing=false;
+ h.browser.sessionStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)};
+ const channel={on:()=>channel,subscribe:callback=>{status=callback;return channel;}};
+ h.site.user={id:'staff-1'};h.site.client={channel:()=>channel,removeChannel:async()=>{}};h.site.refreshEnquiryInbox=async()=>[];
+ h.site.editorTask=async work=>work({rpc(name,args){writes.push(args);return {abortSignal:async()=>({error:failing?new Error('offline'):null})};}},new AbortController().signal);
+ let r=await h.render('StaffChatPresence');
+ const pill=()=>r.root.findAll(n=>n.type==='div'&&n.props['data-state'])[0],state=()=>pill().props['data-state'],toggle=()=>r.root.findByProps({role:'switch'}),words=()=>pill().findByProps({role:'status'}).children[0];
+ assert.deepEqual([state(),words(),toggle().props['aria-checked']],['off','Away',false]);const label=toggle().props['aria-label'];
+ await act(async()=>toggle().props.onClick());assert.deepEqual([state(),words(),toggle().props['aria-checked'],toggle().props['aria-label']],['connecting','Connecting…',true,label]);
+ failing=true;await act(async()=>status('SUBSCRIBED'));assert.deepEqual([state(),words()],['problem','Not connected']);
+ failing=false;await act(async()=>r.root.findByProps({'aria-label':'Retry chat connection'}).props.onClick());await act(async()=>status('SUBSCRIBED'));
+ assert.deepEqual([state(),words()],['on','Available']);const session=writes[0].p_session;
+ await act(async()=>r.unmount());r=await h.render('StaffChatPresence');assert.equal(toggle().props['aria-checked'],true,'A refresh keeps staff available');
+ await act(async()=>status('SUBSCRIBED'));assert.equal(state(),'on');assert.ok(writes.every(write=>write.p_session===session),'The same chat session is reused');
+ await act(async()=>toggle().props.onClick());assert.equal(state(),'off');await act(async()=>r.unmount());
+ r=await h.render('StaffChatPresence');assert.equal(state(),'off');
+ stored.set('gary-home-chat-available:staff-1',JSON.stringify({session,at:Date.now()-31*60000}));await act(async()=>r.unmount());
+ r=await h.render('StaffChatPresence');assert.equal(state(),'off','An old choice is not restored');
+});
+const hanoi=time=>Date.parse('2026-12-24T'+time+':00+07:00');
+async function presence(t,{at='12:00',choice=null,enquiries=[]}={}){
+ t.mock.timers.enable({apis:['Date'],now:hanoi(at)});
+ const h=await harness(t),writes=[],local=new Map(),tab=new Map(),key='gary-home-chat-choice:staff-1';let status;
+ const store=map=>({getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)});
+ h.browser.localStorage=store(local);h.browser.sessionStorage=store(tab);if(choice)local.set(key,JSON.stringify(choice));
+ const channel={on:()=>channel,subscribe:callback=>{status=callback;return channel;}};
+ h.site.user={id:'staff-1'};h.site.enquiries=enquiries;h.site.client={channel:()=>channel,removeChannel:async()=>{}};h.site.refreshEnquiryInbox=async()=>[];
+ h.site.editorTask=async work=>work({rpc(name,args){writes.push(args.p_available);return {abortSignal:async()=>({error:null})};}},new AbortController().signal);
+ const r=await h.render('StaffChatPresence'),toggle=()=>r.root.findByProps({role:'switch'}),text=node=>typeof node==='string'?node:node.children.map(text).join('');
+ const named=name=>r.root.findAllByType('button').find(n=>text(n)===name||n.props['aria-label']===name);
+ return {h,r,writes,local,key,toggle,text,named,saved:()=>JSON.parse(local.get(key)),connect:()=>act(async()=>status('SUBSCRIBED')),click:name=>act(async()=>named(name).props.onClick()),
+  flip:()=>act(async()=>toggle().props.onClick()),checked:()=>toggle().props['aria-checked'],notice:()=>r.root.findAllByProps({className:'staff-availability-popover staff-availability-notice'}).map(n=>text(n.findByType('p')))[0],
+  store:value=>act(async()=>{local.set(key,JSON.stringify(value));h.browser.dispatchEvent(Object.assign(new Event('storage'),{key}));}),
+  page:hidden=>act(async()=>{document.hidden=hidden;document.dispatchEvent(new Event('visibilitychange'));})};
+}
+test('one availability switch controls every Studio tab, and an old choice does not come back',async t=>{
+ const p=await presence(t),now=hanoi('12:00');
+ await p.store({available:true,changed:now,seen:now});assert.equal(p.checked(),true);await p.connect();assert.deepEqual(p.writes,[true]);
+ await p.store({available:false,changed:now+1,seen:now+1});assert.equal(p.checked(),false);assert.equal(p.writes.at(-1),false,'This tab also stops being available');
+ await p.store({available:true,changed:now+2,seen:now-10*60000});assert.equal(p.checked(),false);
+ await p.flip();assert.equal(p.saved().available,true);await p.flip();assert.equal(p.saved().available,false);
+});
+test('going away asks first while live-chat customers wait',async t=>{
+ const row={id:'a',live_chat:true,kind:'general',status:'new',created_at:new Date(hanoi('11:50')).toISOString()};
+ const p=await presence(t,{enquiries:[row,{...row,id:'b'},{...row,id:'form',live_chat:false},{...row,id:'done',status:'closed'}]});
+ await p.flip();assert.equal(p.checked(),true);await p.flip();
+ assert.equal(p.checked(),true);assert.equal(p.text(p.r.root.findByProps({role:'alertdialog'}).findByType('p')),'2 customers are waiting.');
+ await p.click('Stay available');assert.equal(p.checked(),true);await p.flip();await p.click('Go away');assert.equal(p.checked(),false);
+});
+test('returning from a locked phone reconnects at once and says how long staff were away',async t=>{
+ const p=await presence(t);await p.flip();await p.connect();const before=p.writes.length;
+ await p.page(true);t.mock.timers.setTime(hanoi('12:00')+30000);await p.page(false);assert.equal(p.writes.length,before,'A short absence changes nothing');
+ await p.page(true);t.mock.timers.setTime(hanoi('12:06'));await p.page(false);await p.connect();
+ assert.equal(p.writes.at(-1),true);assert.ok(p.writes.length>before);assert.equal(p.notice(),'You were away for 6 min. Customers can see you again.');
+ await p.click('Dismiss');assert.equal(p.notice(),undefined);
+});
+test('working-hours reminders never switch for staff and respect a choice made since',async t=>{
+ const p=await presence(t,{at:'09:01'});assert.match(p.notice(),/still away/);assert.equal(p.checked(),false);
+ await p.click('Dismiss');assert.equal(p.notice(),undefined);
+ const {dueReminder}=await import('../lib/staff-availability.ts'),due=(time,wanted,changed,dismissed=0)=>dueReminder({now:hanoi(time),wanted,changed:changed&&hanoi(changed),dismissed});
+ assert.equal(due('09:00',false,0),'start');assert.equal(due('08:59',false,0),null);assert.equal(due('12:30',false,'12:00'),null,'Lunch');
+ assert.equal(due('17:00',true,'10:00'),'end');assert.equal(due('16:59',true,'10:00'),null);assert.equal(due('19:00',true,'18:00'),null,'A late shift');
+ assert.equal(due('07:00',true,0),'end');assert.equal(due('17:05',true,'10:00',hanoi('17:01')),null);
+});
+test('signing out ends availability for every tab',async()=>{
+ const {forgetAvailability,chooseAvailability,restoredAvailability}=await import('../lib/staff-availability.ts'),store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'window'),localStorage=store(),first={localStorage,sessionStorage:store()},second={localStorage,sessionStorage:store()};
+ const use=value=>Object.defineProperty(globalThis,'window',{value,configurable:true,writable:true});
+ try{use(first);chooseAvailability('s','one');use(second);assert.deepEqual(restoredAvailability('s'),{available:true,session:null});chooseAvailability('s','two');forgetAvailability('s');
+  assert.equal(restoredAvailability('s').available,false);use(first);assert.equal(restoredAvailability('s').available,false);}
+ finally{if(previous)Object.defineProperty(globalThis,'window',previous);else delete globalThis.window;}
 });

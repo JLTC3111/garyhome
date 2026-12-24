@@ -23,5 +23,17 @@ html[data-home-theme="dark"] .gift-card{--gift-card-surface:var(--home-elevated)
 .gift-card h2{margin:0;font-family:var(--serif);font-weight:500}
 .gift-card h2{font-size:24px;line-height:1.35}
 .gift-card h2 strong{color:var(--gift-card-accent);font-weight:600}
+/* Snow falls behind the label on hover or keyboard focus. Each layer moves by whole tiles, so the loop has no jump. */
+.gift-card-contact.button{position:relative;isolation:isolate}
+.gift-card-contact::before,.gift-card-contact::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;pointer-events:none;transition:opacity .35s;animation:gift-snow 2.6s linear infinite paused}
+.gift-card-contact::before{--snow-x:0px;--snow-y:52px;background:radial-gradient(circle at 9px 8px,#fff 1.7px,#fff0 2.3px),radial-gradient(circle at 34px 22px,#fff 1.3px,#fff0 1.9px),radial-gradient(circle at 55px 41px,#fff 1.9px,#fff0 2.5px),radial-gradient(circle at 20px 38px,#fff 1.1px,#fff0 1.7px);background-size:64px 52px}
+.gift-card-contact::after{--snow-x:46px;--snow-y:40px;animation-duration:3.8s;background:radial-gradient(circle at 12px 28px,#ffffffb3 1px,#fff0 1.6px),radial-gradient(circle at 33px 9px,#ffffffb3 1.2px,#fff0 1.8px);background-size:46px 40px}
+/* The dark theme's pale button would hide white snow, so it turns deep green while snowing. */
+@media(hover:hover){html:root[data-home-public="true"][data-home-theme="dark"][data-home-public][data-home-theme] .gift-card-contact.button:hover{border-color:#c7d6b6;background:#314f3e;color:#fff}}
+html:root[data-home-public="true"][data-home-theme="dark"][data-home-public][data-home-theme] .gift-card-contact.button:focus-visible{border-color:#c7d6b6;background:#314f3e;color:#fff}
+@keyframes gift-snow{to{background-position:var(--snow-x) var(--snow-y)}}
+@media(hover:hover){.gift-card-contact:hover::before,.gift-card-contact:hover::after{opacity:.65;animation-play-state:running}}
+.gift-card-contact:focus-visible::before,.gift-card-contact:focus-visible::after{opacity:.65;animation-play-state:running}
+@media(prefers-reduced-motion:reduce){.gift-card-contact::before,.gift-card-contact::after{animation:none}}
 @media(max-width:680px){.gift-box{--gift-size:112px}}
 @media print{.gift-box{display:none}}

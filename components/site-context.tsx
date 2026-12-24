@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { usePathname, useRouter } from "next/navigation";
 import { SwipeToast, type ToastTone } from "./swipe-toast";
+import { forgetAvailability } from "@/lib/staff-availability";
 import { emailLinkIssue, emailTokenLink, passwordLinkEvidence, staffPasswordReminderRemaining, staffPasswordReminderDismissalKey, type PasswordLink, type EmailLinkIssue, type EmailTokenLink } from "@/lib/password-actions";
 import type { Content, Enquiry, ExchangeRate, Language, PriceCurrency } from "@/lib/types";
 import { LANGUAGE_COOKIE, languageValue, persistLanguage, readLanguagePreference } from "@/lib/language";
@@ -376,9 +377,10 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const signOutSession = useCallback(async () => {
     const db = clientRef.current, recovery = sessionRef.current;
     if (!db || !recovery?.state.user) return;
-    const { generation } = recovery.state;
+    const { generation, user: leaving } = recovery.state;
     const { error } = await request(() => db.auth.signOut({ scope: "local" }));
     if (error) throw error;
+    forgetAvailability(leaving.id);
     // SDK notifications normally arrive before completion. Also clear the
     // confirmed session here if the callback was missed.
     if (sessionRef.current === recovery && recovery.state.generation === generation) recovery.observe(null);

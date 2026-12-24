@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { ArrowUpRight, Copy, MessageSquare } from "lucide-react";
 import { ChatPromptBar } from "./chat-prompt-bar";
 import { useSite } from "./site-context";
-import { GUEST_ENQUIRY_PATH, type EnquiryMessage, type GuestEnquiryLink } from "@/lib/guest-enquiries";
+import { GUEST_ENQUIRY_PATH, type GuestEnquiryLink } from "@/lib/guest-enquiries";
 import { rememberGuestConversation } from "@/lib/home-chat";
 
 export function GuestConversationLink({ guest, open = false }: { guest: GuestEnquiryLink; open?: boolean }) {
@@ -36,18 +36,6 @@ export function GuestConversationLink({ guest, open = false }: { guest: GuestEnq
       {copyStatus && <span role="status">{copyStatus === "copied" ? t("Copied", "Đã sao chép") : t("Link selected. Copy it to save.", "Đã chọn liên kết. Hãy sao chép để lưu.")}</span>}
     </div>
   </div>;
-}
-
-export function ConversationMessages({ messages, staff = false }: { messages: EnquiryMessage[]; staff?: boolean }) {
-  const { t, language } = useSite();
-  if (!messages.length) return <p className="small muted">{t("No replies yet.", "Chưa có phản hồi.")}</p>;
-  return <ol className="guest-conversation-messages">
-    {messages.map(message => <li key={message.id} className="guest-conversation-message" data-sender={message.sender}>
-      <div><strong>{message.sender === "team" ? t("Gary Home team", "Đội ngũ Gary Home") : staff ? message.sender === "customer" ? t("Customer", "Khách hàng") : t("Guest", "Khách") : t("You", "Bạn")}</strong>
-        <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(language === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh" })}</time></div>
-      <p>{message.message}</p>
-    </li>)}
-  </ol>;
 }
 
 export function ConversationReply({ send, disabled = false, onBusyChange, compact = false }: {

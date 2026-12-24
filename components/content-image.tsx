@@ -1,5 +1,6 @@
 import type { ImgHTMLAttributes } from "react";
 import { publicPropertyImageSource } from "@/lib/optimized-property-images";
+import { assetSrcSet, assetUrl } from "@/lib/asset-origin";
 import bundledVariants from "../data/bundled-image-variants.json";
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "width" | "height" | "alt"> & {
@@ -14,9 +15,9 @@ export function ContentImage({src, width, height, alt, decoding = "async", unopt
   const sources = !unoptimized && !props.srcSet ? variants[src] : undefined;
   const selected = sources?.find(item => item.width >= width) ?? sources?.at(-1);
   const attributes = {...props, ...(sources ? {
-    srcSet: sources.map(item => `${item.url} ${item.width}w`).join(", "),
+    srcSet: sources.map(item => `${assetUrl(item.url)} ${item.width}w`).join(", "),
     sizes: props.sizes ?? `${width}px`,
-  } : {}), src:selected?.url ?? publicPropertyImageSource(src), width, height, decoding};
+  } : props.srcSet ? { srcSet: assetSrcSet(props.srcSet) } : {}), src:selected ? assetUrl(selected.url) : publicPropertyImageSource(src), width, height, decoding};
   // eslint-disable-next-line @next/next/no-img-element -- Use direct delivery and prebuilt source sets.
   return <img {...attributes} alt={alt}/>;
 }

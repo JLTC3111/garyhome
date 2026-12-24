@@ -95,6 +95,7 @@ export function StorageOrphanReview({id,request,disabled,onStaged,onWorkChange,s
       case "identity": case "manifest_changed":return t("File identity changed or is incomplete. Refresh or scan again.","Định danh tệp đã thay đổi hoặc chưa đủ. Hãy làm mới hoặc quét lại.");
       case "review":return t("An earlier review still needs resolution.","Lượt rà soát trước chưa được giải quyết.");
       case "evidence_required":return t("Usage check found no references. Moving to Trash requires a verified backup and independent custody evidence.","Kiểm tra không tìm thấy tham chiếu. Cần bản sao đã xác minh và bằng chứng nguồn độc lập để chuyển vào Thùng rác.");
+      case "cleanup_timeout":
       case "inventory_timeout":return t("The request timed out. Try again shortly.","Yêu cầu đã quá hạn. Vui lòng thử lại sau.");
       case "media_busy":return t("Media is being updated. Refresh before trying again.","Tệp đang được cập nhật. Hãy làm mới trước khi thử lại.");
       case "invalid_manifest":return t("Check the file identity and backup evidence.","Kiểm tra định danh tệp và bằng chứng sao lưu.");

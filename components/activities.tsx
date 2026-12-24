@@ -9,6 +9,7 @@ import type { PublicFeedback } from "@/lib/submissions";
 import { PropertyGallery } from "./property-gallery";
 import { ListingAuthorCard } from "./listing-author";
 import { activityPhoto } from "@/lib/activity-photos";
+import { assetUrl } from "@/lib/asset-origin";
 import type { SiteActivity } from "@/lib/types";
 export function Activities({initialCategory,full=false,reviews=[],reviewsUnavailable=false}:{initialCategory?:SiteActivity["category"];full?:boolean;reviews?:PublicFeedback[];reviewsUnavailable?:boolean}){
   const {t,content,language}=useSite();const [selected,setSelected]=useState<SiteActivity["category"]>(initialCategory||"customers"),[photoLimit,setPhotoLimit]=useState(6);
@@ -27,7 +28,7 @@ export function Activities({initialCategory,full=false,reviews=[],reviewsUnavail
       };
       const image=<ContentImage {...imageProps} alt={caption} loading="lazy"/>;
       return <figure key={item.id}>{photo ? <picture>
-        <source media="(min-width: 366px) and (max-width: 800px) and (max-resolution: 1dppx), (min-width: 901px) and (max-width: 1150px) and (max-resolution: 1dppx)" srcSet={photo.thumbnail.src}/>
+        <source media="(min-width: 366px) and (max-width: 800px) and (max-resolution: 1dppx), (min-width: 901px) and (max-width: 1150px) and (max-resolution: 1dppx)" srcSet={assetUrl(photo.thumbnail.src)}/>
         {image}
       </picture> : image}<figcaption>{caption}</figcaption></figure>;
     })}</div>:selected!=="feedback"?<div className="activity-empty"><Images size={30}/><h3>{t("More moments to share soon.","Những khoảnh khắc mới sẽ sớm được chia sẻ.")}</h3><p>{t("Get in touch with Gary Home for personal support.","Liên hệ Gary Home để được hỗ trợ trực tiếp.")}</p><Link className="text-link" href="/contact">{t("Contact us","Liên hệ")}<ArrowUpRight size={16}/></Link></div>:null}

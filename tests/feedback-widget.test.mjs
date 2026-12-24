@@ -28,8 +28,31 @@ test('feedback drawer reuses the moderated form, keeps it mounted after closing 
  await act(async()=>h.globals.document.dispatchEvent(press));assert.equal(h.flap().props['aria-expanded'],false);
  await h.language('vi');assert.equal(h.flap().props['aria-label'],'Mở biểu mẫu phản hồi');
 });
+test('a mouse resting on the tab opens the drawer, a click outside closes it, and touch or passing pointers do not open it',async t=>{
+ let now=10000;t.mock.method(performance,'now',()=>now);
+ const h=await widget(t),timers=new Map();let next=0;
+ h.globals.window.setTimeout=(run,ms)=>{timers.set(++next,{run,ms});return next;};h.globals.window.clearTimeout=id=>timers.delete(id);
+ const flush=()=>act(async()=>{const due=[...timers.values()];timers.clear();due.forEach(timer=>timer.run());});
+ const enter=(pointerType='mouse',buttons=0)=>act(async()=>h.flap().props.onPointerEnter({pointerType,buttons})),open=()=>h.flap().props['aria-expanded'];
+ await enter('touch');await enter('mouse',1);await flush();assert.equal(open(),false);
+ await enter();await act(async()=>h.flap().props.onPointerLeave());await flush();assert.equal(open(),false,'crossing the tab does not open it');
+ await enter();await flush();assert.equal(open(),true);assert.equal(timers.size,0,'hover does not move the typing cursor');
+ await act(async()=>h.flap().props.onClick());assert.equal(open(),true,'a click right after hovering keeps it open');
+ const press=new Event('pointerdown');Object.defineProperty(press,'target',{value:new h.Node()});
+ await act(async()=>h.globals.document.dispatchEvent(press));assert.equal(open(),false);
+ await enter();await flush();assert.equal(open(),false,'the closing tab passing under the pointer does not reopen it');
+ now+=1000;await enter();await flush();assert.equal(open(),true);
+ now+=1000;await act(async()=>h.flap().props.onClick());assert.equal(open(),false);
+ assert.equal(h.root.findByType(Form).props.noAutofill,true);
+});
 test('the drawer leaves the feedback links alone and is absent from the feedback page',()=>{
  const shell=read('components/site-shell.tsx');
  assert.match(shell,/header-feedback" href="\/feedback"/);
  assert.match(shell,/path!=="\/feedback"&&<FeedbackWidget\/>/);
+});
+test('hovering a star previews the rating with a glow in the widget only',()=>{
+ const css=read('app/feedback-widget.css'),rules=css.split('\n').filter(line=>line.includes('.feedback-rating'));
+ assert.ok(rules.length&&rules.every(line=>line.includes('.feedback-widget .feedback-rating')));
+ assert.match(css,/label:is\(:hover,:has\(~ label:hover\)\) svg\{fill:currentColor;filter:drop-shadow/);
+ assert.match(css,/label:hover~label svg\{fill:none;filter:none\}/);
 });

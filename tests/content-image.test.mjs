@@ -13,11 +13,11 @@ const publicMedia=origin+'/storage/v1/object/public/property-media/';
 function dependency(path) {
  const dependencyModule={exports:{}};
  const source=ts.transpileModule(fs.readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
- vm.runInThisContext('(function(exports,require,module){'+source+'\n})')(dependencyModule.exports,id=>id==='./property-photo-files'?dependency('../lib/property-photo-files.ts'):require(id),dependencyModule);
+ vm.runInThisContext('(function(exports,require,module){'+source+'\n})')(dependencyModule.exports,id=>['./property-photo-files','./asset-origin'].includes(id)?dependency('../lib/'+id.slice(2)+'.ts'):require(id),dependencyModule);
  return dependencyModule.exports;
 }
 const source=ts.transpileModule(fs.readFileSync(new URL('../components/content-image.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
-vm.runInThisContext('(function(exports,require,module){'+source+'\n})')(loaded.exports,id=>id==='@/lib/optimized-property-images'?dependency('../lib/optimized-property-images.ts'):require(id),loaded);
+vm.runInThisContext('(function(exports,require,module){'+source+'\n})')(loaded.exports,id=>id.startsWith('@/lib/')?dependency('../lib/'+id.slice(6)+'.ts'):require(id),loaded);
 const {ContentImage}=loaded.exports;
 test('public raster images render prebuilt responsive URLs and retain image semantics',()=>{
  const html=renderToStaticMarkup(React.createElement(ContentImage,{src:'/images/brand/gary-home-logo.png',alt:'Gary Home',width:220,height:64,sizes:'(max-width: 640px) 193px, 220px',loading:'eager',className:'brand-test'}));

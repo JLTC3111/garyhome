@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPagePath, localizedPath, localizedRoute, unlocalizedPath } from "./lib/localized-routes";
+import { isBlockedCrawler } from "./lib/crawlers";
 import { CANONICAL_SITE_ORIGIN, LOCAL_STAFF_HOST, STAFF_PORTAL_ORIGIN, localHomePortalOrigins } from "./lib/site-origin";
 
 const STAFF_HOST = "staff.garyhome.vn";
@@ -17,6 +18,7 @@ function redirect(origin: string, pathname: string, search: string) {
 }
 
 export function proxy(request: NextRequest) {
+  if (isBlockedCrawler(request.headers.get("user-agent"))) return new NextResponse(null, { status: 403, headers: { "Cache-Control": "no-store", "Netlify-CDN-Cache-Control": "no-store" } });
   const headers = new Headers(request.headers);
   // Never trust client-supplied routing evidence.
   headers.delete("x-gary-language"); headers.delete("x-gary-public-path");

@@ -6,7 +6,11 @@
 .fold-send-label{min-width:0;max-width:320px;margin-left:10px;overflow:hidden;text-overflow:ellipsis;transition:max-width .32s cubic-bezier(.22,1,.36,1),margin .32s,opacity .12s}
 .button.fold-send:is([data-phase="sending"],[data-phase="flying"]){max-width:62px;padding-inline:0;border-radius:15px;opacity:1;cursor:progress;transform:none}
 .fold-send:not([data-phase="idle"]) .fold-send-label{max-width:0;margin-left:0;opacity:0}
-.fold-send:not([data-phase="idle"]) .fold-send-wing{opacity:.85;transition:opacity .48s}
+.fold-send-wing{transition:opacity .28s}
+.fold-send[data-folded] .fold-send-wing{opacity:.85;transition:opacity .48s}
+/* On hover the finished plane noses up, ready to go. */
+.fold-send-plane{transition:transform .28s ease-out}
+.fold-send[data-phase="idle"][data-folded] .fold-send-plane{transform:translate(1px,-2px) rotate(-8deg) scale(1.12);transition:transform .3s ease-out .3s}
 .fold-send[data-phase="sending"] .fold-send-plane{animation:fold-send-wait 1.15s ease-in-out .48s infinite}
 /* The horizontal travel stays inside the narrowest feedback drawer, so it cannot add a scrollbar. */
 .fold-send[data-phase="flying"] .fold-send-plane{animation:fold-send-fly .57s ease-in var(--fold-send-delay,0ms) both}

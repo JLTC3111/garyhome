@@ -1,4 +1,4 @@
-// Minimal Supabase-owned schemas for the in-memory staff and listing video fixtures.
+// Minimal Supabase-owned schemas for the in-memory database tests.
 export const supabasePlatform = `
   create role anon;
   create role authenticated;

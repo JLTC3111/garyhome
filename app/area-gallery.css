@@ -20,5 +20,5 @@
 .district-page-status{text-align:center;font-size:12px;color:#52634b;margin-top:12px;font-variant-numeric:tabular-nums}
 .neighbourhood-guides article>img{object-fit:cover}
 @media(min-width:1201px){.district-dropdown{max-height:calc(100dvh - 175px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}}
-@media(max-width:480px){.district-pagination{gap:12px}.district-page-numbers{gap:6px}.district-gallery .bounce-card-caption small{font-size:10px;line-height:1.6;flex-wrap:wrap}.district-gallery .bounce-card-caption p{display:none}}
+@media(max-width:480px){.district-pagination{gap:12px}.district-page-numbers{gap:6px}.district-gallery .bounce-card-caption small{font-size:11px;line-height:1.6;flex-wrap:wrap}.district-gallery .bounce-card-caption p{display:none}}
 @media(prefers-reduced-motion:reduce){.district-pagination button{transition:none}}

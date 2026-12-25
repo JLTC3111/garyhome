@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { LISTING_PARTS, listingPart, trimListings, type ListingFile } from "./listing-parts.ts";
+import { listingPart, photoGroups, trimListings, type ListingFile } from "./listing-parts.ts";
 import { studioRow } from "./studio-catalogue.ts";
 import type { Content, Property } from "./types";
 
@@ -11,8 +11,13 @@ export function listingPartFile(part: ListingFile, properties: Property[]): List
   return { version: createHash("sha256").update(body).digest("hex").slice(0, 16), body };
 }
 
+/** One file for each group of homes. A card's photo_group is its place in this list. */
+export function photoGroupFiles(properties: Property[]): ListingPartFile[] {
+  return photoGroups(properties).map(homes => listingPartFile("photos", homes));
+}
+
 export function listingPageContent(content: Content, path: string): Content {
-  return { ...trimListings(content, path), listingParts: Object.fromEntries(
-    LISTING_PARTS.map(part => [part, listingPartFile(part, content.properties).version]),
-  ) };
+  return { ...trimListings(content, path), listingParts: {
+    photoGroups: photoGroupFiles(content.properties).map(file => file.version), text: listingPartFile("text", content.properties).version,
+  } };
 }

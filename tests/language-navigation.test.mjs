@@ -12,7 +12,7 @@ const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.m
 
 // Keep the actual provider, language persistence and routing helpers. Substitute
 // platform/network boundaries so these regressions never contact Auth or a DB.
-async function harness(t,{url='/en/homes',storedLanguage='en',serverLanguage='en'}={}){
+async function harness(t,{url='/en/homes',storedLanguage='en',serverLanguage='en',backend}={}){
  const originals=new Map(),install=(key,value)=>{
   originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
   Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
@@ -30,7 +30,9 @@ async function harness(t,{url='/en/homes',storedLanguage='en',serverLanguage='en
  install('localStorage',{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)});
  install('IS_REACT_ACT_ENVIRONMENT',true);
  install('fetch',async input=>{
-  network.push(String(input));assert.equal(String(input),'/api/config','Unexpected network request');
+  network.push(String(input));
+  if(String(input)==='/api/exchange-rate')return Response.json({rate:{usdToVnd:26000,updatedAt:new Date().toISOString(),nextUpdateAt:new Date(Date.now()+3600000).toISOString()}});
+  assert.equal(String(input),'/api/config','Unexpected network request');
   return Response.json({configured:false});
  });
  const modules=new Map();
@@ -56,7 +58,7 @@ async function harness(t,{url='/en/homes',storedLanguage='en',serverLanguage='en
   return module.exports;
  }
  const {SiteProvider,useSite}=load(path.join(root,'components/site-context.tsx'));
- const initial={content:{properties:[],neighbourhoods:[],authors:[],activities:[],editorial:[],settings:{}},configured:false,error:false,publicPath:pathname,exchangeRate:{usdToVnd:25000,updatedAt:new Date(Date.now()-60000).toISOString(),nextUpdateAt:new Date(Date.now()+3600000).toISOString()}};
+ const initial={content:{properties:[],neighbourhoods:[],authors:[],activities:[],editorial:[],settings:{}},configured:false,error:false,publicPath:pathname,backend,exchangeRate:{usdToVnd:25000,updatedAt:new Date(Date.now()-60000).toISOString(),nextUpdateAt:new Date(Date.now()+3600000).toISOString()}};
  function Probe(){site=useSite();return React.createElement('span',null,site.t('Find a home','Tìm nhà'));}
  // These server props deliberately stay unchanged as the persistent layout
  // observes new usePathname values, including history back/forward traversal.
@@ -84,6 +86,23 @@ test('explicit URL language wins over stale server and browser preferences durin
  assert.equal(h.page.documentElement.lang,'vi');assert.equal(h.page.documentElement.dataset.languagePending,undefined);
  assert.equal(h.storage.get('gary-language'),'en','a shared URL does not overwrite the saved preference');assert.equal(h.site.t('Find a home','Tìm nhà'),'Tìm nhà');
  assert.deepEqual(h.navigation,[]);assert.deepEqual(h.network,['/api/config']);
+});
+
+test('connection settings that come with the page are not requested again',async t=>{
+ const h=await harness(t,{backend:{configured:false,url:'',publishableKey:''}});
+ assert.equal(h.site.sessionPhase,'ready');assert.deepEqual(h.network,[]);
+ await act(async()=>h.site.reconnect());
+ assert.deepEqual(h.network,['/api/config'],'a later reconnection asks the server');assert.equal(h.site.sessionPhase,'ready');
+});
+
+test('a tab checks the exchange rate only while someone can see it',async t=>{
+ t.mock.timers.enable({apis:['setInterval','Date'],now:Date.UTC(2026,11,25,4)});
+ const h=await harness(t),asked=()=>h.network.filter(url=>url==='/api/exchange-rate').length;
+ const wait=minutes=>act(async()=>t.mock.timers.tick(minutes*60_000)),look=hidden=>{h.page.hidden=hidden;return act(async()=>h.page.dispatchEvent(new Event('visibilitychange')));};
+ await wait(5);assert.equal(asked(),1);assert.equal(h.site.exchangeRate.usdToVnd,26000);
+ await look(true);await wait(60);assert.equal(asked(),1,'nothing is downloaded in the background');
+ await look(false);assert.equal(asked(),2,'the rate is current when someone returns');
+ await look(true);await wait(1);await look(false);assert.equal(asked(),2,'a short absence asks nothing');
 });
 
 test('persistent provider follows back/forward pathname changes without fresh server props or lost filters',async t=>{

@@ -336,7 +336,7 @@ async function harness(t, options={}){
   if(renderer)await act(async()=>{renderer.unmount();});
   for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
  });
- const render=showPage=>React.createElement(SiteProvider,{initial:{content:structuredClone(fixture),configured:true,error:!!options.initialError,exchangeRate:backend.exchangeRate,portalOrigins:options.portalOrigins}},React.createElement(React.Fragment,null,React.createElement(Probe),options.publicOnly||!showPage?null:React.createElement(Page,{invitation:options.page==='invite'||options.page==='callback',articles:options.editorialPageRows,slug:options.propertyPage?.slug,property:options.propertyPage,neighbourhood:options.propertyArea,retry:options.retry,previewId:options.previewId})));
+ const render=showPage=>React.createElement(SiteProvider,{initial:{content:structuredClone(fixture),configured:true,error:!!options.initialError,exchangeRate:backend.exchangeRate,portalOrigins:options.portalOrigins}},React.createElement(React.Fragment,null,React.createElement(Probe),options.publicOnly||!showPage?null:React.createElement(Page,{invitation:options.page==='invite'||options.page==='callback',articles:options.editorialPageRows,slug:options.propertyPage?.slug,property:options.propertyPage,neighbourhood:options.propertyArea,retry:options.retry,previewId:options.previewId,night:options.night})));
  await act(async()=>{renderer=TestRenderer.create(render(!options.deferPage),options.createNodeMock?{createNodeMock:options.createNodeMock}:undefined);await delay(10);});
  await act(async()=>{await delay(5);});
  assert.equal(site.editor,!options.authPending&&!options.configPending&&!options.customer&&!options.guest&&!options.offline);
@@ -1596,6 +1596,12 @@ test('homepage frost precedes the hotline and removes both edges on switch-off o
  check(false);
  await h.navigate('/en');
  check(true);
+});
+
+for(const night of [false,true])test(`the homepage starts with the ${night?'evening':'daytime'} photo and leaves the hidden one until it is needed`,async t=>{
+ const h=await harness(t,{guest:true,page:'home',night});
+ const loading=name=>h.renderer.root.findAllByType('img').find(img=>img.props.className?.includes('home-hero-photo-'+name)).props.loading;
+ assert.deepEqual([loading('light'),loading('dark')],night?['lazy','eager']:['eager','lazy']);
 });
 
 test('homepage Xmas keeps the strand through a reversal and clears the seasonal layout after exit',async t=>{

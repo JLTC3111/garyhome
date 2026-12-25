@@ -9,11 +9,13 @@
 .contact-widget-single{display:flex;align-items:center;gap:2px}
 .contact-widget-live-fallback{position:relative;display:flex;align-items:center;gap:8px;min-height:56px;padding:10px 16px;border:1px solid var(--line);border-radius:40px;background:var(--paper);color:var(--ink);font:600 12px var(--sans)}
 .contact-widget-live-fallback:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
-.home-chat-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:var(--ink);color:var(--paper);font:600 10px var(--sans);white-space:nowrap}
+.home-chat-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:var(--ink);color:var(--paper);font:600 11px var(--sans);white-space:nowrap}
 .contact-chat-badge{position:absolute;top:-5px;right:5px;box-shadow:0 0 0 2px var(--paper)}
 .contact-widget-live .contact-chat-badge{right:8px;top:0}
 .home-live-chat{position:fixed;z-index:45;right:20px;bottom:110px;width:min(420px,calc(100vw - 32px));max-height:min(690px,calc(100dvh - 135px));overflow:auto;overscroll-behavior:contain;display:grid;gap:15px;padding:18px;box-shadow:0 12px 35px #142b2250;min-width:0;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px}
-html[data-home-theme="dark"] .home-live-chat{background:var(--home-surface)}
+/* One shade above the cards behind it, like the gift card. Replies sit a shade below it. */
+html[data-home-theme="dark"] .home-live-chat{--line:var(--home-control-border);background:var(--home-elevated)}
+html[data-home-theme="dark"] .home-live-chat .chat-messages{--other:var(--home-surface);--other-line:var(--home-control-border)}
 .home-live-chat[hidden]{display:none}
 .home-chat-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
 .home-chat-header>div{display:grid;gap:5px;min-width:0}
@@ -60,7 +62,7 @@ html[data-home-theme="dark"] .home-live-chat{background:var(--home-surface)}
 .home-chat-list-row>button:first-child{display:flex;align-items:center;gap:9px;width:100%;padding:12px 8px;border:1px solid var(--line);border-radius:8px;text-align:left;background:var(--paper);color:var(--ink)}
 .home-chat-list-row>button:first-child>span:not(.home-chat-count){display:grid;flex:1;min-width:0;gap:3px}
 .home-chat-list-row>button:first-child small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.home-chat-list-row>.text-link{justify-self:start;font-size:10px}
+.home-chat-list-row>.text-link{justify-self:start;font-size:11px}
 .home-chat-back{justify-self:start}
 .home-live-chat .client-chat-conversation{min-width:0;gap:10px}
 .home-live-chat summary,.chat-activity-list summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:600}

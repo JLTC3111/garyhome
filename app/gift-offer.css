@@ -1,6 +1,9 @@
 /* Gift anchored bottom left: above the feedback tab (35), below live chat (45) and the header (60). */
 .gift-box{--gift-size:150px;position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));z-index:36;width:var(--gift-size);height:var(--gift-size);pointer-events:none}
 .gift-box:not([data-phase="closed"]){z-index:44}
+/* A faint lantern light behind the gift at night. */
+html[data-home-theme="dark"] .gift-box::before{content:"";position:absolute;inset:-24%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--home-gold) 30%,transparent),color-mix(in srgb,var(--home-gold) 9%,transparent) 58%,transparent);opacity:0;transition:opacity .5s}
+html[data-home-theme="dark"] .gift-box[data-phase="closed"]::before{opacity:1}
 .gift-box-canvas{position:absolute;left:0;bottom:0;z-index:2;display:block;width:calc(var(--gift-size) * 1.9);height:calc(var(--gift-size) * 2.4);max-width:none;pointer-events:none}
 .gift-box-open{position:absolute;inset:0;z-index:3;display:grid;place-items:center;width:100%;height:100%;padding:0;border:0;border-radius:28%;background:transparent;color:#c8102e;cursor:pointer;pointer-events:auto;touch-action:manipulation}
 html[data-home-theme="dark"] .gift-box-open{color:#f5c518}
@@ -28,7 +31,7 @@ html[data-home-theme="dark"] .gift-card{--gift-card-surface:var(--home-elevated)
 .gift-card-contact::before,.gift-card-contact::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;pointer-events:none;transition:opacity .35s;animation:gift-snow 2.6s linear infinite paused}
 .gift-card-contact::before{--snow-x:0px;--snow-y:52px;background:radial-gradient(circle at 9px 8px,#fff 1.7px,#fff0 2.3px),radial-gradient(circle at 34px 22px,#fff 1.3px,#fff0 1.9px),radial-gradient(circle at 55px 41px,#fff 1.9px,#fff0 2.5px),radial-gradient(circle at 20px 38px,#fff 1.1px,#fff0 1.7px);background-size:64px 52px}
 .gift-card-contact::after{--snow-x:46px;--snow-y:40px;animation-duration:3.8s;background:radial-gradient(circle at 12px 28px,#ffffffb3 1px,#fff0 1.6px),radial-gradient(circle at 33px 9px,#ffffffb3 1.2px,#fff0 1.8px);background-size:46px 40px}
-/* The dark theme's pale button would hide white snow, so it turns deep green while snowing. */
+/* The dark theme's gold button would hide white snow, so it turns deep green while snowing. */
 @media(hover:hover){html:root[data-home-public="true"][data-home-theme="dark"][data-home-public][data-home-theme] .gift-card-contact.button:hover{border-color:#c7d6b6;background:#314f3e;color:#fff}}
 html:root[data-home-public="true"][data-home-theme="dark"][data-home-public][data-home-theme] .gift-card-contact.button:focus-visible{border-color:#c7d6b6;background:#314f3e;color:#fff}
 @keyframes gift-snow{to{background-position:var(--snow-x) var(--snow-y)}}

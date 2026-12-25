@@ -1,4 +1,4 @@
-import { listingPartFile, type ListingPartFile } from "@/lib/listing-part-files";
+import { listingPartFile, photoGroupFiles, type ListingPartFile } from "@/lib/listing-part-files";
 import { listingPartUrl, readListingPartUrl, type ListingFile } from "@/lib/listing-parts";
 import { publicSupabase, publishedListings } from "@/lib/server";
 
@@ -6,18 +6,21 @@ import { publicSupabase, publishedListings } from "@/lib/server";
 // A versioned address never changes its content, so browsers and the CDN keep it. This
 // stays outside /api, which crawlers skip.
 const headers = { "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" };
-const copies = new Map<ListingFile, { at: number; file: Promise<ListingPartFile> }>();
+// The first file covers every home. Pages ask for photos in groups, which follow it.
+const copies = new Map<ListingFile, { at: number; files: Promise<ListingPartFile[]> }>();
 
 async function currentFile(db: NonNullable<ReturnType<typeof publicSupabase>>, part: ListingFile, version?: string) {
+  const named = (files: ListingPartFile[]) => files.find(file => file.version === version);
   const held = copies.get(part), age = held ? Date.now() - held.at : Infinity;
   if (held && age < 60_000) {
-    const file = await held.file;
+    const files = await held.files, file = named(files);
     // A page can name a newer version than this copy. Limit how often that causes a read.
-    if (!version || file.version === version || age < 5_000) return file;
+    if (file || !version || age < 5_000) return file ?? files[0];
   }
-  const next = { at: Date.now(), file: publishedListings(db).then(rows => listingPartFile(part, rows)) };
+  const next = { at: Date.now(), files: publishedListings(db).then(rows =>
+    [listingPartFile(part, rows), ...(part === "photos" ? photoGroupFiles(rows) : [])]) };
   copies.set(part, next);
-  try { return await next.file; } catch (error) {
+  try { const files = await next.files; return named(files) ?? files[0]; } catch (error) {
     if (copies.get(part) === next) copies.delete(part);
     throw error;
   }

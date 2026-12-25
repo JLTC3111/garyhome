@@ -52,7 +52,7 @@ html[data-home-theme="dark"] :is(.staff-inbox[data-queue=enquiry],.staff-inbox-q
 .enquiry-row-preview em{color:var(--studio-warning);font-style:normal;font-weight:600}
 .enquiry-unread{display:grid;place-items:center;flex-shrink:0;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--queue);color:var(--on-queue);font-size:11px;line-height:1}
 .enquiry-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;color:var(--muted);font-size:11px}
-.staff-inbox .status-badge{padding:3px 7px;font-size:10px;color:var(--muted)}
+.staff-inbox .status-badge{padding:3px 7px;font-size:11px;color:var(--muted)}
 .enquiry-owner{display:inline-flex;align-items:center;gap:4px}
 .staff-wait{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;color:var(--muted);font-size:11px;white-space:nowrap}
 .staff-wait[data-level=slow]{background:color-mix(in srgb,var(--studio-warning) 15%,transparent);color:var(--studio-warning);font-weight:600}
@@ -83,7 +83,7 @@ html[data-home-theme="dark"] :is(.staff-inbox[data-queue=enquiry],.staff-inbox-q
 .chat-prompt-saved>div{display:grid;gap:4px}
 .chat-prompt-saved strong{padding:0 8px;color:var(--muted);font-size:11px}
 .chat-prompt-saved button{display:block;width:100%;min-height:44px;padding:8px;border-radius:8px;font-size:12px;line-height:1.55;text-align:start}
-.chat-prompt-saved button>span{display:block;color:var(--muted);font-size:10px;font-weight:600}
+.chat-prompt-saved button>span{display:block;color:var(--muted);font-size:11px;font-weight:600}
 .chat-prompt-saved button:hover:not(:disabled){background:var(--studio-quiet-hover)}
 
 .staff-inbox .staff-record{flex:1;min-height:0;padding:16px;gap:16px;overflow-y:auto;overscroll-behavior:contain}
@@ -160,7 +160,7 @@ html[data-home-theme="dark"] .staff-availability[data-state=problem]{--state:var
 @media(max-width:680px){
  .staff-availability-switch{display:grid;grid-template-columns:auto auto;justify-content:center;gap:2px 6px;min-width:84px;padding:4px 9px}
  .staff-availability-text{grid-column:1/-1;grid-row:2;text-align:center}
- .staff-availability-text small{font-size:10px;line-height:1.2}
+ .staff-availability-text small{font-size:11px;line-height:1.2}
  .staff-availability-retry{padding:0;border-radius:0 24px 24px 0}
  .staff-availability-retry>span{display:none}
  /* No room for both on a phone, and Retry matters more. */

@@ -59,7 +59,7 @@ html:has(.admin-shell) {
   & .admin-connection.demo { color: var(--studio-warning); }
 }
 
-html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate, .page-loading) {
+html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .admin-auth, .session-gate, .page-loading) {
   color-scheme: dark;
   background: var(--home-background);
   color: var(--home-text);
@@ -75,16 +75,16 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   --border: var(--line);
   --navy: var(--ink);
   --studio-heading: var(--home-accent);
-  --studio-action: var(--home-quiet);
-  --studio-action-hover: var(--home-accent);
-  --studio-action-active: #98ad93;
+  --studio-action: var(--home-accent);
+  --studio-action-hover: var(--home-action-hover);
+  --studio-action-active: var(--home-quiet);
   --studio-on-action: var(--home-action-ink);
   --studio-focus: var(--home-accent);
   --studio-control-border: var(--home-field-border);
   --home-input-fill: var(--paper);
   --home-input-border: var(--home-field-border);
   --home-input-fill-hover: var(--paper);
-  --home-input-border-hover: var(--home-field-border);
+  --home-input-border-hover: var(--home-quiet);
   --home-input-fill-focus: var(--paper);
   --home-input-border-focus: var(--home-field-border);
   --home-input-ink: var(--ink);
@@ -96,8 +96,8 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   --home-input-ring-focus: 0 0 0 1px var(--home-field-border);
   --studio-quiet-hover: var(--home-elevated);
   --studio-quiet-active: var(--home-background);
-  --studio-warning: #e9c796;
-  --studio-warning-surface: #3e3226;
+  --studio-warning: var(--home-warning);
+  --studio-warning-surface: var(--home-warning-surface);
   --studio-nav-parent: #2c4035;
   --studio-nav-parent-hover: color-mix(in srgb, var(--studio-nav-parent) 78%, var(--home-text));
   --studio-nav-parent-pressed: color-mix(in srgb, var(--studio-nav-parent) 70%, var(--home-background));
@@ -186,6 +186,20 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     background-color: var(--surface); border-color: var(--line); color: var(--ink); box-shadow: var(--home-shadow);
   }
 
+  /* Staff sign-in. Its introduction panel stays navy in both themes. */
+  & .admin-auth .button:where(:not(.button-outline)) {
+    background-color: var(--studio-action); border-color: var(--studio-action); color: var(--studio-on-action);
+    &:hover:not(:disabled) { background-color: var(--studio-action-hover); border-color: var(--studio-action-hover); }
+    &:active:not(:disabled) { background-color: var(--studio-action-active); border-color: var(--studio-action-active); }
+  }
+  & .admin-login > .eyebrow { color: var(--home-staff); }
+  & .portal-switcher { background-color: var(--surface); border-color: var(--line); }
+  & .portal-switcher > a { color: var(--muted); }
+  & .portal-switcher > a:hover { background-color: var(--warm); color: var(--ink); }
+  & .portal-switcher > a.portal-switcher-staff.active { background-color: var(--home-staff); color: var(--navy-blue); }
+  & .staff-access-note { background-color: var(--surface); color: var(--muted); }
+  & .admin-login .portal-other-link { color: var(--ink); }
+
   /* Dashboard, directories, tables and notifications */
   & :is(.admin-panel, .admin-stats > div, .admin-media-grid > button, .customer-metrics > button,
     .studio-notification-panel, .studio-notification-panel li > button) { background-color: var(--surface); color: var(--ink); }
@@ -193,23 +207,28 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     .customer-preferences, .customer-metrics > button.selected, .lead-message, .getting-started, .submitted-copy,
     .landlord-create-draft) { background-color: var(--warm); border-color: var(--line); }
   & :is(.admin-stats > div:hover, .customer-metrics > button:is(.selected, :hover)) { border-color: var(--studio-control-border); }
-  & :is(.team-permissions-guide th, .team-permissions-guide td, .getting-started > button, .landlord-review,
+  & :is(.admin-table td, .enquiry-row, .team-permissions-guide th, .team-permissions-guide td, .getting-started > button, .landlord-review,
     .landlord-attachments li, .landlord-maintenance) { border-color: var(--line); }
   & :is(.enquiry-row:hover, .customer-row:is(.selected, :hover), .customer-history > button:hover,
     .studio-notification-panel li > button:is([data-unread="true"], :hover),
     .landlord-records button:is([aria-pressed="true"], :hover)) { background-color: var(--warm); }
-  & .landlord-records button { color: var(--ink); }
+  & .landlord-records button { color: var(--ink); border-bottom-color: var(--line); }
   & .landlord-records button[aria-pressed="true"] { border-color: var(--studio-control-border); }
   & .studio-notification-panel { box-shadow: var(--home-shadow); }
   & .studio-notifications--embedded .studio-notification-panel { background-color: transparent; box-shadow: none; }
   & :is(.admin-stats > div > span, .team-existing-login-callout > p, .admin-empty) { color: var(--green); }
   & :is(.avatar, .team-avatar, .staff-profile-photo, .notification-avatar, .form-success > span, .team-state.active) { background-color: var(--warm); color: var(--green); }
+  & :is(.staff-photo-editor .staff-profile-photo, .customer-row:is(.selected, :hover) .avatar) { background-color: var(--surface); }
   & .getting-started > button > span { background-color: var(--paper); color: var(--green); }
   & :is(.studio-notification-panel li button > span > span,
     .landlord-queue-help, .landlord-facts dt, .landlord-records small, .landlord-review-header small,
     .landlord-attachments small, .landlord-maintenance small, .rental-cms-row small) { color: var(--muted); }
   & :is(.status-badge, .empty-state) { background-color: var(--warm); border-color: var(--line); }
-  & :is(.staff-password-reminder, .staff-password-reminder-toggle, .customer-filter-note, .help-owner-note, .team-state:not(.active)) {
+  & .status-badge:is(.status-published, .status-scheduled) { background-color: var(--home-live-surface); color: var(--home-live); }
+  & .status-badge:is(.status-draft, .status-new) { background-color: var(--home-waiting-surface); color: var(--home-waiting); }
+  & .status-badge.status-contacted { background-color: var(--home-active-surface); color: var(--home-active); }
+  & .status-badge:is(.status-archived, .status-closed) { background-color: var(--home-finished-surface); color: var(--home-finished); }
+  & :is(.preview-banner, .service-banner, .session-banner, .staff-password-reminder, .staff-password-reminder-toggle, .customer-filter-note, .help-owner-note, .team-state:not(.active)) {
     color: var(--studio-warning); background-color: var(--studio-warning-surface); border-color: var(--studio-warning);
   }
   & :is(.staff-password-reminder > .icon-button,.staff-password-reminder-toggle):hover:not(:disabled) { background-color: color-mix(in srgb, var(--studio-warning) 18%, var(--studio-warning-surface)); }
@@ -221,11 +240,12 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
   & :is(input:where(:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])), textarea, select, .site-select-trigger) {
     color: var(--ink); background-color: var(--paper); border-color: var(--studio-control-border);
   }
+  & :is(input, textarea, select, .site-select-trigger):hover:not(:disabled, :focus-visible, [aria-invalid="true"]) { border-color: var(--home-input-border-hover); }
   & :is(input, textarea)::placeholder { color: var(--home-quiet); opacity: 1; }
   & :is(input[type="checkbox"], input[type="radio"], progress) { accent-color: var(--green); }
   & :is(input, textarea, select, .site-select-trigger)[aria-invalid="true"] { border-color: var(--home-danger); }
-  & :is(.listing-id-conflict, .slug-field-error) { color: var(--home-danger); }
-  & :is(.site-select-trigger:hover, .site-select-option[data-highlighted]) { background-color: var(--warm); color: var(--ink); border-color: var(--studio-control-border); }
+  & :is(.listing-id-conflict, .slug-field-error, .field-validation-error) { color: var(--home-danger); }
+  & .site-select-option[data-highlighted] { background-color: var(--warm); color: var(--ink); border-color: var(--studio-control-border); }
   & .site-select-trigger:is(:focus-visible, [data-popup-open]) { outline-color: var(--studio-focus); }
   & :is(.site-select-chevron, .site-select-indicator, .site-select-option[data-selected]) { color: var(--green); }
   & .site-select-popup { background-color: var(--surface); color: var(--ink); border-color: var(--studio-control-border); box-shadow: var(--home-shadow); }
@@ -259,10 +279,11 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     &:hover:not(:disabled) { background-color: #ffccbf; border-color: #ffccbf; }
     &:active:not(:disabled) { background-color: #e5aa9d; border-color: #e5aa9d; transform: none; }
   }
-  /* Outline buttons keep a white fill, so the pale dark-theme text color fails contrast. */
+  /* Secondary buttons are an outline on the surface behind them, not a white block. */
   & .button-outline:where(:not(.button-danger-outline)) {
-    color: var(--home-action-ink);
-    &:is(:hover, :active):not(:disabled, [aria-disabled="true"]) { color: var(--home-text); }
+    background-color: transparent; border-color: var(--studio-control-border); color: var(--ink);
+    &:hover:not(:disabled) { background-color: var(--studio-quiet-hover); }
+    &:active:not(:disabled) { background-color: var(--studio-quiet-active); }
   }
   & :is(.delete-dialog, .staff-profile-dialog, .help-media-dialog) { background-color: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--home-shadow); }
   & :is(.delete-dialog, .staff-profile-dialog, .help-media-dialog)::backdrop { background: var(--home-scrim, #08100be6); }
@@ -276,9 +297,9 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .s
     background-color: var(--warm); border-color: var(--line);
   }
   & .editorial-list > button[aria-pressed="true"] { background-color: var(--warm); color: var(--ink); box-shadow: inset 3px 0 var(--green); }
-  & :is(.editorial-list span, .editorial-editor fieldset, .editorial-section-fields > div + div, .editorial-source, .seo-finding,
+  & :is(.editorial-list > button, .editorial-list span, .editorial-editor fieldset, .editorial-section-fields > div + div, .editorial-source, .seo-finding,
     .seo-editor-statistics span, .seo-editor-findings, .seo-editor-finding,
-    .help-media-dialog > :is(header, footer), .help-editor-actions, .help-media-stage iframe) { border-color: var(--line); }
+    .help-media-dialog > :is(header, footer), .help-editor-actions, .help-attachments, .help-card-bottom, .help-media-stage iframe) { border-color: var(--line); }
   & :is(.editorial-list span, .editorial-editor legend, .seo-coverage strong, .seo-inspection-error strong,
     .seo-passed, .portal-manual-eyebrow, .help-card-top, .help-library-heading > svg) { color: var(--green); }
   & .seo-fix { color: var(--green) !important; }

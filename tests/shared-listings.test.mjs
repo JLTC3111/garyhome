@@ -102,12 +102,14 @@ test('every page and listing file shares one download of the listings',async()=>
  const api=backend(120),cache=sharedCache(),first=site(api,cache);
  for(const page of pages)assert.equal((await first.load(page)).error,false,String(page));
  const {listingParts}=(await first.load('/homes')).content;
- for(const part of ['photos','text']){
-  const response=await first.file(listingPartUrl(part,listingParts[part]));
+ const covered={photos:new Set(),text:new Set()};
+ for(const [part,version] of [['text',listingParts.text],...listingParts.photoGroups.map(version=>['photos',version])]){
+  const response=await first.file(listingPartUrl(part,version));
   assert.equal(response.status,200);
   assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable','the page names exactly this file');
-  assert.equal(Object.keys(await response.json()).length,120);
+  for(const id of Object.keys(await response.json()))covered[part].add(id);
  }
+ assert.equal(listingParts.photoGroups.length,5);assert.deepEqual([covered.photos.size,covered.text.size],[120,120]);
  assert.deepEqual(api.reads,[['updated_at',1],['id,updated_at',120],['*',50],['*',50],['*',20]]);
  api.reads.length=0;
  const second=site(api,cache);

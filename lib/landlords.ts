@@ -1,20 +1,13 @@
-import { z } from "zod";
 export const LANDLORD_BUCKET="landlord-files";
 export const LANDLORD_MAX_FILE=5*1024*1024;
 export const LANDLORD_MAX_TOTAL=25*1024*1024;
 export const LANDLORD_MAX_FILES=6;
 export const landlordMimeExtensions:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/avif":"avif","application/pdf":"pdf"};
-export const landlordFileInput=z.object({name:z.string().trim().min(1).max(160),type:z.enum(["image/jpeg","image/png","image/webp","image/avif","application/pdf"]),size:z.number().int().positive().max(LANDLORD_MAX_FILE)});
-export const landlordManifest=z.array(landlordFileInput).max(LANDLORD_MAX_FILES).refine(files=>files.reduce((sum,file)=>sum+file.size,0)<=LANDLORD_MAX_TOTAL);
-export const landlordDetails=z.object({
- owner_name:z.string().trim().min(2).max(120),email:z.string().trim().toLowerCase().email().max(254),phone:z.string().trim().max(40).default(""),
- address:z.string().trim().min(5).max(300),district_slug:z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(100).nullable(),
- property_type:z.enum(["Apartment","Villa/Duplex","Office & Restaurant","Vinhomes"]),bedrooms:z.number().int().min(0).max(50),bathrooms:z.number().int().min(0).max(50).nullable(),
- area_sqm:z.number().positive().max(99999999).nullable(),expected_rent:z.number().min(0).max(999999999999).nullable(),currency:z.literal("USD"),
- message:z.string().trim().min(10).max(4000),consent:z.literal(true),website:z.literal("").optional()
-});
-export const landlordPrepare=z.object({action:z.literal("prepare"),files:landlordManifest,website:z.literal("").optional()});
-export const landlordFinalise=z.object({action:z.literal("finalize"),permit:z.string().min(10).max(16000),details:landlordDetails});
+/** Whether these files stay within the upload limits. The server checks the same limits again. */
+export function landlordFilesFit(files:{type:string;size:number}[]){
+ return files.length<=LANDLORD_MAX_FILES&&files.every(file=>Object.hasOwn(landlordMimeExtensions,file.type)&&file.size>0&&file.size<=LANDLORD_MAX_FILE)
+  &&files.reduce((sum,file)=>sum+file.size,0)<=LANDLORD_MAX_TOTAL;
+}
 export type LandlordFile={id:string;submission_id:string;storage_path:string;original_name:string;mime_type:string;size_bytes:number};
 export type LandlordSubmission={id:string;owner_name:string;email:string;phone:string;address:string;district_slug:string|null;property_type:string;bedrooms:number;bathrooms:number|null;area_sqm:number|null;expected_rent:number|null;currency:string;message:string;status:string;assigned_to:string|null;staff_notes:string;listing_id:string|null;enquiry_id:string|null;created_at:string;updated_at:string};
 export const landlordStatuses:Record<string,readonly[string,string]>={new:["New","Mới"],reviewing:["Reviewing","Đang xem xét"],needs_details:["Needs details","Cần thông tin"],ready:["Ready for a draft","Sẵn sàng tạo bản nháp"],converted:["Draft created","Đã tạo bản nháp"],declined:["Declined","Không tiếp nhận"],archived:["Archived","Đã lưu trữ"]};

@@ -7,7 +7,7 @@ import { useSite } from "./site-context";
 import { SelectField } from "./select-field";
 import { RENTAL_TYPES,typeLabel } from "@/lib/rentals";
 import { fetchWithDeadline } from "@/lib/requests";
-import { LANDLORD_BUCKET,landlordDetails,landlordManifest,landlordErrors,safeLandlordFilename,type PreparedUpload } from "@/lib/landlords";
+import { LANDLORD_BUCKET,landlordErrors,landlordFilesFit,safeLandlordFilename,type PreparedUpload } from "@/lib/landlords";
 
 function FilePreview({file}:{file:File}){
  const [src,setSrc]=useState("");useEffect(()=>{if(!file.type.startsWith("image/"))return;const url=URL.createObjectURL(file);let current=true;queueMicrotask(()=>{if(current)setSrc(url);});return()=>{current=false;URL.revokeObjectURL(url);};},[file]);
@@ -21,19 +21,20 @@ function LandlordFormBody(){
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();};},[]);
  function clearAttempt(){prepared.current=null;uploaded.current.clear();}
  function chooseFiles(selected:File[]){
-  const next=[...files,...selected];const manifest=next.map(file=>({name:safeLandlordFilename(file.name),type:file.type,size:file.size}));
-  if(!landlordManifest.safeParse(manifest).success){setError("invalid");return;}
+  const next=[...files,...selected];
+  if(!landlordFilesFit(next)){setError("invalid");return;}
   clearAttempt();setFiles(next);setError("");
  }
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(lock.current)return;setError("");const form=new FormData(event.currentTarget);
   const optionalNumber=(key:string)=>String(form.get(key)||"").trim()===""?null:Number(form.get(key));
-  const details=landlordDetails.safeParse({owner_name:form.get("owner_name"),email:form.get("email"),phone:form.get("phone"),address:form.get("address"),district_slug:form.get("district_slug")||null,property_type:form.get("property_type"),bedrooms:optionalNumber("bedrooms"),bathrooms:optionalNumber("bathrooms"),area_sqm:optionalNumber("area_sqm"),expected_rent:optionalNumber("expected_rent"),currency:"USD",message:form.get("message"),consent:form.get("consent")==="on",website:form.get("website")||""});
-  if(!details.success){setError("invalid");return;}if(!configured){setError("unavailable");return;}
   lock.current=true;setBusy(true);setProgress(0);const abort=new AbortController();controller.current=abort;
   const token=async()=>user?accountTask(async db=>{const result=await db.auth.getSession();if(result.error||!result.data.session)throw new Error("session");return result.data.session.access_token;}):undefined;
   const post=async<T,>(body:unknown):Promise<T>=>{const bearer=await token();const response=await fetchWithDeadline("/api/landlords",{method:"POST",signal:abort.signal,headers:{"Content-Type":"application/json",...(bearer?{Authorization:`Bearer ${bearer}`}:{})},body:JSON.stringify(body)},60000);const data=await response.json() as T&{error?:string};if(!response.ok)throw new Error(data.error||"connection");return data;};
   try{
+   const {landlordDetails}=await import("@/lib/landlord-input");
+   const details=landlordDetails.safeParse({owner_name:form.get("owner_name"),email:form.get("email"),phone:form.get("phone"),address:form.get("address"),district_slug:form.get("district_slug")||null,property_type:form.get("property_type"),bedrooms:optionalNumber("bedrooms"),bathrooms:optionalNumber("bathrooms"),area_sqm:optionalNumber("area_sqm"),expected_rent:optionalNumber("expected_rent"),currency:"USD",message:form.get("message"),consent:form.get("consent")==="on",website:form.get("website")||""});
+   if(!details.success)throw new Error("invalid");if(!configured)throw new Error("unavailable");
    if(!prepared.current||prepared.current.expires<Date.now()){clearAttempt();prepared.current=await post<PreparedUpload>({action:"prepare",files:files.map(file=>({name:safeLandlordFilename(file.name),type:file.type,size:file.size})),website:""});}
    const attempt=prepared.current!;
    // A separate client has no persisted session or auth lock. Only the scoped,

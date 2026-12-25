@@ -4,7 +4,7 @@ const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.m
 const Calendar=()=>null;
 const PopoverContent=({children})=>children;
 const Popover=({open,children})=>React.Children.toArray(children).filter(child=>open||child.type!==PopoverContent);
-const PopoverTrigger=({children})=>children;
+const PopoverAnchor=()=>null;
 async function harness(t){
  class Element{}class HTMLElement extends Element{}
  const browser=Object.assign(new EventTarget(),{Element,HTMLElement,history:{length:1},location:{origin:'https://gary.example',pathname:'/enquiry',search:'',hash:''}}),document=Object.assign(new EventTarget(),{body:{style:{}},documentElement:{}});
@@ -16,7 +16,7 @@ async function harness(t){
  const modules=new Map();function load(file){if(modules.has(file))return modules.get(file).exports;const m={exports:{}};modules.set(file,m);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;function dep(id){
   if(id==='./site-context')return {useSite:()=>site};if(id==='next/image')return {__esModule:true,default:props=>React.createElement('img',props)};
   if(id==='./ui/calendar')return {Calendar};
-  if(id==='./ui/popover')return {Popover,PopoverContent,PopoverTrigger};
+  if(id==='./ui/popover')return {Popover,PopoverContent,PopoverAnchor};
    if(id==='next/link')return {__esModule:true,default:({children,...props})=>React.createElement('a',props,children)};
   if(id==='next/navigation')return {usePathname:()=>pathname,useRouter:()=>({back:()=>navigation.push('back'),push:href=>navigation.push(href)})};
   if(id==='@/lib/requests')return {fetchWithDeadline:async(url,init)=>{const call={url,headers:init.headers,body:JSON.parse(init.body)};calls.push(call);if(responseError)throw responseError;return respond?respond(call):Response.json({ok:true},{status:201});}};
@@ -24,7 +24,7 @@ async function harness(t){
  }vm.runInThisContext('(function(exports,require,module){'+code+'\n})',{filename:file})(m.exports,dep,m);return m.exports;}
  let component,props;async function render(name,nextProps={}){const files={BackNavigation:'back-navigation',EnquiryForm:'enquiry-form',GuestEnquiryPage:'guest-enquiry-page',StaffGuestConversation:'staff-guest-conversation',StaffChatPresence:'staff-chat-presence'};component=load(root+'/components/'+(files[name]||'customer-submission-form')+'.tsx')[name];props=nextProps;await act(async()=>{renderer=TestRenderer.create(React.createElement(component,props));});return renderer;}
  t.after(async()=>{if(renderer)await act(async()=>renderer.unmount());for(const[k,old]of previous)if(old)Object.defineProperty(globalThis,k,old);else delete globalThis[k];});
- return {site,property,calls,navigation,browser,render,get renderer(){return renderer;},path(value){pathname=value;},error(value){responseError=value;},respond(value){respond=value;},async language(value){language=value;await act(async()=>renderer.update(React.createElement(component,props)));}};
+ return {site,property,calls,navigation,browser,render,loaded:name=>modules.has(path.join(root,name)),get renderer(){return renderer;},path(value){pathname=value;},error(value){responseError=value;},respond(value){respond=value;},async language(value){language=value;await act(async()=>renderer.update(React.createElement(component,props)));}};
 }
 test('back navigation uses browser history and a safe direct-entry fallback with translated labels',async t=>{
  const h=await harness(t);h.path('/homes/example');const r=await h.render('BackNavigation');await act(async()=>r.root.findByType('button').props.onClick());assert.deepEqual(h.navigation,['/homes']);
@@ -66,20 +66,24 @@ test('open attribution calendar translates in place and submits the same Hanoi d
  const h=await harness(t),r=await h.render('CustomerSubmissionForm',{kind:'assistance',property:h.property});
  const form=()=>r.root.findByType('form');
  const field=name=>r.root.findAllByProps({name}).find(node=>node.type==='input'||node.type==='textarea');
- const calendar=()=>r.root.findByType(Calendar);
- const open=()=>act(async()=>r.root.findByType(Popover).props.onOpenChange(true));
+ const calendar=()=>r.root.findByType(Calendar),trigger=()=>r.root.findByProps({className:'assistance-date-trigger'});
+ const open=()=>act(async()=>trigger().props.onClick()),dateButton=trigger();
  const time=field('helped_time'),notes=field('notes'),formNode=form();
  const fields={name:'A Customer',email:'customer@example.invalid',consent:'on',helper_name:'Named Helper',channel:'zalo',helped_where:'Zalo conversation',helped_time:'14:30',notes:'Unsaved viewing notes'};
  await act(async()=>form().props.onSubmit({preventDefault(){},currentTarget:fields}));
  assert.equal(h.calls.length,0);
  assert.match(r.root.findByProps({role:'alert'}).children.join(''),/valid date/);
- await open();
+ assert.equal(h.loaded('components/assistance-calendar.tsx'),false,'the calendar downloads only when someone reaches for the date');
+ await act(async()=>trigger().props.onPointerEnter());
+ assert.equal(h.loaded('components/assistance-calendar.tsx'),true);assert.equal(r.root.findAllByType(Calendar).length,0);assert.equal(trigger().props['aria-expanded'],false);
+ await open();assert.equal(trigger().props['aria-expanded'],true);
  const future=new Date('2999-01-01T00:00:00Z');
  await act(async()=>calendar().props.onSelect(future));
  assert.equal(field('helped_on').props.value,'');
  // This UTC instant is already January 13 in Hanoi.
  await act(async()=>calendar().props.onSelect(new Date('2026-01-12T21:30:00Z')));
- assert.equal(field('helped_on').props.value,'2026-01-13');
+ assert.equal(field('helped_on').props.value,'2026-01-13');assert.match(trigger().props['aria-label'],/Jan 13, 2026/);
+ assert.equal(trigger().props['aria-expanded'],false,'choosing a day closes the calendar');assert.strictEqual(trigger(),dateButton);
  await open();
  const picker=calendar();
  await h.language('vi');

@@ -2,20 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { supabasePlatform } from './supabase-platform.fixture.mjs';
 
 test('audited staff and enquiry boundaries hold through direct SQL and RPC calls', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
-    create role supabase_auth_admin bypassrls;create schema auth;create schema storage;
-    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,encrypted_password text,raw_user_meta_data jsonb default '{}');
-    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,created_at timestamptz default now());
-    alter table storage.objects enable row level security;
-    grant usage on schema auth,public,storage to anon,authenticated,service_role,supabase_auth_admin;
-    grant select,delete on auth.users to supabase_auth_admin;
-    alter default privileges in schema public grant all on tables to anon,authenticated;`);
+  await db.exec(`${supabasePlatform}
+    create role supabase_auth_admin bypassrls;
+    grant usage on schema auth,public,storage to supabase_auth_admin;
+    grant select,delete on auth.users to supabase_auth_admin;`);
   await db.exec(await readFile(new URL('../supabase/setup.sql', import.meta.url), 'utf8'));
   // Also exercise the upgrade path when setup.sql has not yet been regenerated.
   await db.exec(await readFile(new URL('../supabase/migrations/20261101151843_audit_staff_and_enquiry_security.sql', import.meta.url), 'utf8'));
@@ -81,7 +76,12 @@ test('audited staff and enquiry boundaries hold through direct SQL and RPC calls
     await db.query('update enquiries set cancelled_at=now() where id=$1', [enquiry]);
     await as('root');
     const before = await one('select id,user_id,property_id,status,message,cancelled_at from enquiries where id=$1', [enquiry]);
-    await db.query('delete from properties where id=$1', [property]);
+    await denied(db.query('delete from properties where id=$1', [property]));
+    const { version } = await one('select updated_at::text as version from properties where id=$1', [property]);
+    await as('owner');
+    await one('select home_listing_delete_prepare($1,$2)', [property, version]);
+    await as('root');
+    assert.equal((await db.query('select id from properties where id=$1', [property])).rows.length, 0);
     await db.query('delete from auth.users where id=$1', [ids.customer]);
     assert.deepEqual(await one('select id,user_id,property_id,status,message,cancelled_at from enquiries where id=$1', [enquiry]), { ...before, user_id: null, property_id: null });
     await as('supabase_auth_admin');

@@ -17,7 +17,8 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false, 
   const previous = new Map();
   for (const [name, value] of Object.entries({
     IS_REACT_ACT_ENVIRONMENT: true,
-    document: { addEventListener() {}, removeEventListener() {} }
+    document: { addEventListener() {}, removeEventListener() {} },
+    window: { setTimeout, clearTimeout, matchMedia: () => ({ matches: false }) }
   })) {
     previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -34,7 +35,7 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false, 
     if (id === 'next/navigation') return { usePathname: () => pathname };
     if (id === '@/lib/localized-routes') return { unlocalizedPath };
     if (id === '@/lib/home-festive-lights') return { HOME_FESTIVE_LIGHTS_ENABLED: seasonal };
-    if (id === '@/lib/public-theme') return { isHomeTheme: value => ['light', 'dark', 'automatic'].includes(value), isHomeThemePath: value => !value.startsWith('/admin') };
+    if (id === '@/lib/public-theme') return { isHomeTheme: value => ['light', 'dark', 'automatic', 'device'].includes(value), isHomeThemePath: value => !value.startsWith('/admin') };
     if (id === './currency-switcher') return { CurrencySwitcher: () => React.createElement('span', null, 'USD / VND') };
     if (id === './react-bits/rubber-segment') return { __esModule: true, default: Segment };
     if (id === './react-bits/squish-switch') return { __esModule: true, default: ({ checked, label, onChange }) => (
@@ -58,13 +59,13 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false, 
   return { renderer, selections, localeChanges, focus, festiveChanges };
 }
 
-for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark and Auto without changing ${language} language or currency`, async t => {
+for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark, Auto and Device without changing ${language} language or currency`, async t => {
   const ui = await controls(t, { language, pathname: '/' + language });
   const group = ui.renderer.root.findByProps({ 'data-choice-group': language === 'en' ? 'Color theme' : 'Chế độ giao diện' });
-  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), language === 'en' ? ['Light', 'Dark', 'Auto'] : ['Sáng', 'Tối', 'Tự động']);
+  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), language === 'en' ? ['Light', 'Dark', 'Auto', 'Device'] : ['Sáng', 'Tối', 'Tự động', 'Thiết bị']);
   assert.equal(group.findByProps({ 'data-value': 'dark' }).props['aria-checked'], true);
-  for (const value of ['light', 'dark', 'automatic']) await act(async () => group.findByProps({ 'data-value': value }).props.onClick());
-  assert.deepEqual(ui.selections, ['light', 'dark', 'automatic']);
+  for (const value of ['light', 'dark', 'automatic', 'device']) await act(async () => group.findByProps({ 'data-value': value }).props.onClick());
+  assert.deepEqual(ui.selections, ['light', 'dark', 'automatic', 'device']);
   assert.deepEqual(ui.localeChanges, []);
   assert.ok(ui.renderer.root.findAllByType('span').some(span => span.children.includes('USD / VND')));
   const appearance = ui.renderer.root.findByProps({ className: 'home-theme-preferences' });
@@ -86,7 +87,7 @@ test('staff preferences group language and appearance and return focus on Escape
   const language = dialog.findByProps({ 'data-choice-group': 'Ngôn ngữ' });
   assert.equal(language.findByProps({ 'data-value': 'vi' }).props['aria-checked'], true);
   const group = dialog.findByProps({ 'data-choice-group': 'Chế độ giao diện' });
-  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), ['Sáng', 'Tối', 'Tự động']);
+  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), ['Sáng', 'Tối', 'Tự động', 'Thiết bị']);
   assert.deepEqual(dialog.findAllByType('legend').map(legend => legend.children.join('')), ['Ngôn ngữ', 'Giao diện']);
   await act(async () => language.findByProps({ 'data-value': 'en' }).props.onClick());
   await act(async () => group.findByProps({ 'data-value': 'automatic' }).props.onClick());

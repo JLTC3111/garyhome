@@ -256,7 +256,8 @@ html:is([data-home-theme="dark"], [data-visa-theme="dark"], [data-jobs-theme="da
 }
 
 html .page-loading { background: #ffffff; }
-html[data-home-theme="dark"] .page-loading { background: #111111; }
+html[data-home-theme="dark"] .page-loading { background: var(--home-background, #121c17); }
+html[data-home-theme="dark"] .lattice-navigation .lattice-loader { background: var(--home-elevated, #2e4034); color: var(--home-text, #f4f0e6); }
 
 /* Session banners wrap longer bilingual labels on narrow screens. */
 .lattice-loader{line-height:1.6}

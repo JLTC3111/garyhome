@@ -1,7 +1,8 @@
 import { readJsonBody, BodyReadError } from "./request-body";
 import { z } from "zod";
 import { backendConfig,backendSecret,publicSupabase,staffAdminClient } from "./server";
-import { LANDLORD_BUCKET,LANDLORD_MAX_FILE,landlordPrepare,landlordFinalise,safeLandlordFilename,landlordMimeExtensions,type UploadPermit } from "./landlords";
+import { landlordPrepare,landlordFinalise } from "./landlord-input";
+import { LANDLORD_BUCKET,LANDLORD_MAX_FILE,safeLandlordFilename,landlordMimeExtensions,type UploadPermit } from "./landlords";
 const encoder=new TextEncoder();
 const base64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 function unbase64(value:string){return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));}

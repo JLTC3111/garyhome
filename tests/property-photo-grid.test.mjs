@@ -130,6 +130,8 @@ test('legacy URLs show their full decoded stored filename while unnamed inline i
  assert.equal(captions[1].props['data-filename-source'],'unavailable');assert.match(h.renderer.root.findByProps({className:'small muted image-filename-note'}).children.join(''),/Original upload names were not recorded/);
 });
 
+const clickOn=(h,name,detail=1)=>({detail,currentTarget:h.removeTargets.get(name),preventDefault(){},stopPropagation(){}});
+
 test('a click offers inline confirmation without removing the photo, and saving disables the gallery controls',async t=>{
  const h=await harness(t,{}),buttons=()=>h.renderer.root.findAllByType('button');
  assert.equal(buttons().length,5);assert.ok(!buttons().some(button=>button.props['aria-label']?.startsWith('Set photo 1 as cover')));
@@ -140,8 +142,8 @@ test('a click offers inline confirmation without removing the photo, and saving 
  assert.equal(trash().props['data-button-size'],'icon');
  assert.match(trash().findAllByType('svg')[0].props.className,/lucide-trash-2/);
  const dialogs=h.renderer.root.findAllByType('dialog').length;
- await act(async()=>trash().props.onClick({detail:1}));
- await act(async()=>trash().props.onClick({detail:1}));
+ await act(async()=>trash().props.onClick(clickOn(h,'Remove photo 1')));
+ await act(async()=>trash().props.onClick(clickOn(h,'Remove photo 1')));
  assert.deepEqual(h.removals,[]);
  assert.equal(trash().props['aria-expanded'],true);
  assert.equal(h.renderer.root.findAllByType('dialog').length,dialogs);
@@ -163,7 +165,7 @@ test('pointer holds require two full seconds and cancel on early release, drift 
  const h=await harness(t,{remove:(index,src)=>removed.push([index,src])});
  const name='Remove photo 2',button=()=>h.renderer.root.findByProps({'aria-label':name});
  const send=async (handler,values={})=>await act(async()=>button().props[handler]({
-  button:0,buttons:1,isPrimary:true,pointerId:7,pointerType:'mouse',clientX:40,clientY:40,detail:1,currentTarget:h.removeTargets.get(name),...values,
+  button:0,buttons:1,isPrimary:true,pointerId:7,pointerType:'mouse',clientX:40,clientY:40,...clickOn(h,name),...values,
  }));
  await send('onPointerDown');
  assert.equal(button().props['data-holding'],true);
@@ -216,7 +218,7 @@ test('keyboard holds ignore repeat and cancel on blur, Escape or a listing save'
  const cancel=h.renderer.root.findAllByType('button').find(node=>node.children.join('')==='Cancel');
  await act(async()=>cancel.props.onClick());
  assert.equal(button().props['aria-expanded'],false);
- await act(async()=>button().props.onClick({detail:0}));
+ await act(async()=>button().props.onClick(clickOn(h,name,0)));
  assert.equal(button().props['aria-expanded'],true);
  const confirmation=h.renderer.root.findByProps({className:'editor-photo-remove-confirmation'});
  await act(async()=>confirmation.props.onKeyDown(key('Escape')));
@@ -425,8 +427,8 @@ test('photo action variants keep their own hover ink and do not inherit the Stud
  assert.match(studio,/\.editor-photo-grid button:not\(\[data-button-variant\]\):hover/);
  assert.match(drawer,/\.editor-photo-grid button:not\(\[data-button-variant\]\):focus-visible/);
  assert.match(drawer,/\.editor-photo-remove\[data-button-variant="danger"\]\s*\{[^}]*--action-hover:\s*var\(--action-red\)/);
- assert.match(drawer,/\.editor-photo-remove\[data-button-variant="danger"\]\s*\{[^}]*--action-hover-ink:\s*var\(--action-white\)/);
- assert.match(drawer,/\.editor-photo-remove\[data-holding\]\s*\{[^}]*--action-state-ink:\s*var\(--action-white\)/);
+ assert.match(drawer,/\.editor-photo-remove\[data-button-variant="danger"\]\s*\{[^}]*--action-hover-ink:\s*var\(--action-on-fill\)/);
+ assert.match(drawer,/\.editor-photo-remove\[data-holding\]\s*\{[^}]*--action-state-ink:\s*var\(--action-on-fill\)/);
  assert.match(globals,/\.editor-photo-grid button:not\(\[data-button-variant\]\)\{/);
  assert.doesNotMatch(globals,/\.editor-photo-grid button\{display:flex/);
  assert.doesNotMatch(drawer,/\.editor-photo-rename-trigger\s*\{[^}]*(?:background|border|padding)\s*:/);

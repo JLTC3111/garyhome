@@ -4,6 +4,9 @@
   initial-value: 0turn;
 }
 
+/* The shared app menu sets these smaller. Text on this site is never below 11px. */
+.gary-apps-eyebrow, .gary-app-current { font-size: 11px; }
+
 .gary-apps-directory .gary-apps-grid > .gary-app-card {
   --gary-network-accent: var(--gary-app-accent);
   --gary-network-glow:

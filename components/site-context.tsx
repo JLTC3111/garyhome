@@ -12,7 +12,7 @@ import { localizedPath, localizedRoute, isPublicPagePath } from "@/lib/localized
 import { CURRENCY_COOKIE, currencyValue, persistCurrency, usableExchangeRate } from "@/lib/currency";
 import { studioText } from "@/lib/studio-i18n";
 import { browserClient, publicBrowserClient } from "@/lib/browser-client";
-import type { R2ListingPhotoConfig } from "@/lib/r2-listing-photo-config";
+import type { PublicBackend } from "@/lib/public-backend";
 import { watchHomeSessionStorage } from "@/lib/home-session-bridge";
 import { completeListingPage, coversListingPage, isListingPage, publicContentPath, readPublishedContent, readSharedContent } from "@/lib/public-content";
 import { installRecoveryEvents } from "@/lib/recovery-events";
@@ -67,7 +67,7 @@ type SiteContext = {
   notice: (message: string, tone?: ToastTone, action?: {label:string;run:()=>void}) => void;
 };
 const Context = createContext<SiteContext | null>(null);
-export function SiteProvider({ children, initial, initialLanguage = "en", initialCurrency = "USD" }: { children: ReactNode; initialLanguage?: Language; initialCurrency?: PriceCurrency; initial: { content: Content; configured: boolean; error: boolean; exchangeRate?: ExchangeRate | null; publicOrigin?: string; publicPath?: string; portalOrigins?: typeof HOME_PORTAL_ORIGINS | null; contentPath?: string; seedPreview?: boolean } }) {
+export function SiteProvider({ children, initial, initialLanguage = "en", initialCurrency = "USD" }: { children: ReactNode; initialLanguage?: Language; initialCurrency?: PriceCurrency; initial: { content: Content; configured: boolean; error: boolean; exchangeRate?: ExchangeRate | null; publicOrigin?: string; publicPath?: string; portalOrigins?: typeof HOME_PORTAL_ORIGINS | null; contentPath?: string; seedPreview?: boolean; backend?: PublicBackend } }) {
   const pathname=usePathname(),router=useRouter(),routerRef=useRef(router);
   const studioRoute = pathname?.replace(/\/+$/, "") === "/admin";
   useEffect(()=>{routerRef.current=router;},[router]);
@@ -93,11 +93,12 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     updateCurrency(selected); persistCurrency(selected);
   }, [initialCurrency]);
   useEffect(() => {
-    let active = true, running = false;
+    let active = true, running = false, checkedAt = usableExchangeRate(initial.exchangeRate) ? Date.now() : 0;
     const controller = new AbortController();
     const refreshRate = async () => {
-      if (running || !navigator.onLine) return;
-      running = true;
+      // A tab in the background catches up when someone returns to it.
+      if (running || !navigator.onLine || document.hidden) return;
+      running = true; checkedAt = Date.now();
       try {
         const response = await fetchWithDeadline("/api/exchange-rate", { signal: controller.signal, credentials: "omit" }, 8000);
         if (response.ok) {
@@ -109,8 +110,10 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     };
     if (!usableExchangeRate(initial.exchangeRate)) void refreshRate();
     const timer = setInterval(() => void refreshRate(), 300000);
+    const returned = () => { if (Date.now() - checkedAt >= 300000) void refreshRate(); };
     window.addEventListener("online", refreshRate);
-    return () => { active = false; controller.abort(); clearInterval(timer); window.removeEventListener("online", refreshRate); };
+    document.addEventListener("visibilitychange", returned);
+    return () => { active = false; controller.abort(); clearInterval(timer); window.removeEventListener("online", refreshRate); document.removeEventListener("visibilitychange", returned); };
   }, [initial.exchangeRate]);
   useLayoutEffect(() => {
     const selected = localizedRoute(window.location.pathname)?.language ?? readLanguagePreference() ?? initialLanguage;
@@ -183,7 +186,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     if (!studioRoute) { leftStudio.current = true; clearStudio(); }
   }, [studioRoute, clearStudio]);
   const publicClientRef = useRef<SupabaseClient | null>(null);
-  const publicPathRef = useRef(initial.contentPath);
+  const publicPathRef = useRef(initial.contentPath), backendRef = useRef(initial.backend);
   const publicContentNeeded = useRef(initial.error);
   const publicContentEpoch = useRef(0);
   const publicContentFlight = useRef<{ promise: Promise<void>; controller: AbortController } | null>(null);
@@ -484,10 +487,14 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
             if(window.location.pathname!==path)routerRef.current.replace(path);
           }
           setSessionPhase("checking");
-          const response = await fetchWithDeadline("/api/config", { credentials: "omit" }, 10000);
-          if (!response.ok) throw new Error("Configuration unavailable");
-          const config = await response.json() as { configured: boolean; url: string; publishableKey: string; listingPhotoStorage?: R2ListingPhotoConfig };
-          if (!active) return;
+          // The page brings these settings. A later reconnection asks again, because a tab can stay open for days.
+          let config = backendRef.current; backendRef.current = undefined;
+          if (!config) {
+            const response = await fetchWithDeadline("/api/config", { credentials: "omit" }, 10000);
+            if (!response.ok) throw new Error("Configuration unavailable");
+            config = await response.json() as PublicBackend;
+            if (!active) return;
+          }
           if (!config.configured) { setSessionResolved(true); setSessionPhase("ready"); return; }
           const publicDb=publicBrowserClient(config.url,config.publishableKey);publicClientRef.current=publicDb;setPublicClient(publicDb);
           if (publicContentNeeded.current) {

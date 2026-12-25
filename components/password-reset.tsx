@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { useSite } from "./site-context";
 import { SessionPlaceholder } from "./page-loading";
-import { useStudioText } from "./use-studio-text";
+import { studioText } from "@/lib/studio-i18n";
 import { PortalSwitcher } from "./portal-access";
 import { emailLinkIdentity, setAccountPassword } from "@/lib/password-actions";
 import { request } from "@/lib/requests";
@@ -26,7 +26,7 @@ export function PasswordReset({ invitation = false }: { invitation?: boolean }) 
   return <PasswordResetBody key={staffInvitation?(expectedUser??"no-link")+":"+(user?.id??"guest"):expectedUser||"pending-link"} invitation={staffInvitation} expectedUser={expectedUser}/>;
 }
 function PasswordResetBody({invitation,expectedUser}:{invitation:boolean;expectedUser:string|null}){
-  const { client,ready,configured,sessionResolved,user,editor,accountTask,editorTask,confirmStaffPasswordChange,notice,t,passwordLinkIssue,emailVerification,verifyEmailLink,reconnect,revalidateSession,portalOrigins }=useSite(),text=useStudioText();
+  const { client,ready,configured,sessionResolved,user,editor,accountTask,editorTask,confirmStaffPasswordChange,notice,t,passwordLinkIssue,emailVerification,verifyEmailLink,reconnect,revalidateSession,portalOrigins,language }=useSite(),text=(message:string)=>studioText(message,language);
   const staffPortal=invitation||editor,portalPath=staffPortal?`${portalOrigins.staff}/admin`:"/account";
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [success,setSuccess]=useState(false),[showPassword,setShowPassword]=useState(false);

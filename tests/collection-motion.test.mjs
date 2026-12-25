@@ -65,14 +65,14 @@ test('the squish language switch changes language immediately, supports arrow ke
 });
 
 test('district cards render native links without a motion-provider dependency and clean up their observers',async t=>{
- const p=platform(t),load=loader({current:{}}),BounceCards=load(path.join(root,'components/react-bits/bounce-cards.tsx')).default;
+ const p=platform(t),load=loader({current:{language:'en'}}),BounceCards=load(path.join(root,'components/react-bits/bounce-cards.tsx')).default;
  const cards=JSON.parse(fs.readFileSync(path.join(root,'data/site-content.json'),'utf8')).neighbourhoods.map(n=>({id:n.slug,href:'/homes?district='+n.slug,image:n.image,title:n.name,content:n.tagline_en}));
  const view=()=>React.createElement(BounceCards,{cards,label:'Hanoi districts'});
- const html=renderToString(view());for(const card of cards){assert.ok(html.includes('href="'+card.href+'"'));assert.ok(html.includes(card.title));}assert.ok(!html.includes('opacity:0'));assert.ok(!html.includes('scale(0)'));
+ const html=renderToString(view());for(const card of cards){assert.ok(html.includes('href="/en'+card.href+'"'));assert.ok(html.includes(card.title));}assert.ok(!html.includes('opacity:0'));assert.ok(!html.includes('scale(0)'));
  const listeners=new Map(),rootNode={style:{setProperty(){}},getBoundingClientRect:()=>({width:839,left:0,top:1200,height:320}),addEventListener:(type,fn)=>listeners.set(type,fn),removeEventListener:type=>listeners.delete(type)};
  const r=await p.mount(view(),node=>node.type==='ul'?rootNode:null),list=()=>r.root.findByType('ul');
  assert.equal(list().props['data-reduced-motion'],false);assert.equal(r.root.findAllByType('li').length,cards.length);assert.equal(p.observers.length,1);
- assert.deepEqual(r.root.findAllByType('a').map(n=>n.props.href),cards.map(n=>n.href));assert.ok(listeners.has('pointermove'));assert.ok(!listeners.has('pointerenter'));
+ assert.deepEqual(r.root.findAllByType('a').map(n=>n.props.href),cards.map(n=>'/en'+n.href));assert.ok(listeners.has('pointermove'));assert.ok(!listeners.has('pointerenter'));
  await act(async()=>p.observers[0].cb([{contentRect:{width:900}}]));
  await act(async()=>{p.media.matches=true;for(const cb of [...p.callbacks])cb();});assert.equal(list().props['data-reduced-motion'],true);
  await p.unmount();assert.equal(p.callbacks.size,0);assert.ok(p.observers.every(o=>o.closed));assert.equal(listeners.size,0);
@@ -92,11 +92,11 @@ test('expanded district gallery pages four cards, preserves its page on translat
  let changeLanguage,changeContent;
  function Example(){const [language,setLanguage]=React.useState('en'),[current,setContent]=React.useState(content);changeLanguage=setLanguage;changeContent=setContent;site.current={language,content:current,t:(en,vi)=>language==='vi'?vi:en};return React.createElement(DistrictGallery);}
  const r=await p.mount(React.createElement(Example)),links=()=>r.root.findAllByType('a'),next=()=>r.root.findByProps({'aria-label':'Next areas'});
- assert.equal(links().length,4);assert.ok(links().some(a=>a.props.href==='/vinhomes'));assert.ok(links().find(a=>a.props.href==='/vinhomes').findByType('img').props.srcSet.includes('960w'));
+ assert.equal(links().length,4);assert.ok(links().some(a=>a.props.href==='/en/vinhomes'));assert.ok(links().find(a=>a.props.href==='/en/vinhomes').findByType('img').props.srcSet.includes('960w'));
  assert.equal(r.root.findByType('ul').props['data-layout'],'spread');assert.equal(r.root.findByType('ul').props.style['--bounce-ratio'],16/9);
  for(const image of r.root.findAllByType('img')){assert.equal(image.props.width/image.props.height,16/9);assert.ok(image.props.sizes.includes('600px'));}
- const control=next();await act(async()=>control.props.onClick());assert.equal(next(),control);assert.ok(links().some(a=>a.props.href==='/contact?area=cau-giay'));
- await act(async()=>next().props.onClick());assert.ok(links().some(a=>a.props.href==='/contact?area=ha-dong'));assert.equal(next().props.disabled,true);
- await act(async()=>changeLanguage('vi'));assert.match(r.root.findByProps({role:'status'}).children.join(''),/Khu vực 9–12/);assert.ok(links().some(a=>a.props.href==='/contact?area=ha-dong'));
+ const control=next();await act(async()=>control.props.onClick());assert.equal(next(),control);assert.ok(links().some(a=>a.props.href==='/en/contact?area=cau-giay'));
+ await act(async()=>next().props.onClick());assert.ok(links().some(a=>a.props.href==='/en/contact?area=ha-dong'));assert.equal(next().props.disabled,true);
+ await act(async()=>changeLanguage('vi'));assert.match(r.root.findByProps({role:'status'}).children.join(''),/Khu vực 9–12/);assert.ok(links().some(a=>a.props.href==='/vi/contact?area=ha-dong'));
  await act(async()=>changeContent({...content,neighbourhoods:content.neighbourhoods.slice(0,4)}));assert.equal(links().length,1);assert.match(r.root.findByProps({role:'status'}).children.join(''),/Khu vực 5–5/);
 });

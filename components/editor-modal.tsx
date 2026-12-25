@@ -6,7 +6,7 @@ import { ListingCopyButton } from "./listing-copy-button";
 import { SitePreferences } from "./site-preferences";
 import { useOverlayExit } from "./motion-primitives/overlay-exit";
 import { useSite } from "./site-context";
-import { useStudioText } from "./use-studio-text";
+import { studioText } from "@/lib/studio-i18n";
 import { attachEditorWorkspace } from "../shared/editor-workspace/index.js";
 
 const COMPACT_EDITOR = "(max-width: 768px)";
@@ -15,7 +15,7 @@ const COMPACT_EDITOR = "(max-width: 768px)";
 export function EditorModal({ title, subtitle, close, children, workspaceKey = "content", closeDisabled = false, resizable = false, contentClassName = "", listingCode }: {
   title: string; subtitle: string; close: () => void; children: ReactNode; workspaceKey?: string; closeDisabled?: boolean; resizable?: boolean; contentClassName?: string; listingCode?: string | null;
 }) {
-  const text = useStudioText(), { language, sessionPhase, reconnect, t } = useSite();
+  const { language, sessionPhase, reconnect, t } = useSite(), text = (message: string) => studioText(message, language);
   const dock = useRef<HTMLDivElement>(null), overlay = useRef<HTMLDivElement>(null), languageRef = useRef(language), titleId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
   const listingDrawer = workspaceKey === "property";

@@ -1,11 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
+import {supabasePlatform} from './supabase-platform.fixture.mjs';
 test('private landlord intake, review and conversion enforce fresh database permissions',async t=>{
- const db=new PGlite();t.after(()=>db.close());await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema storage;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
- create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,created_at timestamptz default now());alter table storage.objects enable row level security;
- grant usage on schema auth,public,storage to anon,authenticated,service_role;grant select on storage.objects to service_role;alter default privileges in schema public grant all on tables to anon,authenticated;`);
+ const db=new PGlite();t.after(()=>db.close());await db.exec(`${supabasePlatform}
+  grant select on storage.objects to service_role;`);
  await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
  const ids={owner:'60000000-0000-4000-8000-000000000001',manager:'60000000-0000-4000-8000-000000000002',staff:'60000000-0000-4000-8000-000000000003',customer:'60000000-0000-4000-8000-000000000004'};
  for(const [name,id] of Object.entries(ids)){await db.query('insert into auth.users(id,email,email_confirmed_at)values($1,$2,now())',[id,name+'@gmail.com']);if(name!=='customer')await db.query('insert into team_members(user_id,email,display_name,role,bootstrap_owner) values($1,$2,$3,$4,$5)',[id,name+'@gmail.com',name,name==='staff'?'editor':name,name==='owner']);}

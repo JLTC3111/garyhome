@@ -1,6 +1,7 @@
 import { readJsonBody, BodyReadError } from "./request-body";
 import { publicSupabase } from "./server";
-import { assistanceInput, feedbackInput, validHelpDate } from "./submissions";
+import { assistanceInput, feedbackInput } from "./submission-input";
+import { validHelpDate } from "./submissions";
 import { savePublicIntake } from "./public-intake";
 
 // Best-effort instance limits supplement Postgres constraints and RLS.

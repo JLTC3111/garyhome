@@ -1,10 +1,12 @@
-import { applyPropertyOrder } from "./property-order.ts";
+import { applyPropertyOrder, newestFirst } from "./property-order.ts";
 import { isPublicRental } from "./rentals.ts";
 import type { Content, Property, PropertyOrderScope } from "./types";
 
 // Listing pages embed every home, and that HTML is downloaded again on each visit.
 // Keep each row to what its card shows. The other photos and the long text live in
 // separate files whose address changes with their content, so browsers can keep them.
+// Photos come in groups of about 10 KB, because most visitors look at one or two pages of homes.
+const PHOTO_GROUP = 24;
 export const LISTING_PARTS = ["photos", "text"] as const;
 export type ListingPart = (typeof LISTING_PARTS)[number];
 /** Studio also starts from "rows": every published listing with the fields Studio lists. No page names it. */
@@ -37,6 +39,12 @@ export function listingCard(property: Property): Property {
   return card;
 }
 
+/** Homes in the order they were published, so neighbours on a page share a file and a new home changes only the last one. */
+export function photoGroups(properties: Property[]): Property[][] {
+  const homes = properties.filter(row => row.images.length > 1).sort(newestFirst).reverse();
+  return Array.from({ length: Math.ceil(homes.length / PHOTO_GROUP) }, (_, i) => homes.slice(i * PHOTO_GROUP, (i + 1) * PHOTO_GROUP));
+}
+
 // The first cards on these pages open with their whole gallery. Later cards start with the cover.
 const openGalleries: Record<string, { scope: PropertyOrderScope; count: number } | undefined> = {
   "/": { scope: "home", count: 6 }, "/homes": { scope: "listings", count: 12 },
@@ -45,9 +53,13 @@ export function trimListings(content: Content, path: string): Content {
   const first = openGalleries[path];
   const open = new Set(first ? applyPropertyOrder(content.properties.filter(isPublicRental), content.propertyOrders?.[first.scope])
     .slice(0, first.count).map(property => property.id) : []);
+  const group = new Map(photoGroups(content.properties).flatMap((homes, i) => homes.map(home => [home.id, i] as const)));
   return { ...content, properties: content.properties.map(property => {
     const card = listingCard(property), count = property.images.length;
-    return count < 2 || open.has(property.id) ? card : { ...card, images: property.images.slice(0, 1), photo_count: count };
+    // Cards are sorted by the day a home was published and use neither of these.
+    if (property.published_at) card.created_at = card.updated_at = "";
+    return count < 2 || open.has(property.id) ? card
+      : { ...card, images: property.images.slice(0, 1), photo_count: count, photo_group: group.get(property.id) };
   }) };
 }
 

@@ -54,6 +54,11 @@ test('the folded card keeps its left panel in front and its right panel behind t
  }
  sheet.shape([0,0],[0,0]);assert.ok(Math.abs(position.getX(position.count-1)-position.getX(0)-sheet.total)<1e-6);
 });
+test('the gift glows at night, and only while it waits to be opened',()=>{
+ const glow=fs.readFileSync(new URL('../app/gift-offer.css',import.meta.url),'utf8').split('\n').filter(line=>/\.gift-box\S*::before/.test(line));
+ assert.equal(glow.length,2);assert.ok(glow.every(line=>line.startsWith('html[data-home-theme="dark"] ')));
+ assert.match(glow[0],/ \.gift-box::before\{[^}]*opacity:0;/);assert.match(glow[1],/ \.gift-box\[data-phase="closed"\]::before\{opacity:1\}/);
+});
 test('the contact button snows on hover and keyboard focus, and holds still for reduced motion',()=>{
  const css=fs.readFileSync(new URL('../app/gift-offer.css',import.meta.url),'utf8');
  assert.match(fs.readFileSync(new URL('../components/gift-offer.tsx',import.meta.url),'utf8'),/className="button gift-card-contact" href="\/contact"/);

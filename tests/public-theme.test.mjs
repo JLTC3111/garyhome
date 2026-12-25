@@ -13,9 +13,7 @@ const code = ts.transpileModule(fs.readFileSync(new URL('lib/public-theme.ts', r
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
 }).outputText;
 const loaded = { exports: {} };
-vm.runInThisContext('(function(exports,require,module){' + code + '\n})')(
-  loaded.exports, id => id === './localized-routes' ? localizedRoutes : { PUBLIC_LANDING_PATHS: publicPaths }, loaded
-);
+vm.runInThisContext('(function(exports){' + code + '\n})')(loaded.exports);
 const { PUBLIC_THEME_SCOPE_BOOTSTRAP, HOME_THEME_STORAGE_KEY, HOME_THEME_VALUES, isHomeThemePath } = loaded.exports;
 
 function publicScope(pathname) {
@@ -35,15 +33,16 @@ test('theme scope runs before hydration on every public page type in both langua
   }
 });
 
-test('customer routes share the home palette while staff, auth and API routes keep their own scope', () => {
-  for (const pathname of ['/account', '/account/', '/saved', '/saved/', '/enquiry', '/enquiry/']) {
+test('customer, sign-in and missing pages share the home palette while Studio and API routes keep their own scope', () => {
+  for (const pathname of ['/account', '/account/', '/saved', '/saved/', '/enquiry', '/enquiry/', '/cart', '/login',
+    '/auth/reset', '/auth/invite', '/auth/callback', '/homes/invalid_slug', '/unknown', '/en/unknown', '/admin-guide']) {
     assert.equal(publicScope(pathname), 'true', pathname);
     assert.equal(localizedRoutes.isPublicPagePath(pathname), false, 'the palette is independent of public routing');
   }
-  for (const pathname of ['/admin', '/en/admin', '/vi/admin', '/auth/reset', '/auth/invite', '/login', '/cart', '/api/config', '/homes/invalid_slug', '/unknown']) {
+  for (const pathname of ['/admin', '/admin/', '/en/admin', '/vi/admin', '/api/config']) {
     assert.equal(publicScope(pathname), 'false', pathname);
   }
-  assert.deepEqual(HOME_THEME_VALUES, ['light', 'dark', 'automatic']);
+  assert.deepEqual(HOME_THEME_VALUES, ['light', 'dark', 'automatic', 'device']);
   assert.equal(HOME_THEME_STORAGE_KEY, 'gary-home-theme');
 });
 
@@ -129,12 +128,15 @@ test('property-card photo arrows keep readable fills in both themes', () => {
 
 test('forest surfaces, secondary copy, sage actions and input outlines meet AA contrast', () => {
   for (const surface of ['home-background', 'home-surface', 'home-elevated']) {
-    for (const text of ['home-text', 'home-secondary', 'home-quiet', 'home-accent', 'home-copper']) {
+    for (const text of ['home-text', 'home-reading', 'home-secondary', 'home-quiet', 'home-accent', 'home-copper', 'home-gold']) {
       assert.ok(contrast(tokens[text], tokens[surface]) >= 4.5, `${text} on ${surface}`);
     }
   }
   assert.ok(contrast(tokens['home-action-ink'], tokens['home-accent']) >= 4.5);
+  for (const fill of ['home-gold', 'home-gold-hover']) assert.ok(contrast(tokens['home-action-ink'], tokens[fill]) >= 4.5, fill);
   assert.ok(contrast(tokens['home-field-border'], tokens['home-surface']) >= 3);
+  const outlines = ['home-border', 'home-control-border', 'home-field-border'].map(name => contrast(tokens[name], tokens['home-surface']));
+  assert.ok(outlines[0] < outlines[1] && outlines[1] < outlines[2], 'cards stay fainter than controls and fields');
   assert.ok(contrast(tokens['home-accent'], tokens['home-elevated']) >= 3, 'visible focus outline');
   assert.ok(contrast(tokens['home-menu-ink'], tokens['home-menu-hover']) >= 4.5, 'menu hover label');
   assert.ok(contrast(tokens['home-menu-ink'], tokens['home-menu-active']) >= 4.5, 'menu active label');
@@ -145,18 +147,19 @@ test('forest surfaces, secondary copy, sage actions and input outlines meet AA c
 
 test('customer dark surfaces and controls use the shared palette tokens', () => {
   const theme = postcss.parse(css);
-  const customer = theme.nodes.find(rule => rule.selector?.endsWith(':where(.account-entry, .account-page)'));
+  const customer = theme.nodes.find(rule => rule.selector?.endsWith(':where(.account-entry, .account-page, .portal-access, .password-reset-page)'));
   assert.match(customer?.selector, /data-home-public="true".*data-home-theme="dark"/);
   function assertToken(selector, property, token) {
     assert.ok(customer.nodes.some(rule => rule.selector?.includes(selector)
       && rule.nodes.some(node => node.prop === property && node.value === `var(--${token})`)), selector);
   }
-  for (const selector of ['.account-auth-card', '.account-sidebar', '.account-details-form', '.account-enquiry', '.help-guide-card']) {
+  for (const selector of ['.account-auth-card', '.password-access-card', '.portal-customer', '.account-sidebar', '.account-details-form', '.account-enquiry', '.help-guide-card', '.help-media-dialog']) {
     assertToken(selector, 'background-color', 'home-surface');
     assertToken(selector, 'color', 'home-text');
   }
   assertToken('.account-details-form input[readonly]', 'background-color', 'home-elevated');
   assertToken('.portal-switcher-customer.active', 'color', 'home-action-ink');
+  assertToken('.portal-switcher-staff.active', 'background-color', 'home-staff');
   assertToken('.selection-background', 'background-color', 'home-elevated');
 });
 
@@ -169,7 +172,7 @@ test('Studio action, focus and field colors meet contrast targets in both themes
     return Object.fromEntries(rule.nodes.filter(node => node.type === 'decl' && node.prop.startsWith('--')).map(node => [node.prop.slice(2), node.value]));
   };
   const light = declarations('html:has(.admin-shell)', 'light');
-  const dark = { ...tokens, ...light, ...declarations('html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate, .page-loading)', 'dark') };
+  const dark = { ...tokens, ...light, ...declarations('html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .admin-auth, .session-gate, .page-loading)', 'dark') };
   for (const [palette, surfaces] of [[light, ['#fff', '#f5f6f0', '#edf2e5']], [dark, ['home-background', 'home-surface', 'home-elevated'].map(name => tokens[name])]]) {
     const color = name => {
       const value = palette[name];
@@ -185,6 +188,71 @@ test('Studio action, focus and field colors meet contrast targets in both themes
       assert.ok(contrast(color('studio-control-border'), surface) >= 3, `control border on ${surface}`);
     }
   }
+});
+
+const publicDark = 'html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"]';
+const stylesheet = name => postcss.parse(fs.readFileSync(new URL('app/' + name, root), 'utf8'));
+const studioDarkRules = stylesheet('studio-theme.css').nodes.find(node => node.selector?.includes(':has(.admin-shell, .admin-auth,')).nodes;
+function readColor(rule, property) {
+  const value = rule.nodes.find(node => node.prop === property || property === 'background' && node.prop === 'background-color').value;
+  return tokens[/^var\(--([\w-]+)\)$/.exec(value)?.[1]] ?? value;
+}
+
+test('status labels stay distinct and readable in light, on the site at night and in Studio', () => {
+  const groups = [['published', 'scheduled'], ['draft', 'new'], ['contacted'], ['archived', 'closed']];
+  const scopes = {
+    light: stylesheet('globals.css').nodes.filter(node => node.selector?.startsWith('.status-')),
+    site: postcss.parse(css).nodes.filter(node => node.selector?.startsWith(publicDark + ' .status-badge')),
+    Studio: studioDarkRules.filter(node => node.selector?.startsWith('& .status-badge'))
+  };
+  for (const [scope, rules] of Object.entries(scopes)) {
+    const fills = groups.map(statuses => {
+      const rule = rules.find(node => statuses.every(status => node.selector.includes('.status-' + status)));
+      assert.ok(rule, `${scope}: ${statuses}`);
+      const fill = readColor(rule, 'background');
+      assert.ok(contrast(readColor(rule, 'color'), fill) >= 4.5, `${scope}: ${statuses}`);
+      return fill;
+    });
+    assert.equal(new Set(fills).size, groups.length, `${scope} tells the statuses apart`);
+  }
+});
+
+test('notices, map captions, categories and form errors keep readable colors at night', () => {
+  const theme = postcss.parse(css);
+  const site = part => theme.nodes.find(node => node.selector === `${publicDark} ${part}`);
+  const studio = part => studioDarkRules.find(node => node.selector?.includes(part));
+  const banners = ':where(.preview-banner,.service-banner,.session-banner)';
+  const notice = site(banners);
+  assert.ok(contrast(readColor(notice, 'color'), readColor(notice, 'background')) >= 4.5);
+  assert.equal(readColor(site(banners + '>button'), 'color'), 'inherit', 'Reconnect uses the notice color');
+  for (const banner of ['.preview-banner', '.service-banner', '.session-banner']) {
+    assert.equal(readColor(studio(banner), 'background'), 'var(--studio-warning-surface)');
+  }
+  const map = readColor(site('.property-map'), 'background');
+  for (const text of ['home-secondary', 'home-accent']) assert.ok(contrast(tokens[text], map) >= 4.5, `${text} on the map panel`);
+  assert.ok(contrast(readColor(site('.property-map-precision'), 'color'), map) >= 4.5);
+  assert.ok(contrast(readColor(site('.news-meta>span'), 'color'), tokens['home-surface']) >= 4.5);
+  for (const rule of [site('.field-validation-error'), studio('.field-validation-error')]) {
+    for (const surface of ['home-background', 'home-surface', 'home-elevated']) {
+      assert.ok(contrast(readColor(rule, 'color'), tokens[surface]) >= 4.5, `form error on ${surface}`);
+    }
+  }
+  const stars = stylesheet('customer-experience.css').nodes.find(node => node.selector?.includes('data-home-theme="dark"') && node.selector.includes('.feedback-rating'));
+  assert.ok(contrast(readColor(stars, '--feedback-rating-gold'), tokens['home-surface']) > contrast('#8a8f82', tokens['home-surface']), 'chosen stars outshine empty ones');
+});
+
+test('Studio secondary buttons are outlines and its sign-in page has readable actions at night', () => {
+  const rule = selector => studioDarkRules.find(node => node.selector === selector);
+  const outline = rule('& .button-outline:where(:not(.button-danger-outline))');
+  assert.equal(readColor(outline, 'background'), 'transparent');
+  assert.equal(readColor(outline, 'color'), 'var(--ink)');
+  const primary = rule('& .admin-auth .button:where(:not(.button-outline))');
+  assert.equal(readColor(primary, 'background'), 'var(--studio-action)');
+  assert.equal(readColor(primary, 'color'), 'var(--studio-on-action)');
+  const tab = rule('& .portal-switcher > a.portal-switcher-staff.active');
+  assert.equal(readColor(tab, 'color'), 'var(--navy-blue)');
+  assert.ok(contrast('#1c3342', readColor(tab, 'background')) >= 4.5);
+  assert.ok(contrast(readColor(rule('& .admin-login > .eyebrow'), 'color'), tokens['home-background']) >= 4.5);
 });
 
 test('search fields share light input tokens and keep readable text', () => {
@@ -207,7 +275,11 @@ test('search fields share light input tokens and keep readable text', () => {
   assert.equal(value('focus-shadow'), 'inset 0 0 0 1px var(--home-input-border-focus)');
   assert.equal(value('ring-focus'), '0 0 0 2px var(--home-input-border-focus)');
   const dark = theme.nodes.find(node => node.selector === 'html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"]');
-  assert.equal(dark.nodes.find(node => node.prop === '--home-input-fill').value, 'var(--home-surface)');
+  for (const state of ['fill', 'fill-hover', 'fill-focus']) assert.equal(readColor(dark, `--home-input-${state}`), tokens['home-field'], state);
+  for (const text of ['home-text', 'home-secondary', 'home-quiet']) assert.ok(contrast(tokens[text], tokens['home-field']) >= 4.5, `${text} in a field`);
+  assert.ok(luminance(tokens['home-field']) < luminance(tokens['home-surface']), 'fields sit below the card around them');
+  assert.ok(contrast(tokens['home-field-border'], tokens['home-field']) >= 3);
+  assert.ok(contrast(readColor(dark, '--home-input-border-hover'), tokens['home-field']) > contrast(tokens['home-field-border'], tokens['home-field']), 'the edge brightens on hover');
   assert.equal(dark.nodes.find(node => node.prop === '--home-input-focus-shadow').value, 'none');
   const uses = selector => theme.nodes.some(node => node.type === 'rule' && node.selector.includes(selector)
     && node.nodes.some(child => String(child.value).includes('var(--home-input-')));
@@ -234,10 +306,40 @@ test('search fields share light input tokens and keep readable text', () => {
   const keywordField = search.nodes.find(node => node.selector === '.rental-keyword-field');
   assert.equal(keywordField.nodes.find(node => node.prop === '--search-field-start').value, '3rem');
   const studio = postcss.parse(fs.readFileSync(new URL('app/studio-theme.css', root), 'utf8'));
-  const studioDark = studio.nodes.find(node => node.selector === 'html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate, .page-loading)');
+  const studioDark = studio.nodes.find(node => node.selector === 'html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .admin-auth, .session-gate, .page-loading)');
   assert.equal(studioDark.nodes.find(node => node.prop === '--home-input-fill').value, 'var(--paper)');
   assert.equal(studioDark.nodes.find(node => node.prop === '--home-input-focus-shadow').value, 'none');
   assert.equal(studioDark.nodes.find(node => node.prop === '--home-input-ring').value, '0 0 0 1px var(--home-field-border)');
+});
+
+test('photos and maps rest just below full brightness at night, and never in the full-screen gallery', () => {
+  const rules = postcss.parse(css).nodes, opacity = rule => Number(rule.nodes.find(node => node.prop === 'opacity').value);
+  const photos = rules.find(node => node.selector?.startsWith(publicDark) && node.nodes.some(child => child.selector === '& img'));
+  const [rest, clear] = ['& img', '&:is('].map(part => photos.nodes.find(child => child.selector?.startsWith(part)));
+  assert.ok(opacity(rest) >= .85 && opacity(rest) < 1);
+  assert.equal(opacity(clear), 1);
+  for (const state of [':hover', ':focus-visible', '[aria-pressed=true]', '[aria-current=true]']) assert.ok(clear.selector.includes(state), state);
+  for (const photo of ['.property-image', '.rental-gallery-main', '.news-card']) assert.ok(photos.selector.includes(photo), photo);
+  assert.doesNotMatch(photos.selector, /lightbox|embla|hero-photo/, 'full-screen photos and the evening photo keep their brightness');
+  const map = part => rules.find(node => node.selector === `${publicDark} .property-map${part}`);
+  assert.ok(opacity(map('>iframe')) < 1);
+  assert.equal(opacity(map(':hover>iframe')), 1);
+});
+
+test('at night the logo has no box, and open windows and menus stand out from the cards behind them', () => {
+  const rule = (file, selector) => stylesheet(file).nodes.find(node => node.selector === `html[data-home-theme="dark"] ${selector}`);
+  assert.equal(readColor(rule('rental.css', '.rental-brand img'), 'background'), 'none', 'on the site and in Studio');
+  const chat = readColor(rule('contact-widget.css', '.home-live-chat'), 'background');
+  const reply = readColor(rule('contact-widget.css', '.home-live-chat .chat-messages'), '--other');
+  const feedback = readColor(rule('feedback-widget.css', '.feedback-widget'), '--feedback-surface');
+  for (const panel of [chat, feedback]) {
+    assert.ok(luminance(panel) > luminance(tokens['home-surface']), 'one shade above the cards');
+    assert.notEqual(panel, tokens['home-field']);
+  }
+  assert.notEqual(reply, chat, 'replies show as bubbles');
+  assert.ok(contrast(tokens['home-text'], reply) >= 4.5);
+  const site = part => postcss.parse(css).nodes.findLast(node => node.selector?.startsWith(publicDark) && node.selector.includes(part));
+  assert.notEqual(readColor(site(' .site-select-popup'), 'background'), readColor(site('.site-select-option[data-highlighted]'), 'background'), 'the highlighted option shows');
 });
 
 test('dark styles preserve image color and the supplied evening asset is an unmodified copy', () => {

@@ -1,7 +1,8 @@
 /* Hanoi After Dark. Studio shares the palette tokens with the public site. */
 .home-hero-photo-dark{display:none}
 .contact-widget-night-art{display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.home-theme-hint{font-size:10px;line-height:1.7;color:var(--muted);margin-top:10px}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
+.home-theme-hint{font-size:11px;line-height:1.7;color:var(--muted);margin-top:10px}
 html[data-home-public="true"][data-home-theme="light"]{color-scheme:light}
 html[data-home-public="true"]{
   --home-carousel-arrow-bg:#ffffff;
@@ -18,16 +19,36 @@ html[data-home-public="true"]{
   --home-surface:#203027;
   --home-elevated:#2e4034;
   --home-text:#f4f0e6;
+  --home-reading:#e6e1d3;
   --home-secondary:#b9c7b6;
   --home-quiet:#a9b8a5;
   --home-accent:#c7d6b6;
   --home-copper:#c9a588;
-  --home-border:#53654f;
+  /* Lantern gold is kept for prices and the main action. */
+  --home-gold:#e8be73;
+  --home-gold-hover:#f3d08f;
+  /* Outlines, faintest first: cards and dividers, small controls, fields and buttons. */
+  --home-border:#3f5044;
+  --home-control-border:#53654f;
   --home-field-border:#7a8e70;
+  /* Fields sit a little below the card around them, and their edge brightens on hover. */
+  --home-field:#17231c;
   --home-action-ink:#16261a;
   --home-action-hover:#d9e3cb;
   --home-danger:#f4b9a8;
   --home-danger-surface:#3a2724;
+  --home-warning:#e9c796;
+  --home-warning-surface:#3e3226;
+  --home-staff:#b9d2de;
+  /* Status labels: live, waiting for someone, in progress, finished. */
+  --home-live:#a8d8a4;
+  --home-live-surface:#24402c;
+  --home-waiting:#f0c880;
+  --home-waiting-surface:#40341c;
+  --home-active:#a9c8e8;
+  --home-active-surface:#223648;
+  --home-finished:#c3c8be;
+  --home-finished-surface:#313b35;
   --home-menu-hover:#344b3b;
   --home-menu-ink:#f4f6ef;
   --home-menu-active:#405a47;
@@ -54,11 +75,11 @@ html[data-home-public="true"]{
 
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"]{
   color-scheme:dark;
-  --home-input-fill:var(--home-surface);
+  --home-input-fill:var(--home-field);
   --home-input-border:var(--home-field-border);
-  --home-input-fill-hover:var(--home-surface);
-  --home-input-border-hover:var(--home-field-border);
-  --home-input-fill-focus:var(--home-surface);
+  --home-input-fill-hover:var(--home-field);
+  --home-input-border-hover:var(--home-quiet);
+  --home-input-fill-focus:var(--home-field);
   --home-input-border-focus:var(--home-field-border);
   --home-input-ink:var(--home-text);
   --home-input-placeholder:var(--home-quiet);
@@ -94,14 +115,16 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] body{background:var(--home-background);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(h1,h2,h3,h4,strong,a,button,dd){color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(p,small,dt,figcaption,.muted,.breadcrumbs,.about-breadcrumb,.property-address,.property-specs,.property-kicker,.rental-term-note,.field-help,.field-optional,.form-fineprint,.article-date,.news-meta,.service-number,.guide-card-top,.district-page-status,.rental-id>span,.listing-author-person small,.price small){color:var(--home-secondary)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.eyebrow,.text-link,.hero-location,.hero-headline-accent,.rental-search-heading h2,.rental-card-bottom .price strong,.vinhomes-rent,.rental-facilities svg,.service-title>svg,.landlord-steps>section>svg,.commercial-consultancy-grid>article>svg,.home-theme-hint){color:var(--home-accent)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.eyebrow,.text-link,.hero-location,.hero-headline-accent,.rental-search-heading h2,.rental-facilities svg,.service-title>svg,.landlord-steps>section>svg,.commercial-consultancy-grid>article>svg,.home-theme-hint){color:var(--home-accent)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.price strong:not(.price-request),.vinhomes-rent){color:var(--home-gold)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-description,.intro-text,.hero-copy>p,.feedback-intro>p,:is(.page-intro,.neighbourhood-guides,.service-directory,.landlord-steps,.legal-page,.feedback-review,.vinhomes-project) p:not(.muted,.small),:is(.commercial-consultancy,.rental-guide-article>section,.help-written) :is(p,li)){color:var(--home-reading)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(section,article,aside,fieldset,details,hr,li,table,td,th){border-color:var(--home-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(a,button,summary,input,select,textarea):focus-visible{outline-color:var(--home-accent)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(a:not(.button):not(.header-account-links a):hover,.text-link:hover,.rental-site-header .main-nav>a.header-feedback:hover){color:var(--home-copper)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-header,.rental-site-header .top-strip,.rental-site-header .header-nav,.rental-site-header .main-nav){background:var(--home-header);border-color:var(--home-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-site-header .main-nav>a,.district-navigation>button,.about-navigation>button,.rental-band-contact>.top-strip-phone,.favourites-trigger,.rental-brand .brand-tagline,.rental-site-header .top-strip-actions>.staff-login-link,.rental-site-header .top-strip-actions>.customer-login-link){color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-band-contact>.top-strip-phone svg,.hero-location svg,.hero-note>svg,.rental-area-card svg){color:var(--home-copper)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.back-navigation,.favourites-trigger>strong,.site-preferences-trigger){border-color:var(--home-border);background:var(--home-surface);color:var(--home-accent)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.back-navigation,.favourites-trigger>strong,.site-preferences-trigger){border-color:var(--home-control-border);background:var(--home-surface);color:var(--home-accent)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-preferences-trigger:hover,.site-preferences-trigger[aria-expanded=true],.back-navigation:hover,.icon-button:hover,.district-dropdown>a:hover,.about-dropdown>a:hover,.about-dropdown>a:focus-visible){background:var(--home-elevated);color:var(--home-text);border-color:var(--home-field-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.district-dropdown,.about-dropdown,.favourites-panel,.site-preferences-panel){background:var(--home-surface);color:var(--home-text);border-color:var(--home-border);box-shadow:var(--home-shadow)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.about-dropdown>a,.favourites-panel li small,.rental-site-header .mobile-nav-portals>.staff-login-link){color:var(--home-secondary)}
@@ -117,9 +140,16 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .home-hero-photo-light{display:none}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .home-hero-photo-dark{display:block}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.restored-hero .hero-copy h1,.hero-note strong){color:var(--home-text)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.hero-copy>p,.restored-hero .hero-collection,.hero-note>span:nth-child(2)){color:var(--home-secondary)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.restored-hero .hero-collection,.hero-note>span:nth-child(2)){color:var(--home-secondary)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.hero-note,.hero-photo-label){background:var(--home-surface);border-color:var(--home-border);color:var(--home-text);box-shadow:var(--home-shadow)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .restored-hero .hero-note-icon{background:var(--home-elevated);color:var(--home-accent)}
+
+/* Photos rest just below full brightness and clear when pointed at. The full-screen gallery is never dimmed. */
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.property-image,.bounce-card-link,.vinhomes-card-cover,.activity-photo-grid figure,.rental-gallery-main,.rental-gallery-side button,.rental-inline-thumbs>button,.about-section-hero,.news-card,.neighbourhood-card,.rental-area-card,.account-welcome-photo){
+  & img{opacity:.9;transition:opacity .3s,filter .2s,transform .55s cubic-bezier(.22,1,.36,1)}
+  &:is(:hover,:focus-visible,[aria-pressed=true],[aria-current=true]) img{opacity:1}
+}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .vinhomes-card-cover{background:var(--home-elevated)}
 
 /* Residential surfaces. Existing geometry, spacing and responsive grids stay. */
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.catalogue-filters,.rental-property-card,.rental-area-card,.rental-info-panel,.listing-author-card,.contact-form-card,.landlord-form-card,.submission-panel,.feedback-review,.news-card,.vinhomes-card,.vinhomes-project-facts,.commercial-consultancy-grid>article,.property-order-tools,.comparison-panel,.compare-tray,.contact-widget-single,.viewing-card){background:var(--home-surface);border-color:var(--home-border);color:var(--home-text)}
@@ -128,20 +158,41 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-property-card .property-badges>span,.rental-property-card .property-badges>.property-code,.rental-property-card .save-button,.rental-gallery-count,.detail-gallery .gallery-all,.save-button,.compare-button,.category-tabs button,.activity-tabs>button,.active-filters button,.rental-catalogue .active-filters button,.district-pagination button){background:var(--home-elevated);border-color:var(--home-field-border);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-property-card .save-button.is-saved,.compare-button.is-compared,.category-tabs button.selected,.activity-tabs>button[aria-pressed=true],.district-pagination button[aria-current=page],.catalogue-filters .filter-toggle.selected){background:var(--home-accent);border-color:var(--home-accent);color:var(--home-action-ink)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.property-hotline-icon,.author-channels>a,.rental-viewing-form,.assistance-report){background:var(--home-elevated);color:var(--home-text);border-color:var(--home-border)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-viewing-form>p,.rental-viewing-form .field-optional,.rental-viewing-form .form-fineprint,.rental-viewing-form .enquiry-form label,.listing-author-card>p,.author-hotline,.rental-guide-article li,.commercial-consultancy li){color:var(--home-secondary)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-facts,.rental-facts>div,.rental-amenities-filter,.search-tabs,.footer-accordion,.landlord-file-list>li,.rental-inline-thumbs>button,.property-order-editor .icon-button){border-color:var(--home-border)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-viewing-form>p,.rental-viewing-form .field-optional,.rental-viewing-form .form-fineprint,.rental-viewing-form .enquiry-form label,.listing-author-card>p,.author-hotline){color:var(--home-secondary)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-card-bottom,.rental-facts,.rental-facts>div,.rental-amenities-filter,.search-tabs,.footer-accordion,.landlord-file-list>li,.rental-inline-thumbs>button,.author-email,.feedback-screenshots){border-color:var(--home-border)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.author-channels>a,.property-order-editor .icon-button){border-color:var(--home-control-border)}
 
 /* Fields and top-layer select popups inherit the same semantic palette. */
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select,.site-select-trigger,.site-select-popup,.keyword-field){background:var(--home-surface);color:var(--home-text);border-color:var(--home-field-border)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select,.site-select-trigger,.site-select-popup,.keyword-field){background:var(--home-input-fill);color:var(--home-text);border-color:var(--home-field-border)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(input,textarea,select,.site-select-trigger,.keyword-field,.chat-prompt):where(:hover:not(:disabled,:focus-visible,[aria-invalid=true])){border-color:var(--home-input-border-hover)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .site-select-popup{background:var(--home-surface)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(input,textarea)::placeholder{color:var(--home-quiet);opacity:1}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(input[type=checkbox],input[type=radio]){accent-color:var(--home-accent)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-select-trigger:hover,.site-select-option[data-highlighted],.landlord-form .landlord-upload){background:var(--home-elevated);border-color:var(--home-field-border);color:var(--home-text)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-select-option[data-highlighted],.landlord-form .landlord-upload){background:var(--home-elevated);border-color:var(--home-field-border);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-select-option[data-selected],.site-select-indicator,.site-select-chevron,.landlord-form legend){color:var(--home-accent)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .form-error{background:var(--home-danger-surface);color:var(--home-danger);border-color:var(--home-danger)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .field-validation-error{color:var(--home-danger)}
+
+/* Service notices, status labels and the listing map. */
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.preview-banner,.service-banner,.session-banner){background:var(--home-warning-surface);border-color:var(--home-warning);color:var(--home-warning)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.preview-banner,.service-banner,.session-banner)>button{color:inherit}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .status-badge{background:var(--home-elevated);color:var(--home-secondary)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .status-badge:is(.status-published,.status-scheduled){background:var(--home-live-surface);color:var(--home-live)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .status-badge:is(.status-draft,.status-new){background:var(--home-waiting-surface);color:var(--home-waiting)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .status-badge.status-contacted{background:var(--home-active-surface);color:var(--home-active)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .status-badge:is(.status-archived,.status-closed){background:var(--home-finished-surface);color:var(--home-finished)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .property-map{background:var(--home-elevated);border-color:var(--home-border)}
+/* The white map lets some of the green behind it through, and clears when pointed at. */
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .property-map>iframe{background:var(--home-background);opacity:.78;transition:opacity .3s}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .property-map:hover>iframe{opacity:1}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .property-map-precision{color:var(--home-accent)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .news-meta>span{color:var(--home-copper)}
 
 /* Primary, quiet and brand-recognizable actions, with AA text contrast. */
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button,.rental-viewing-form .button,.assistance-report .customer-submission-form .button,.property-hotline,.rental-detail-actions>.rental-send-us,.mobile-contact-toggle,.skip-link){background:var(--home-accent);border-color:var(--home-accent);color:var(--home-action-ink)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button:hover,.property-hotline:hover,.rental-detail-actions>.rental-send-us:hover,.mobile-contact-toggle:hover,.rental-viewing-form .button:hover){background:var(--home-action-hover);border-color:var(--home-action-hover);color:var(--home-action-ink)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button,.rental-viewing-form .button,.assistance-report .customer-submission-form .button,.property-hotline,.rental-detail-actions>.rental-send-us){background:var(--home-gold);border-color:var(--home-gold);color:var(--home-action-ink)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button:hover,.property-hotline:hover,.rental-detail-actions>.rental-send-us:hover,.rental-viewing-form .button:hover){background:var(--home-gold-hover);border-color:var(--home-gold-hover);color:var(--home-action-ink)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.mobile-contact-toggle,.skip-link){background:var(--home-accent);border-color:var(--home-accent);color:var(--home-action-ink)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.mobile-contact-toggle:hover){background:var(--home-action-hover);border-color:var(--home-action-hover)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .property-hotline strong{color:var(--home-action-ink)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button-outline,.button.shiny-button){background:transparent;border-color:var(--home-accent);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button-outline:hover,.button.shiny-button:hover){background:var(--home-elevated);border-color:var(--home-accent);color:var(--home-text)}
@@ -173,51 +224,58 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .comparison-panel{box-shadow:0 0 0 100vmax var(--home-scrim)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-lightbox,.photo-dialog){background:var(--home-background);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-lightbox,.photo-dialog)::backdrop{background:var(--home-scrim)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-preferences-options,.currency-switcher){--segment-track:var(--home-background);--segment-thumb:var(--home-elevated);--segment-text:var(--home-secondary);--segment-active-text:var(--home-text);--segment-border:var(--home-border)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-preferences-options,.currency-switcher){--segment-track:var(--home-background);--segment-thumb:var(--home-elevated);--segment-text:var(--home-secondary);--segment-active-text:var(--home-text);--segment-border:var(--home-control-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .toast{background:var(--home-elevated);color:var(--home-text);border:1px solid var(--home-border)}
 
-/* The customer workspace uses the same surfaces and controls as the website. */
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.account-entry, .account-page) {
-  & :where(.account-auth-card, .account-sidebar, .account-details-form, .account-enquiry, .account-stats > button,
-    .portal-switcher, .help-search, .help-guide-card, .help-article, .help-file-row, .help-file) {
+/* The team's note stands out from the card around it, and from the lighter chat window. */
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.account-team-update){background:var(--home-elevated)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .home-live-chat .account-team-update{background:var(--home-surface)}
+
+/* Customer and sign-in pages use the same surfaces and controls as the website. */
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.account-entry, .account-page, .portal-access, .password-reset-page) {
+  & :where(.account-auth-card, .password-access-card, .portal-customer, .account-sidebar, .account-details-form, .account-enquiry, .account-stats > button,
+    .portal-switcher, .help-search, .help-guide-card, .help-article, .help-file-row, .help-file, .help-media-dialog) {
     background-color: var(--home-surface);
     border-color: var(--home-border);
     color: var(--home-text);
   }
   & :where(.account-plan-card, .account-import, .account-empty, .account-appointment, .account-team-update,
-    .help-intro, .help-empty, .help-quick-start, .account-sidebar .selection-background,
+    .help-intro, .help-empty, .help-quick-start, .help-media-dialog > header, .account-sidebar .selection-background,
     .account-sidebar nav > button:hover, .account-stats > button:hover, .portal-switcher > a:hover,
-    .help-guide-card:hover, .help-file:hover, .help-quick-start:hover, .account-enquiry .status-badge) {
+    .help-guide-card:hover, .help-file:hover, .help-quick-start:hover) {
     background-color: var(--home-elevated);
     border-color: var(--home-border);
   }
   & :where(.account-stats > button:hover, .help-guide-card:hover, .help-file:hover, .help-quick-start:hover) {
     border-color: var(--home-field-border);
   }
-  & :where(.account-person .avatar, .account-auth-icon, .account-empty > span, .help-intro-icon) {
+  & :where(.account-person .avatar, .account-auth-icon, .password-access-icon, .portal-customer .portal-access-icon, .account-empty > span, .help-intro-icon) {
     background-color: var(--home-elevated);
     color: var(--home-accent);
   }
+  & .help-intro-icon { background-color: var(--home-surface); }
   & :where(.account-benefits, .account-enquiry-message, .account-team-link, .account-sidebar nav > button,
     .account-sidebar-bottom > a, .account-sidebar-bottom > button, .portal-switcher > a,
     .help-card-bottom, .help-file small, .help-file-row small, .help-intro p, .help-guide-card > p,
-    .help-quick-start small, .help-empty, .help-attachments > p, .account-enquiry .status-badge) {
+    .help-quick-start small, .help-empty, .help-attachments > p) {
     color: var(--home-secondary);
   }
   & :where(.account-plan-card > svg, .account-stats > button > svg, .account-sidebar nav > button.selected,
-    .help-card-top, .account-enquiry .status-scheduled) {
+    .help-card-top) {
     color: var(--home-accent);
   }
-  & :where(.account-enquiry .status-new, .portal-switcher > a:hover) { color: var(--home-copper); }
+  & :where(.portal-switcher > a:hover) { color: var(--home-copper); }
   & .portal-switcher > a.portal-switcher-customer.active {
     background-color: var(--home-accent);
     color: var(--home-action-ink);
   }
+  & .portal-switcher > a.portal-switcher-staff.active { background-color: var(--home-staff); color: var(--navy-blue); }
   & .account-details-form input[readonly] {
     background-color: var(--home-elevated);
     color: var(--home-secondary);
   }
-  & :where(.help-attachments, .help-card-bottom) { border-color: var(--home-border); }
+  & :where(.help-attachments, .help-card-bottom, .help-media-dialog > footer, .help-media-stage iframe) { border-color: var(--home-border); }
+  & .help-media-stage iframe { background-color: var(--home-surface); }
 }
 
 /* Photo-arrow colors sit above the dark button bridge. Size and position stay in rental.css. */

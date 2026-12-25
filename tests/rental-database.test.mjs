@@ -2,19 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { supabasePlatform } from './supabase-platform.fixture.mjs';
 
 test('the fresh-project setup includes every rental schema item and public source seed',async t=>{
  const db=new PGlite();t.after(()=>db.close());
- await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema storage;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
- create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,created_at timestamptz default now());
- alter table storage.objects enable row level security;grant usage on schema auth,public,storage to anon,authenticated;
- alter default privileges in schema public grant all on tables to anon,authenticated;`);
+ await db.exec(supabasePlatform);
  await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
  assert.equal((await db.query('select count(*)::int as count from public.neighbourhoods')).rows[0].count,11,'fresh setup includes the complete district catalogue');
- await db.exec('set role anon');const properties=(await db.query('select id,listing_code,author_id,price_max from public.properties')).rows;assert.equal(properties.length,15);assert.ok(properties.every(p=>p.price_max===null));
+ await db.exec('set role anon');await assert.rejects(db.query('select id from public.properties'),error=>error.code==='42501','visitors read listings through the public view only');
+ const properties=(await db.query('select id,listing_code,author_id,price_max from public.home_public_properties')).rows;assert.equal(properties.length,15);assert.ok(properties.every(p=>p.price_max===null));
  assert.equal((await db.query('select id from public.listing_authors')).rows.length,1);
  assert.equal((await db.query('select id from public.site_activities')).rows.length,18);
  assert.equal((await db.query("select image_url from public.site_activities where category='team'")).rows[0].image_url,'/images/ourteam/gary-home-team.png');

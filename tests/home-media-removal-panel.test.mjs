@@ -430,7 +430,7 @@ const styles = (tree, selector) => Object.fromEntries(tree.nodes.find(node => no
 function palette(theme) {
   const tokens = {...styles(globals, ':root'), ...styles(publicTheme, ':root'), ...styles(studio, 'html:has(.admin-shell)'), ...styles(actions, ':root')};
   if (theme === 'dark') Object.assign(tokens, styles(studio,
-    'html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .session-gate, .page-loading)'),styles(actions,'html[data-home-theme="dark"]'));
+    'html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .admin-auth, .session-gate, .page-loading)'),styles(actions,'html[data-home-theme="dark"]'));
   const resolve = value => /^var\((--[\w-]+)\)$/.test(value) ? resolve(tokens[value.slice(4, -1)]) : value;
   return resolve;
 }
@@ -480,11 +480,16 @@ for (const theme of ['light', 'dark']) {
     assert.equal(styles(panelCss,'.storage-media-navigation [data-media-page="inventory_page"][aria-pressed="true"] > span')['text-decoration'],'underline');
     verify('Referenced Unused button',referencedUnused['--action-ink'],referencedUnused['--action-fill'],4.5);
     verify('Referenced Unused hover',referencedUnused['--action-hover-ink'],referencedUnused['--action-hover'],4.5);
-    verify('Storage scan button','var(--action-white)',scan['--action-fill'],4.5);
-    verify('Storage scan hover','var(--action-white)',scan['--action-hover'],4.5);
+    verify('Storage scan button','var(--action-on-fill)',scan['--action-fill'],4.5);
+    verify('Storage scan hover','var(--action-on-fill)',scan['--action-hover'],4.5);
     verify('Progress fill and track', fill.background, track.background, 3);
     verify('Warning button', 'var(--action-archive-ink)', 'var(--action-archive-tint)', 4.5);
-    verify('Destructive button', 'var(--action-white)', 'var(--action-red)', 4.5);
+    verify('Destructive button', 'var(--action-on-fill)', 'var(--action-red)', 4.5);
+    for (const color of ['green', 'blue', 'teal', 'red']) {
+      verify(`${color} button`, 'var(--action-on-fill)', `var(--action-${color})`, 4.5);
+      verify(`${color} hover`, 'var(--action-on-fill)', `var(--action-${color}-hover)`, 4.5);
+      verify(`${color} button against its panel`, `var(--action-${color})`, panel.background, 3);
+    }
     for(const state of ['loading','paused','failed','disabled']){
       const stateFill=styles(panelCss, `.storage-media-meter[data-progress-state="${state}"] .storage-removal-progress__fill`);
       verify(`${state} progress`, stateFill.background, track.background, 3);

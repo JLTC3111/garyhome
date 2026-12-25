@@ -11,8 +11,8 @@ import sharp from 'sharp';
 import ts from 'typescript';
 import {createClient} from '@supabase/supabase-js';
 import {areaPhotograph} from '../lib/areas.ts';
-import {LISTING_CARD_COLUMNS,listingCard,listingPartUrl,readListingPartUrl} from '../lib/listing-parts.ts';
-import {listingPageContent,listingPartFile} from '../lib/listing-part-files.ts';
+import {LISTING_CARD_COLUMNS,listingCard,listingPartUrl,photoGroups,readListingPartUrl} from '../lib/listing-parts.ts';
+import {listingPageContent,listingPartFile,photoGroupFiles} from '../lib/listing-part-files.ts';
 import {readPublishedContent} from '../lib/public-content.ts';
 
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url),h=React.createElement;
@@ -86,8 +86,9 @@ test('listing pages keep every card complete and move long text and later galler
   for(const row of result.properties){
    const original=homes.find(home=>home.id===row.id);
    assert.equal(row.images[0],original.images[0]);assert.equal(row.card_only,true);
-   if(row.images.length===1)assert.equal(row.photo_count,3);
-   for(const field of LISTING_CARD_COLUMNS.split(',').filter(field=>field!=='images'))assert.deepEqual(row[field],original[field],field);
+   if(row.images.length===1){assert.equal(row.photo_count,3);assert.equal(row.photo_group,0);}
+   for(const field of LISTING_CARD_COLUMNS.split(',').filter(field=>!['images','created_at','updated_at'].includes(field)))assert.deepEqual(row[field],original[field],field);
+   assert.equal(row.created_at+row.updated_at,'','cards are sorted by the day they were published');
   }
   assert.doesNotMatch(JSON.stringify(result),/Long description|Mô tả dài|observatory|Map 1|source\.example|video/);
  }
@@ -97,15 +98,27 @@ test('listing pages keep every card complete and move long text and later galler
 test('a page names the exact files behind it, and an edit changes only the file it affects',async()=>{
  const versions=async rows=>{
   const content=await readPublishedContent(database([],{...tables,home_public_properties:rows}),undefined,'/homes'),page=listingPageContent(content,'/homes').listingParts;
-  for(const part of ['photos','text'])assert.equal(listingPartFile(part,content.properties).version,page[part],part);
+  assert.equal(listingPartFile('text',content.properties).version,page.text);assert.deepEqual(photoGroupFiles(content.properties).map(file=>file.version),page.photoGroups);
   return page;
  };
  const first=await versions(homes);
  assert.deepEqual(await versions(homes),first);
  const reordered=await versions(homes.map((home,i)=>i===3?{...home,images:[...home.images].reverse()}:home));
- assert.notEqual(reordered.photos,first.photos);assert.equal(reordered.text,first.text);
+ assert.notDeepEqual(reordered.photoGroups,first.photoGroups);assert.equal(reordered.text,first.text);
  const edited=await versions(homes.map((home,i)=>i===3?{...home,overview_vi:'Mới'}:home));
- assert.equal(edited.photos,first.photos);assert.notEqual(edited.text,first.text);
+ assert.deepEqual(edited.photoGroups,first.photoGroups);assert.notEqual(edited.text,first.text);
+});
+
+test('photos are split into groups, and a new home leaves the other groups in browser caches',()=>{
+ const many=Array.from({length:60},(_,i)=>({...homes[i%20],id:'many-'+i,published_at:new Date(Date.UTC(2026,11,24,0,-i)).toISOString()}));
+ const page=listingPageContent({...content(),properties:many},'/homes'),files=photoGroupFiles(many);
+ assert.deepEqual(files.map(file=>Object.keys(JSON.parse(file.body)).length),[24,24,12]);
+ assert.deepEqual(page.listingParts.photoGroups,files.map(file=>file.version));
+ for(const row of page.properties.filter(row=>row.photo_count))assert.deepEqual(JSON.parse(files[row.photo_group].body)[row.id],many.find(home=>home.id===row.id).images);
+ assert.deepEqual([...new Set(page.properties.slice(12,36).map(row=>row.photo_group))],[1],'cards 13 to 36 share one file');
+ const added={...homes[0],id:'brand-new',published_at:'2026-12-25T00:00:00Z'},next=photoGroupFiles([...many,added]).map(file=>file.version);
+ assert.deepEqual(next.slice(0,2),page.listingParts.photoGroups.slice(0,2));assert.notEqual(next[2],page.listingParts.photoGroups[2]);
+ assert.deepEqual(photoGroups([{...homes[0],images:['only.webp']}]),[],'a home with one photo needs no file');
 });
 
 test('a browser refresh asks for card columns only, while details and the site audit stay complete',async()=>{
@@ -132,6 +145,10 @@ test('listing files are kept for a year under their own version and never stored
  assert.equal(file.status,200);assert.equal(cache(file),'public, max-age=31536000, immutable');assert.equal(file.headers.get('x-robots-tag'),'noindex');
  assert.deepEqual(await file.json(),Object.fromEntries(homes.map(home=>[home.id,home.images])));
  assert.equal(reads,1,'one database read serves requests within a minute');
+ const [group]=photoGroupFiles(homes.slice(0,5)),whole=homes;rows=homes.slice(0,5);advance(6_000);
+ const part=await get(listingPartUrl('photos',group.version).split('/').at(-1));
+ assert.equal(cache(part),'public, max-age=31536000, immutable');assert.deepEqual(Object.keys(await part.json()).sort(),homes.slice(0,5).map(home=>home.id).sort());
+ rows=whole;advance(6_000);await get(url.split('/').at(-1));reads=1;
  // A listing changed: a page already names the new file, and an old page still asks for the previous one.
  rows=homes.slice(1);const next=listingPartFile('photos',rows);advance(6_000);
  const renewed=await get(listingPartUrl('photos',next.version).split('/').at(-1));
@@ -167,7 +184,7 @@ test('cards fetch the photo file once, only when a shortened card comes near',as
  assert.deepEqual(page.root.findAllByType('img').map(image=>image.props.src),[homes[15].images[0],homes[16].images[0]]);
  await act(async()=>observers[0].callback([{isIntersecting:false}]));assert.deepEqual(calls,[]);
  await act(async()=>{for(const observer of observers)observer.callback([{isIntersecting:true}]);});await settle();
- assert.deepEqual(calls,[listingPartUrl('photos',current.content.listingParts.photos)]);
+ assert.deepEqual(calls,[listingPartUrl('photos',current.content.listingParts.photoGroups[0])]);
  assert.deepEqual(galleries(),[3,3,3]);assert.ok(observers.every(observer=>observer.done));
 });
 
@@ -223,11 +240,12 @@ test('moving between pages reuses downloaded listings, then renews them from the
   document:Object.assign(new EventTarget(),{visibilityState:'visible',cookie:'',documentElement:{lang:'en',dataset:{}}}),
   fetch:async url=>{
    if(String(url).startsWith('/api/content')){asked.push(String(url));return siteAnswer(String(url).slice('/api/content'.length)||'/');}
-   assert.equal(String(url),'/api/config');return Response.json({configured:true,url:'https://listing-parts-test.invalid',publishableKey:'sb_publishable_test'});
+   assert.fail('Unexpected request: '+url);
   }});
  const {SiteProvider,useSite}=loader({'next/navigation':{usePathname:()=>pathname,useRouter:()=>({push(){},replace(){}})},'./form-validation':{FormValidationMessages:()=>null},'./swipe-toast':{SwipeToast:()=>null},
   './react-bits/lattice-loader':{LatticeLoader:()=>null},'@/lib/browser-client':{browserClient:()=>new Promise(()=>{}),publicBrowserClient:()=>database(requests,tables,table=>table===brokenTable)}})('components/site-context.tsx');
  const initial={content:listingPageContent(await readPublishedContent(database(),undefined,'/homes'),'/homes'),contentPath:'/homes',configured:true,error:false,publicPath:pathname,seedPreview:false,
+  backend:{configured:true,url:'https://listing-parts-test.invalid',publishableKey:'sb_publishable_test'},
   exchangeRate:{usdToVnd:25000,updatedAt:new Date().toISOString(),nextUpdateAt:new Date(Date.now()+86400000).toISOString()}};
  const Probe=()=>{current=useSite();return null;},view=()=>h(SiteProvider,{initial},h(Probe));
  const renderer=await mount(view());await settle();
@@ -237,7 +255,7 @@ test('moving between pages reuses downloaded listings, then renews them from the
  const detail=await go('/en/homes/home-3');assert.deepEqual([detail.site,detail.read],[['/api/content/homes/home-3'],[]],'the site answers, and Supabase is not asked');
  assert.equal(current.content.properties.find(row=>row.id==='home-3').description_en,'Long description 3');
  assert.deepEqual(await go('/en/homes'),{immediately:20,read:[],site:[]},'going back needs no download');
- assert.equal(current.content.listingParts.photos,initial.content.listingParts.photos);
+ assert.equal(current.content.listingParts.photoGroups.length,1);assert.deepEqual(current.content.listingParts.photoGroups,initial.content.listingParts.photoGroups);
  brokenTable='site_activities';assert.equal((await go('/vi')).immediately,20);assert.equal(current.backendError,true);assert.equal(current.content.properties.length,20);
  brokenTable='';await go('/vi/homes');assert.equal(current.backendError,false);
  const home=await go('/vi');assert.deepEqual([...new Set(home.read)],['site_activities'],'the home page adds only its activities');assert.equal(current.content.activities.length,1);
@@ -289,8 +307,11 @@ test('small photo copies match their declared width and the current source photo
 
 test('browser cache rules cover real folders once and leave unversioned shared files alone',()=>{
  const config=fs.readFileSync(path.join(root,'netlify.toml'),'utf8');
- const rules=[...config.matchAll(/^\[\[headers\]\]\n {2}for = "(\/[^"]+\/)\*"\n {2}\[headers\.values\]\n {4}Cache-Control = "([^"]+)"$/gm)].map(match=>({folder:match[1],value:match[2]}));
- assert.equal(rules.length,config.split('[[headers]]').length-1);
+ const all=[...config.matchAll(/^\[\[headers\]\]\n {2}for = "(\/[^"]+?)(\*?)"\n {2}\[headers\.values\]\n {4}Cache-Control = "([^"]+)"$/gm)].map(match=>({folder:match[1],whole:match[2]==='*',value:match[3]}));
+ assert.equal(all.length,config.split('[[headers]]').length-1);
+ const rules=all.filter(rule=>rule.whole),icons=all.filter(rule=>!rule.whole);
+ assert.deepEqual(icons.map(rule=>rule.folder).sort(),['/apple-touch-icon.png','/favicon-192.png','/favicon.ico','/favicon.png','/favicon.svg']);
+ for(const {folder,value} of icons){assert.ok(fs.statSync(path.join(root,'public',folder)).isFile(),folder);assert.equal(value,'public, max-age=604800, stale-while-revalidate=2592000');}
  // One exception: the secret scanner skips the public Supabase URL, and nothing else.
  const scan='[build.environment]\n  SECRETS_SCAN_OMIT_KEYS = "INTAKE_EMAIL_SUPABASE_URL"\n\n';
  assert.equal(config.split(scan).length,2);assert.doesNotMatch(config.replace(scan,''),/^\[(?!\[headers\]\])|^\s*SECRETS_SCAN/m,'this file otherwise sets headers only');

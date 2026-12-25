@@ -5,7 +5,7 @@
 .chat-send-sling .home-chat-send.button:active:not(:disabled){transform:scale(.9);box-shadow:0 0 0 4px color-mix(in srgb,var(--sling-accent) 28%,transparent);transition-duration:.09s}
 .chat-send-sling .home-chat-send:active:not(:disabled)>svg:not(.spin){transform:translateY(3px);transition-duration:.09s}
 .chat-send-sling{--sling-accent:var(--green)}
-html[data-home-theme="dark"] .chat-send-sling{--sling-accent:var(--home-accent)}
+html[data-home-theme="dark"] .chat-send-sling{--sling-accent:var(--home-gold)}
 .sling-burst{position:absolute;inset:0;z-index:1;display:grid;place-items:center;color:var(--sling-accent);pointer-events:none}
 .sling-burst>*{grid-area:1/1}
 .sling-burst-arrow{animation:sling-arrow .42s cubic-bezier(.23,1,.32,1) both}

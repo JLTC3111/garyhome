@@ -18,6 +18,7 @@ function runtime(platform, values = {}, nodeFallback = {}) {
       if (id === './home-deployment') return load('lib/home-deployment.ts');
       if (id === './runtime-env') return load(platform === 'node' ? 'lib/runtime-env.ts' : 'lib/runtime-env.cloudflare.ts');
       if (id === '@/lib/server') return load('lib/server.ts');
+      if (id === '@/lib/public-backend') return load('lib/public-backend.ts');
       if (id === '@/lib/r2-listing-photo-config') return load('lib/r2-listing-photo-config.ts');
       if (id === '@supabase/supabase-js') return { createClient(url, key, options) { const client = { url, key, options }; calls.push(client); return client; } };
       if (id === 'next/cache') return { unstable_cache(read, key, options) {
@@ -39,7 +40,7 @@ function runtime(platform, values = {}, nodeFallback = {}) {
     vm.runInNewContext('(function(exports,require,module,process){' + source + '\n})', { Response, console, URL }, { filename: relative })(loadedModule.exports, dependency, loadedModule, process);
     return loadedModule.exports;
   }
-  return { server: load('lib/server.ts'), config: load('app/api/config/route.ts'), calls, cacheOptions };
+  return { server: load('lib/server.ts'), config: load('app/api/config/route.ts'), page: load('lib/public-backend.ts'), calls, cacheOptions };
 }
 
 for (const platform of ['node', 'cloudflare']) test(`${platform} runtime reads Supabase settings and exposes only public configuration`, async () => {
@@ -48,6 +49,7 @@ for (const platform of ['node', 'cloudflare']) test(`${platform} runtime reads S
   const response = await h.config.GET(), body = await response.json();
   assert.equal(response.headers.get('cache-control'), 'public, max-age=300, s-maxage=300');
   assert.deepEqual(body, { url: values.SUPABASE_URL, publishableKey: values.SUPABASE_PUBLISHABLE_KEY, configured: true });
+  assert.deepEqual({ ...h.page.publicBackend() }, body, 'pages carry exactly what the route returns');
   assert.equal(h.calls.length, 0, 'Public configuration must not construct an admin client.');
   const customer = h.server.publicSupabase('customer-session');
   assert.equal(customer.key, values.SUPABASE_PUBLISHABLE_KEY);

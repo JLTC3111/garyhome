@@ -15,7 +15,7 @@
 /* The horizontal travel stays inside the narrowest feedback drawer, so it cannot add a scrollbar. */
 .fold-send[data-phase="flying"] .fold-send-plane{animation:fold-send-fly .57s ease-in var(--fold-send-delay,0ms) both}
 .fold-send .fold-send-trail{stroke-width:1.75;stroke-dasharray:.28 1.3;stroke-dashoffset:.28;opacity:0;color:var(--green);animation:fold-send-trail .57s ease-in var(--fold-send-delay,0ms) both}
-html[data-home-theme="dark"] .fold-send .fold-send-trail{color:var(--home-accent)}
+html[data-home-theme="dark"] .fold-send .fold-send-trail{color:var(--home-gold)}
 @keyframes fold-send-wait{50%{transform:translateY(-2px) rotate(-4deg)}}
 @keyframes fold-send-fly{
  0%{transform:none;opacity:1}
@@ -24,6 +24,6 @@ html[data-home-theme="dark"] .fold-send .fold-send-trail{color:var(--home-accent
  74%{transform:translate(36px,-36px) rotate(-23deg) scale(.94);opacity:.92;color:var(--fold-send-flight,var(--green))}
  100%{transform:translate(58px,-80px) rotate(-43deg) scale(.55);opacity:0;color:var(--fold-send-flight,var(--green))}
 }
-html[data-home-theme="dark"] .fold-send{--fold-send-flight:var(--home-accent)}
+html[data-home-theme="dark"] .fold-send{--fold-send-flight:var(--home-gold)}
 @keyframes fold-send-trail{0%{stroke-dashoffset:.28;opacity:0}40%{opacity:.5}100%{stroke-dashoffset:-1;opacity:0}}
 @media(prefers-reduced-motion:reduce){.button.fold-send,.fold-send *{transition:none!important;animation:none!important}}

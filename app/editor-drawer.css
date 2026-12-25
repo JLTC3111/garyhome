@@ -32,7 +32,7 @@
 /* Beat the shared danger rule, which loads later at the same specificity and only replaces the fill. */
 .editor-photo-remove[data-button-variant="danger"] {
   --action-hover:var(--action-red);
-  --action-hover-ink:var(--action-white);
+  --action-hover-ink:var(--action-on-fill);
 }
 .editor-photo-remove-confirmation {
   flex-basis:100%;
@@ -52,7 +52,7 @@
 }
 .editor-photo-remove-confirmation .text-danger { color:var(--action-danger-ink); }
 @media (prefers-reduced-motion:reduce) {
-  .editor-photo-remove[data-holding] { --action-state-fill:var(--action-hover); --action-state-ink:var(--action-white); }
+  .editor-photo-remove[data-holding] { --action-state-fill:var(--action-hover); --action-state-ink:var(--action-on-fill); }
 }
 .editor-photo-panel {
   container:listing-photo / inline-size;
@@ -153,6 +153,8 @@
 .listing-action-short,.listing-title-inspector,.listing-tool-label,.editor-toolbar .listing-editor-tools-toggle{display:none}
 .listing-editor-tools,.listing-editor-tools-panel{display:contents}
 .listing-editor-code {position: static; display: inline-flex; align-items: center; flex-shrink: 0; padding: 3px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.4; letter-spacing: 0.04em; white-space: nowrap;}
+/* Not the short rule that other spans in this heading draw. */
+.eyebrow > span.listing-editor-code { width:auto; height:auto; background:var(--warm); color:var(--ink); }
 .property-slug-field{display:grid;min-width:0;gap:5px}
 .listing-url-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:13px;font-weight:500}
 .property-slug-field small,.listing-copy-feedback{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
@@ -169,7 +171,7 @@
   [data-listing-drawer]{--listing-inset-left:max(12px,env(safe-area-inset-left,0px));--listing-inset-right:max(12px,env(safe-area-inset-right,0px))}
   [data-listing-drawer] .editor-dock.gw-editor.gw-editor{top:var(--listing-viewport-top,0px)}
   [data-listing-drawer] .editor-drawer>.gw-editor-header{align-items:center;flex-wrap:nowrap;gap:8px;padding:max(8px,env(safe-area-inset-top,0px)) var(--listing-inset-right) 8px var(--listing-inset-left)}
-  [data-listing-drawer] .editor-drawer>.gw-editor-header .eyebrow{font-size:10px;letter-spacing:.07em;line-height:1.35;margin-bottom:3px}
+  [data-listing-drawer] .editor-drawer>.gw-editor-header .eyebrow{font-size:11px;letter-spacing:.07em;line-height:1.35;margin-bottom:3px}
   [data-listing-drawer] .editor-drawer>.gw-editor-header h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:clamp(18px,4.6vw,22px);line-height:1.22}
   [data-listing-drawer] .editor-toolbar{flex-wrap:nowrap;gap:4px}
   [data-listing-drawer] .editor-toolbar>.icon-button,.editor-toolbar .listing-editor-tools-toggle{display:inline-grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:0}
@@ -339,7 +341,7 @@ html[data-home-theme="dark"] .listing-photo-upload[data-phase="error"] .listing-
 .listing-photo-upload-cancel-placeholder { visibility:hidden; line-height:1.4; }
 .listing-photo-upload-percent,.listing-photo-upload-time { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .listing-photo-upload-time { min-width:5rem; text-align:end; color:var(--photo-upload-ink); }
-.listing-photo-upload-time > span { font-size:10px; font-weight:400; }
+.listing-photo-upload-time > span { font-size:11px; font-weight:400; }
 .listing-photo-upload .upload-idle-note { display:block; }
 .listing-photo-upload[data-phase="done"] { --photo-upload-ink:var(--photo-upload-success); }
 /* Status Mark closes its progress arc before drawing the check stroke. */

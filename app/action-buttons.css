@@ -1,6 +1,10 @@
 /* Semantic action colors take precedence over generic button themes. */
 :root {
   --action-white: #fff;
+  /* Text on a solid coloured button. */
+  --action-on-fill: var(--action-white);
+  /* How much of the button colour is left in the fill that sweeps across while it is held. */
+  --action-hold-tint: 72%;
   --action-green: #168642;
   --action-green-hover: #15803d;
   --action-blue: #2563eb;
@@ -18,14 +22,28 @@
   --action-danger-border: #b91c1c;
   --action-red: #b91c1c;
   --action-red-hover: #991b1b;
+  --action-red-deep: #b91c1c;
   --action-teal: #0f766e;
   --action-teal-hover: #115e59;
   --action-feature-hover: var(--action-amber-hover);
-  --action-feature-hover-ink: var(--action-white);
+  --action-feature-hover-ink: var(--action-on-fill);
   --action-reorder-hover: var(--action-blue);
-  --action-reorder-hover-ink: var(--action-white);
+  --action-reorder-hover-ink: var(--action-on-fill);
 }
+/* On dark panels solid buttons are light with dark text, so they stand out without glowing. */
 html[data-home-theme="dark"] {
+  --action-on-fill: var(--home-action-ink);
+  --action-hold-tint: 40%;
+  --action-green: #83cf9a;
+  --action-green-hover: #9fdeb1;
+  --action-blue: #93bbf5;
+  --action-blue-hover: #afcdf9;
+  --action-teal: #76cbc0;
+  --action-teal-hover: #95dad1;
+  --action-red: #f19f97;
+  --action-red-hover: #f7b8b2;
+  --action-amber-hover: #e8ab6c;
+  --action-cancel-hover: #f19f97;
   --action-archive-tint: #392819;
   --action-archive-ink: #fed7aa;
   --action-archive-border: #d68f49;
@@ -95,7 +113,7 @@ html[data-home-theme="dark"] {
   --action-hover-ink: var(--action-danger-ink);
 }
 [data-hold-to-confirm] {
-  --hold-confirm-fill: color-mix(in srgb, var(--hold-confirm-accent, var(--action-red)) 72%, black);
+  --hold-confirm-fill: color-mix(in srgb, var(--hold-confirm-accent, var(--action-red)) var(--action-hold-tint), black);
   position: relative;
   isolation: isolate;
   touch-action: manipulation;
@@ -111,7 +129,7 @@ html[data-home-theme="dark"] {
 [data-hold-to-confirm="withdraw"] { --hold-confirm-accent: var(--action-withdraw-hover, var(--action-amber-hover)); }
 [data-hold-to-confirm="unpublish"][data-button-variant="save-draft"] { --hold-confirm-accent: var(--action-blue-hover); }
 [data-hold-to-confirm="delete"] {
-  --hold-confirm-fill: color-mix(in srgb, var(--action-red) 65%, var(--action-danger-border));
+  --hold-confirm-fill: color-mix(in srgb, var(--action-red-deep) 65%, var(--action-danger-border));
 }
 [data-hold-to-confirm]::before {
   content: "";
@@ -190,7 +208,7 @@ html[data-home-theme="dark"] {
     border: 1px solid var(--action-state-fill, var(--action-border, var(--action-fill))) !important;
     border-radius: 6px !important;
     background: var(--action-state-fill, var(--action-fill)) !important;
-    color: var(--action-state-ink, var(--action-ink, var(--action-white))) !important;
+    color: var(--action-state-ink, var(--action-ink, var(--action-on-fill))) !important;
     touch-action: manipulation;
     transform: none !important;
     translate: none !important;
@@ -223,12 +241,12 @@ html[data-home-theme="dark"] {
   @media (hover: hover) {
     [data-button-variant]:hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
       --action-state-fill: var(--action-hover);
-      --action-state-ink: var(--action-hover-ink, var(--action-white));
+      --action-state-ink: var(--action-hover-ink, var(--action-on-fill));
     }
   }
   [data-button-variant]:is(:focus-visible, :active):not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
     --action-state-fill: var(--action-hover);
-    --action-state-ink: var(--action-hover-ink, var(--action-white));
+    --action-state-ink: var(--action-hover-ink, var(--action-on-fill));
   }
   [data-button-variant]:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
     box-shadow: inset 0 2px 4px rgb(0 0 0 / .24) !important;

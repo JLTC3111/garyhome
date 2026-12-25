@@ -4,6 +4,7 @@ import { CURRENCY_COOKIE, currencyValue } from "@/lib/currency";
 import { getExchangeRate } from "@/lib/exchange-rate-server";
 import { loadPageContent, pageMetadata, siteUrl, requestLanguage } from "@/lib/seo";
 import type { Metadata } from "next";
+import "./fonts.css";
 import "./globals.css";
 import "./portal.css";
 import "./portal-help.css";
@@ -49,6 +50,7 @@ import { DocumentTitle } from "@/components/document-title";
 import { PublicThemeProvider } from "@/components/public-theme-provider";
 import { HOME_THEME_PREFERENCE_BOOTSTRAP, PUBLIC_THEME_SCOPE_BOOTSTRAP } from "@/lib/public-theme";
 import { publicContentPath } from "@/lib/public-content";
+import { publicBackend } from "@/lib/public-backend";
 import { mayShowSeedContent } from "@/lib/server";
 import { homePortalOrigins } from "@/lib/site-origin";
 import "./public-theme.css";
@@ -79,7 +81,7 @@ export default async function RootLayout({
   const requestHeaders = await headers();
   const contentPath = publicContentPath(requestHeaders.get("x-gary-content-path") || "/shell");
   const [content, exchangeRate] = await Promise.all([loadPageContent(contentPath), getExchangeRate()]);
-  const initial = { ...content, contentPath, exchangeRate, seedPreview: mayShowSeedContent(), publicOrigin: siteUrl(), publicPath: requestHeaders.get("x-gary-public-path") || undefined, portalOrigins: homePortalOrigins(requestHeaders.get("host")) };
+  const initial = { ...content, backend: publicBackend(), contentPath, exchangeRate, seedPreview: mayShowSeedContent(), publicOrigin: siteUrl(), publicPath: requestHeaders.get("x-gary-public-path") || undefined, portalOrigins: homePortalOrigins(requestHeaders.get("host")) };
   const preferences = await cookies();
   const initialLanguage=await requestLanguage();
   const initialCurrency=currencyValue(preferences.get(CURRENCY_COOKIE)?.value);
@@ -87,7 +89,7 @@ export default async function RootLayout({
     // The head bootstrap can add the temporary language-pending attribute before
     // hydration. Limit this escape hatch to the intentional root attributes.
     <html lang={initialLanguage} data-home-public={initial.publicPath ? "true" : "false"} suppressHydrationWarning>
-      <head><script id="gary-home-theme-bootstrap" dangerouslySetInnerHTML={{__html:HOME_THEME_PREFERENCE_BOOTSTRAP}}/><script id="gary-home-theme-scope" dangerouslySetInnerHTML={{__html:PUBLIC_THEME_SCOPE_BOOTSTRAP}}/><link rel="preload" href="/fonts/be-vietnam-pro-regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="preload" href="/fonts/be-vietnam-pro-medium.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="stylesheet" href="/fonts/fonts.css"/><script id="gary-language-bootstrap" dangerouslySetInnerHTML={{__html:LANGUAGE_BOOTSTRAP}}/><style>{`html[data-language-pending] body{visibility:hidden}`}</style></head>
+      <head><script id="gary-home-theme-bootstrap" dangerouslySetInnerHTML={{__html:HOME_THEME_PREFERENCE_BOOTSTRAP}}/><script id="gary-home-theme-scope" dangerouslySetInnerHTML={{__html:PUBLIC_THEME_SCOPE_BOOTSTRAP}}/><link rel="preload" href="/fonts/be-vietnam-pro-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><link rel="preload" href="/fonts/be-vietnam-pro-500.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/><script id="gary-language-bootstrap" dangerouslySetInnerHTML={{__html:LANGUAGE_BOOTSTRAP}}/><style>{`html[data-language-pending] body{visibility:hidden}`}</style></head>
       <body><PublicThemeProvider><InteractionProvider><SiteProvider initial={initial} initialLanguage={initialLanguage} initialCurrency={initialCurrency}><DocumentTitle/><a className="skip-link" href="#main-content">{initialLanguage==="vi"?"Đến nội dung chính":"Skip to content"}</a><Header /><main id="main-content">{children}</main><Footer /></SiteProvider></InteractionProvider></PublicThemeProvider></body>
     </html>
   );

@@ -31,16 +31,21 @@ function loadProvider(imports = {}) {
   }).PublicThemeProvider;
 }
 
-function browser({stored=null,cookie='',systemDark=false,hour=12,hostname='www.garyhome.vn',storageBlocked=false}={}) {
+function browser({stored=null,cookie='',systemDark=false,hour=12,hostname='www.garyhome.vn',storageBlocked=false,lessMotion=false,fades=true}={}) {
   const media = new EventTarget(), document = new EventTarget(), window = new EventTarget();
-  const attributes = {}, cookieWrites = [], scheduled = new Map();
+  const attributes = {}, cookieWrites = [], scheduled = new Map(), bars = [], changes = [];
   let timer = 0;
   media.matches = systemDark;
   document.documentElement = {dataset:{},style:{},setAttribute(name,value){attributes[name]=value;}};
   Object.defineProperty(document,'cookie',{get:()=>cookie,set:value=>{cookie=value;cookieWrites.push(value);}});
   window.location = {hostname,protocol:hostname==='localhost'?'http:':'https:'};
   window.cookieStore = new EventTarget();
-  window.matchMedia = () => media;
+  window.matchMedia = query => query.includes('reduced-motion') ? {matches:lessMotion} : media;
+  document.querySelector = selector => {assert.equal(selector,'meta[name="theme-color"]');return bars[0] ?? null;};
+  document.createElement = tag => ({tag});
+  document.head = {appendChild:node=>bars.push(node)};
+  // A real browser runs the change just before the next frame, not at once.
+  if (fades) document.startViewTransition = change => {changes.push(change);return {ready:Promise.reject(Error('Another fade took over'))};};
   window.setTimeout = fn => {scheduled.set(++timer,fn);return timer;};
   window.clearTimeout = id => scheduled.delete(id);
   const Date = class {getHours(){return hour;}static now(){return 0;}};
@@ -48,7 +53,7 @@ function browser({stored=null,cookie='',systemDark=false,hour=12,hostname='www.g
     getItem(name){assert.equal(name,key);if(storageBlocked)throw Error('Storage unavailable');return stored;},
     setItem(name,value){assert.equal(name,key);if(storageBlocked)throw Error('Storage unavailable');stored=value;},
   }});
-  return {window,document,media,attributes,cookieWrites,stored:()=>stored,timers:()=>scheduled.size,
+  return {window,document,media,attributes,cookieWrites,bars,changes,frame:()=>changes.splice(0).forEach(change=>change()),stored:()=>stored,timers:()=>scheduled.size,
     advance(value){hour=value;const frame=[...scheduled.values()];frame.forEach(fn=>fn());}};
 }
 
@@ -70,7 +75,7 @@ test('Home sets the resolved appearance in the head before content, even without
 });
 
 test('Home migrates System to Automatic, follows local time and preserves explicit choices',()=>{
-  const h=browser({stored:'system',systemDark:true,hour:12});
+  const h=browser({stored:'system',systemDark:true,hour:12,fades:false});
   const resolved=()=>h.attributes['data-home-theme'];
   assert.equal(h.stored(),'automatic');
   assert.match(h.document.cookie,/gary-home-theme=automatic/);
@@ -88,7 +93,7 @@ test('Home migrates System to Automatic, follows local time and preserves explic
 
 test('Home migrates saved choices and synchronizes cookies on supported production hosts',()=>{
   for (const hostname of ['www.garyhome.vn','staff.garyhome.vn','preview.example.org','localhost']) {
-    const h=browser({hostname,stored:'light'});
+    const h=browser({hostname,stored:'light',fades:false});
     const base=`${key}=light; Path=/; Max-Age=31536000; SameSite=Lax`;
     const suffix=hostname.endsWith('.garyhome.vn')?'; Domain=garyhome.vn; Secure':hostname==='localhost'?'':'; Secure';
     assert.equal(h.cookieWrites[0],base+suffix);
@@ -101,6 +106,48 @@ test('Home migrates saved choices and synchronizes cookies on supported producti
   }
 });
 
+test('Device follows the phone or computer, and no other choice does',()=>{
+  const h=browser({stored:'device',systemDark:true,hour:12,fades:false}),resolved=()=>h.attributes['data-home-theme'];
+  const device=dark=>{h.media.matches=dark;h.media.dispatchEvent(new Event('change'));};
+  assert.equal(resolved(),'dark');assert.equal(h.attributes['data-home-theme-preference'],'device');assert.equal(h.timers(),0,'the clock is not needed');
+  device(false);assert.equal(resolved(),'light');device(true);assert.equal(resolved(),'dark');
+  for(const [choice,expected] of [['light','light'],['dark','dark'],['automatic','light']]){
+    h.window.setGaryHomeTheme(choice);
+    for(const dark of [true,false]){device(dark);assert.equal(resolved(),expected,`${choice} ignores the device`);}
+  }
+  h.window.setGaryHomeTheme('device');assert.equal(resolved(),'light');assert.match(h.document.cookie,/gary-home-theme=device/);assert.equal(h.stored(),'device');
+  assert.equal(browser({cookie:`${key}=device`,systemDark:true}).attributes['data-home-theme'],'dark','the choice carries over to the staff site');
+});
+
+test('a theme change fades once, and changes at once when a fade is unwanted or impossible',()=>{
+  const h=browser({stored:'light'}),resolved=()=>h.attributes['data-home-theme'];
+  let told=0;h.window.addEventListener('gary-home:theme',()=>{told++;assert.equal(h.window.garyHomeTheme.resolved,resolved());});
+  assert.equal(resolved(),'light','the first paint never waits for a fade');assert.equal(h.changes.length,0);
+  h.window.setGaryHomeTheme('dark');
+  // Saving the choice makes the browser report a cookie change while the fade is still starting.
+  h.window.cookieStore.dispatchEvent(Object.assign(new Event('change'),{changed:[{name:key}]}));h.window.dispatchEvent(new Event('focus'));
+  assert.equal(h.changes.length,1,'one fade');assert.equal(resolved(),'light');h.frame();assert.equal(resolved(),'dark');assert.equal(told,1);
+  h.window.setGaryHomeTheme('light');h.window.setGaryHomeTheme('dark');h.frame();assert.equal(resolved(),'dark','quick changes end on the last choice');
+  h.window.setGaryHomeTheme('automatic');h.frame();h.window.setGaryHomeTheme('light');assert.equal(h.changes.length,0,'the same colours need no fade');assert.equal(h.attributes['data-home-theme-preference'],'light');
+  h.document.hidden=true;h.window.setGaryHomeTheme('dark');assert.equal(resolved(),'dark');assert.equal(h.changes.length,0);
+  const still=browser({stored:'light',lessMotion:true});still.window.setGaryHomeTheme('dark');assert.equal(still.attributes['data-home-theme'],'dark');assert.equal(still.changes.length,0);
+  const older=browser({stored:'light',fades:false});older.window.setGaryHomeTheme('dark');assert.equal(older.attributes['data-home-theme'],'dark');
+});
+
+test('the server expects the theme a visitor in Hanoi has at that hour',()=>{
+  for(let hour=0;hour<24;hour++){
+    const night=browser({hour:(hour+7)%24}).attributes['data-home-theme']==='dark';
+    assert.equal(preferences.hanoiAfterDark(new Date(Date.UTC(2026,11,25,hour,59))),night,`${hour}:59 UTC`);
+  }
+});
+
+test('the phone browser bar matches the header in both themes',()=>{
+  const h=browser({stored:'light',fades:false}),css=fs.readFileSync(new URL('../app/public-theme.css',import.meta.url),'utf8');
+  assert.deepEqual(h.bars.map(bar=>[bar.name,bar.content]),[['theme-color','#f0f4e7']]);
+  h.window.setGaryHomeTheme('dark');assert.equal(h.bars.length,1,'the same tag is used again');
+  assert.match(css,new RegExp(`--home-background:${h.bars[0].content};`));
+});
+
 test('client navigation keeps the existing Home route theme scope',async t=>{
   const prior=globalThis.document;
   globalThis.document={documentElement:{dataset:{}}};
@@ -109,7 +156,7 @@ test('client navigation keeps the existing Home route theme scope',async t=>{
   const Provider=loadProvider({'next/navigation':{usePathname:()=>pathname}});
   t.after(async()=>{await act(async()=>renderer?.unmount());globalThis.document=prior;delete globalThis.IS_REACT_ACT_ENVIRONMENT;});
   await act(async()=>{renderer=TestRenderer.create(React.createElement(Provider));});
-  for (const [route,scope] of [['/account','true'],['/saved','true'],['/admin','false']]) {
+  for (const [route,scope] of [['/account','true'],['/saved','true'],['/login','true'],['/admin','false']]) {
     pathname=route;
     await act(async()=>renderer.update(React.createElement(Provider)));
     assert.equal(document.documentElement.dataset.homePublic,scope);

@@ -17,6 +17,7 @@ html[data-home-public="true"][data-home-theme="dark"] :is(.rental-search, .renta
   box-shadow: var(--search-shadow);
   color: var(--home-input-ink);
 }
+html[data-home-public="true"][data-home-theme="dark"] .rental-search-actions { --search-line: var(--home-control-border); }
 html[data-home-public="true"][data-home-theme="dark"] .rental-search {
   --search-line: var(--home-border);
   --search-surface: var(--home-surface);

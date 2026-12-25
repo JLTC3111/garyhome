@@ -2,15 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {supabasePlatform} from './supabase-platform.fixture.mjs';
 
 test('assigned Gmail staff, enquiry reads and protected deletion use current database permissions',async t=>{
  const db=new PGlite();t.after(()=>db.close());
- await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema storage;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
- create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,created_at timestamptz default now());alter table storage.objects enable row level security;
- grant usage on schema auth,public,storage to anon,authenticated,service_role;alter default privileges in schema public grant all on tables to anon,authenticated;`);
+ await db.exec(supabasePlatform);
  await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
  const ids={};let next=0;
  for(const name of ['owner','admin','admin2','manager','editor','gmail','unassigned','customer','pending','disabled']){
@@ -61,9 +57,10 @@ test('assigned Gmail staff, enquiry reads and protected deletion use current dat
  });
 
  await t.test('manager, editor, customer and disabled sessions cannot delete listings or enquiries through RPC or direct RLS',async()=>{
+  await as('root');const {version}=await one('select updated_at::text as version from public.properties where id=$1',[property.id]);
   for(const name of ['manager','editor','gmail','customer','disabled']){
-   await as(name);await denied(db.query('select public.delete_property($1)',[property.id]));await denied(db.query('select public.delete_enquiry($1)',[enquiry]));
-   assert.equal((await db.query('delete from public.properties where id=$1 returning id',[property.id])).rows.length,0);
+   await as(name);await denied(db.query('select public.home_listing_delete_prepare($1,$2)',[property.id,version]));await denied(db.query('select public.delete_property($1)',[property.id]));await denied(db.query('select public.delete_enquiry($1)',[enquiry]));
+   await denied(db.query('delete from public.properties where id=$1',[property.id]));
    assert.equal((await db.query('delete from public.enquiries where id=$1 returning id',[enquiry])).rows.length,0);
   }
  });
@@ -74,8 +71,12 @@ test('assigned Gmail staff, enquiry reads and protected deletion use current dat
   report=(await one('select id from public.property_assistance')).id;
   await as('admin');await db.query("select public.review_property_assistance($1,'verified',$2,'Gmail colleague','Viewing checked')",[report,ids.gmail]);
   await db.query("insert into public.property_display_orders(scope,property_ids)values('home',array[$1]::uuid[])on conflict(scope)do update set property_ids=excluded.property_ids",[property.id]);
-  assert.equal((await one('select public.delete_property($1) as removed',[property.id])).removed,true);
-  assert.equal((await one('select public.delete_property($1) as removed',[property.id])).removed,true,'A repeated confirmed deletion is safe');
+  const {version}=await one('select updated_at::text as version from public.properties where id=$1',[property.id]);
+  await denied(db.query('select public.delete_property($1)',[property.id]));await denied(db.query('delete from public.properties where id=$1',[property.id]));
+  const remove=()=>one('select public.home_listing_delete_prepare($1,$2) as result',[property.id,version]),removed=await remove();
+  assert.equal(removed.result.propertyId,property.id);assert.equal(removed.result.listingCode,property.listing_code);
+  assert.equal((await db.query('select id from public.properties where id=$1',[property.id])).rows.length,0);
+  assert.deepEqual(await remove(),removed,'A repeated confirmed deletion is safe');
   const savedEnquiry=await one('select property_id from public.enquiries where id=$1',[enquiry]);assert.equal(savedEnquiry.property_id,null);
   const notes=await one('select * from public.enquiry_notes where enquiry_id=$1',[enquiry]);assert.equal(notes.property_code,property.listing_code);assert.equal(notes.property_address,property.address);assert.equal(notes.notes,'Concurrent private draft');assert.equal(notes.read_by,ids.editor);
   const assistance=await one('select * from public.property_assistance where id=$1',[report]);assert.equal(assistance.property_id,null);assert.equal(assistance.property_code,property.listing_code);assert.equal(assistance.property_address,property.address);

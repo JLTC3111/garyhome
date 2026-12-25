@@ -58,7 +58,7 @@ test('gallery survives image shrink/removal, unlocks scrolling and reopens witho
  const p=await platform(t),site={current:{t:(en)=>en}}, {gallery:{PropertyGallery}}=loadComponents(site);
  const view=images=>React.createElement(PropertyGallery,{images,title:'A real rental'}),renderer=await p.mount(view(['one.jpg','two.jpg','three.jpg']));
  const button=label=>renderer.root.findAllByType('button').find(n=>n.props['aria-label']===label);
- await act(async()=>button('Open photo 3').props.onClick());
+ await act(async()=>button('Open photo 3').props.onClick({currentTarget:p.opener}));
  assert.equal(p.dialog.open,true);assert.equal(p.page.body.style.overflow,'hidden');
  await act(async()=>renderer.update(view(['one.jpg'])));
  const stage=currentSlide(renderer.root.findByProps({className:'rental-lightbox-stage'}));
@@ -70,7 +70,9 @@ test('gallery survives image shrink/removal, unlocks scrolling and reopens witho
  await act(async()=>renderer.update(view([renamed])));
  assert.equal(renderer.root.findByProps({className:'rental-gallery-cover'}).findByType('img').props.src,renamed);
  assert.equal(renderer.root.findByProps({className:'rental-inline-thumbs'}).findByType('img').props.src,renamed);
- await act(async()=>button('Open property gallery').props.onClick());
+ // Safari leaves focus elsewhere when a button is clicked; closing must still return to that button.
+ p.opener.focused=false;p.page.activeElement=p.last;
+ await act(async()=>button('Open property gallery').props.onClick({currentTarget:p.opener}));
  assert.equal(p.dialog.open,true);
  assert.equal(renderer.root.findByProps({className:'rental-lightbox-stage'}).findByType('img').props.src,renamed);
  assert.equal(renderer.root.findByProps({className:'rental-lightbox-thumbs'}).findByType('img').props.src,renamed);
@@ -81,7 +83,7 @@ test('gallery survives image shrink/removal, unlocks scrolling and reopens witho
 test('gallery keeps its current image on translation, supports keyboard navigation, traps focus and handles failed photos',async t=>{
  const p=await platform(t),site={current:{t:en=>en}}, {gallery:{PropertyGallery}}=loadComponents(site);
  const view=()=>React.createElement(PropertyGallery,{images:['one.jpg','two.jpg'],title:'Rental'}),renderer=await p.mount(view());
- await act(async()=>renderer.root.findAllByType('button').find(n=>n.props['aria-label']==='Open photo 2').props.onClick());
+ await act(async()=>renderer.root.findAllByType('button').find(n=>n.props['aria-label']==='Open photo 2').props.onClick({currentTarget:p.opener}));
  site.current.t=(_en,vi)=>vi;await act(async()=>renderer.update(view()));
  const modal=()=>renderer.root.findByType('dialog');
  assert.equal(modal().props['aria-label'],'Thư viện ảnh bất động sản');
@@ -131,7 +133,7 @@ test('fullscreen metadata changes with arrows, keyboard, Embla snapping and thum
  const caption=()=>renderer.root.findByProps({className:'rental-lightbox-caption'});
  const modal=()=>renderer.root.findByType('dialog');
  const stage=()=>renderer.root.findByProps({className:'rental-lightbox-stage'});
- await act(async()=>button('Open property gallery').props.onClick());
+ await act(async()=>button('Open property gallery').props.onClick({currentTarget:p.opener}));
  assert.equal(caption().findByType('p').props.children,'Morning sun');
  assert.match(caption().findByType('small').props.children.join(''),/Front room.JPG/);
  assert.equal(currentSlide(stage()).findByType('img').props.alt,'A sofa by the window');
@@ -234,7 +236,7 @@ test('detail preview arrows, counter and current thumbnail follow the photo open
  assert.equal(main().findByProps({className:'sr-only'}).props.children,'Photo 2 of 2');
  assert.equal(activeThumb().props['aria-label'],'Open photo 2');
  assert.equal(p.dialog.open,false);
- await act(async()=>currentSlide(main()).findByType('button').props.onClick());
+ await act(async()=>currentSlide(main()).findByType('button').props.onClick({currentTarget:p.opener}));
  assert.equal(currentSlide(renderer.root.findByProps({className:'rental-lightbox-stage'})).findByType('img').props.src,'/kitchen.jpg');
  await act(async()=>renderer.root.findByProps({'aria-label':'Close gallery'}).props.onClick());
  await act(async()=>button('Previous gallery photo').props.onClick());
@@ -282,7 +284,7 @@ test('the fullscreen strip scrolls only enough to reveal an overflowing selectio
  p.window.ResizeObserver=class{constructor(callback){resize=callback;}observe(){}disconnect(){resize=undefined;}};
  const view=()=>React.createElement(PropertyGallery,{images:images.slice(0,count),title:'Rental'});
  renderer=await p.mount(view());
- const click=label=>act(async()=>renderer.root.findByProps({'aria-label':label}).props.onClick());
+ const click=label=>act(async()=>renderer.root.findByProps({'aria-label':label}).props.onClick({currentTarget:p.opener}));
  await click('Open property gallery');
  for(const size of [1,2,3]){
   count=size;

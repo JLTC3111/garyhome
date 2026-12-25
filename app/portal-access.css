@@ -6,7 +6,7 @@
 .portal-access-grid{display:grid;grid-template-columns:1fr 1fr;gap:25px}
 .portal-access-card{display:flex;flex-direction:column;align-items:flex-start;border:1px solid #dbe2d2;border-radius:14px;padding:34px;background:#f0f3e9}
 .portal-access-icon{width:58px;height:58px;display:grid;place-items:center;border-radius:13px;background:#dfe8d2;color:var(--green);margin-bottom:23px}
-.portal-access-kind{font-size:9px;letter-spacing:.13em;font-weight:600;color:var(--olive);line-height:1.8}
+.portal-access-kind{font-size:11px;letter-spacing:.13em;font-weight:600;color:var(--olive);line-height:1.8}
 .portal-access-card h2{font-size:38px;margin-top:12px}
 .portal-access-card>p{font-size:13px;margin-top:17px;color:#65735b;line-height:1.85}
 .portal-access-card ul{display:grid;gap:15px;list-style:none;padding:0;margin:26px 0 32px;font-size:12px}
@@ -25,7 +25,7 @@
 .portal-switcher>a.portal-switcher-customer.active{background:var(--green);color:white}
 .portal-switcher>a.portal-switcher-staff.active{background:#1c3342;color:white}
 .admin-auth-header .rental-brand{align-items:center}
-.admin-auth-header .rental-brand .brand-tagline{margin:0;text-align:center;padding-inline-start:.16em}
+.admin-auth-header .rental-brand .brand-tagline{color:#b9d2de;margin:0;text-align:center;padding-inline-start:.16em}
 .admin-auth-header .rental-brand .brand-tagline[lang="vi"]{padding-inline-start:.07em}
 .account-entry{row-gap:30px;padding-top:40px}
 .account-entry>.portal-switcher{grid-column:1/-1}
@@ -34,7 +34,7 @@
 .portal-other-link{display:flex;gap:12px;align-items:center;margin-top:23px;padding-top:21px;border-top:1px solid var(--line);color:#476173;text-decoration:none}
 .portal-other-link>span{min-width:0;flex:1}
 .portal-other-link strong{display:block;font-size:12px;font-weight:500}
-.portal-other-link small{display:block;font-size:10px;margin-top:5px;line-height:1.7;color:var(--muted)}
+.portal-other-link small{display:block;font-size:11px;margin-top:5px;line-height:1.7;color:var(--muted)}
 .portal-other-link:hover strong{text-decoration:underline;text-underline-offset:4px}
 .admin-auth-intro{background:#1c3342}
 .admin-auth-intro>.admin-auth-header{gap:15px}
@@ -60,7 +60,7 @@ html{scroll-padding-top:144px}
 .top-strip-actions>.top-strip-phone{gap:8px;min-height:32px;padding:5px 12px;border:1px solid #cb9b744d;border-radius:999px;background:#fffaf1b3;box-shadow:0 1px 4px #65513c09;color:#294636;font-size:13px;font-weight:650;letter-spacing:.025em}
 .top-strip-phone>svg{color:#b66d44;flex-shrink:0}
 .top-strip-actions>.top-strip-phone:hover{background:#fff8e9;border-color:#bd8b62;color:#8a4d2e}
-.top-strip-actions>.customer-login-link,.top-strip-actions>.staff-login-link{font-weight:500;color:#455b46;font-size:9px;padding:4px 0;min-height:30px}
+.top-strip-actions>.customer-login-link,.top-strip-actions>.staff-login-link{font-weight:500;color:#455b46;font-size:11px;padding:4px 0;min-height:30px}
 .top-strip-actions>.staff-login-link{font-weight:400;color:#4c5944}
 .top-strip-actions>.staff-login-link{border-left:1px solid #879e753b;padding-left:13px}
 .top-strip-actions>.customer-login-link:hover,.top-strip-actions>.staff-login-link:hover{color:#ba6944;text-decoration:underline;text-underline-offset:4px}
@@ -95,7 +95,7 @@ html{scroll-padding-top:144px}
   html{scroll-padding-top:130px}
   .top-strip-message{display:none}
   .top-strip-actions{width:100%;justify-content:flex-end;gap:15px}
-  .top-strip-actions>.customer-login-link,.top-strip-actions>.staff-login-link{font-size:9px;min-height:30px}
+  .top-strip-actions>.customer-login-link,.top-strip-actions>.staff-login-link{font-size:11px;min-height:30px}
   .top-strip-actions>.staff-login-link{padding-left:15px}
   .main-nav.nav-open{max-height:calc(100dvh - 210px)}
   .account-entry{padding-top:25px;row-gap:30px}

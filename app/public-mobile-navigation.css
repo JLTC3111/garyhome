@@ -17,7 +17,7 @@
     --home-nav-control: var(--home-surface);
     --home-nav-hover: var(--home-menu-hover);
     --home-nav-pressed: var(--home-menu-active);
-    --home-nav-border: var(--home-border);
+    --home-nav-border: var(--home-control-border);
     --home-nav-ink: var(--home-text);
     --home-nav-focus: var(--home-accent);
   }

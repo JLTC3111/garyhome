@@ -1,7 +1,7 @@
 /* Feedback drawer. Closed it sits under the header (60) and live chat (45); open it rises above both. */
 .feedback-widget{--feedback-surface:#fff;position:fixed;inset:0;z-index:35;overflow:hidden;pointer-events:none;color:var(--ink)}
 .feedback-widget[data-open]{z-index:70}
-html[data-home-theme="dark"] .feedback-widget{--feedback-surface:var(--home-surface)}
+html[data-home-theme="dark"] .feedback-widget{--feedback-surface:var(--home-elevated);--line:var(--home-control-border)}
 .feedback-widget-slider{--feedback-reveal:0;position:absolute;left:0}
 .feedback-widget-surface{position:absolute;top:0;right:0;overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 4px #142b2226) drop-shadow(0 14px 22px rgb(20 43 34 / calc(var(--feedback-reveal) * .24)))}
 .feedback-widget-fill{fill:var(--feedback-surface)}

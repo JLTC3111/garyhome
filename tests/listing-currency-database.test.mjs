@@ -2,16 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { supabasePlatform } from './supabase-platform.fixture.mjs';
 
 test('dual-currency prices, editable codes and concurrent-edit versions enforce database rules',async t=>{
   const db=new PGlite();t.after(()=>db.close());
-  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema storage;
-    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
-    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,created_at timestamptz default now());
-    alter table storage.objects enable row level security;grant usage on schema auth,public,storage to anon,authenticated;
-    alter default privileges in schema public grant all on tables to anon,authenticated;`);
+  await db.exec(supabasePlatform);
   await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
   const owner='00000000-0000-4000-8000-000000000001',customer='00000000-0000-4000-8000-000000000002';
   await db.exec(`insert into auth.users(id,email,email_confirmed_at)values('${owner}','owner@protonmail.com',now()),('${customer}','customer@example.invalid',now());insert into public.team_members(user_id,role,email,display_name,bootstrap_owner)values('${owner}','owner','owner@protonmail.com','QA owner',true);`);
@@ -52,7 +47,8 @@ test('dual-currency prices, editable codes and concurrent-edit versions enforce 
   });
   await t.test('new fields and editable IDs retain existing staff-only write permissions',async()=>{
     await db.query("update public.properties set status='published',images=array['/images/apartments/hero.jpg'],price=null,price_max=null,price_vnd=15000000 where id=$1",[row.id]);
-    await as('anon');assert.equal((await db.query('select price_vnd,listing_code from public.properties where id=$1',[row.id])).rows[0].price_vnd,'15000000');
+    await as('anon');assert.equal((await db.query('select price_vnd,listing_code from public.home_public_properties where id=$1',[row.id])).rows[0].price_vnd,'15000000');
+    await assert.rejects(db.query('select price_vnd from public.properties where id=$1',[row.id]),error=>error.code==='42501');
     await assert.rejects(db.query("update public.properties set listing_code='GH-000099' where id=$1",[row.id]));
     await as('authenticated',customer);assert.equal((await db.query("update public.properties set price_vnd=1,listing_code='GH-000099' where id=$1 returning id",[row.id])).rows.length,0);
   });

@@ -137,7 +137,8 @@ html[data-home-public="true"][data-home-theme="dark"] :is(.feedback-reviews,.fee
 .submission-manager .panel-heading p{font-size:12px;color:var(--muted);max-width:680px;margin-top:10px}
 .submission-manager .panel-heading>.text-link{flex-shrink:0}
 .submission-manager>.form-error,.submission-manager>[role=status]{margin:18px 22px 0}
-.submission-status-filter{display:grid;gap:8px;max-width:300px;font-size:12px;margin:25px 22px}
+.submission-filters{display:flex;flex-wrap:wrap;gap:16px;margin:25px 22px}
+.submission-status-filter{display:grid;flex:0 1 300px;gap:8px;font-size:12px}
 .submission-records{display:grid;max-height:440px;overflow-y:auto}
 .submission-record{display:flex;align-items:center;justify-content:space-between;gap:20px;text-align:left;padding:18px 22px;border-bottom:1px solid var(--line);min-height:70px}
 .submission-record>span:first-child{min-width:0;flex:1}
@@ -173,7 +174,7 @@ html[data-home-public="true"][data-home-theme="dark"] :is(.feedback-reviews,.fee
  .submission-history h2{font-size:22px}
  .submission-history-row{flex-direction:column;gap:10px}
  .submission-review-editor{padding:18px}
- .submission-status-filter,.submission-manager>.form-error,.submission-manager>[role=status]{margin-inline:14px}
+ .submission-filters,.submission-manager>.form-error,.submission-manager>[role=status]{margin-inline:14px}
  .submission-record{gap:10px;padding-inline:14px}
  .assistance-facts{grid-template-columns:1fr}
  .admin-topbar>.back-navigation{margin-right:5px}

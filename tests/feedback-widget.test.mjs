@@ -1,6 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import {createRequire} from 'node:module';import React from 'react';import TestRenderer,{act} from 'react-test-renderer';import ts from 'typescript';
 const require=createRequire(import.meta.url),read=file=>fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
-const Form=()=>null;
+let mounts=0;
+/** Draws a number that changes only when the form is made again, which is when a draft would be lost. */
+const Form=()=>React.useState(()=>++mounts)[0];
+const Tabs=()=>null;
 async function widget(t){
  const listeners=()=>{const target=new EventTarget();target.setTimeout=()=>0;target.clearTimeout=()=>{};return target;};
  class Node{}
@@ -8,7 +11,7 @@ async function widget(t){
  const previous=Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
  for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
  let language='en';const m={exports:{}};
- const dep=id=>id==='./site-context'?{useSite:()=>({t:(en,vi)=>language==='vi'?vi:en})}:id==='./customer-submission-form'?{CustomerSubmissionForm:Form}:id==='./localized-link'?{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)}:require(id);
+ const dep=id=>id==='./site-context'?{useSite:()=>({t:(en,vi)=>language==='vi'?vi:en})}:id==='./customer-submission-form'?{CustomerSubmissionForm:Form}:id==='./react-bits/rubber-segment'?{__esModule:true,default:Tabs}:id==='./localized-link'?{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)}:require(id);
  const code=ts.transpileModule(read('components/feedback-widget.tsx'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  vm.runInThisContext('(function(exports,require,module){'+code+'\n})')(m.exports,dep,m);
  let renderer;await act(async()=>{renderer=TestRenderer.create(React.createElement(m.exports.FeedbackWidget));});
@@ -44,6 +47,21 @@ test('a mouse resting on the tab opens the drawer, a click outside closes it, an
  now+=1000;await enter();await flush();assert.equal(open(),true);
  now+=1000;await act(async()=>h.flap().props.onClick());assert.equal(open(),false);
  assert.equal(h.root.findByType(Form).props.noAutofill,true);
+});
+test('Bugs and Ideas share one message, keep the review draft, and start empty after sending',async t=>{
+ const h=await widget(t),tabs=()=>h.root.findByType(Tabs).props,choose=value=>act(async()=>tabs().onChange(value));
+ const forms=()=>h.root.findAllByProps({className:'feedback-widget-form'}).map(({props,children:[form]})=>[props.hidden?'hidden':'shown',form.props.note,Number(form.children[0])]);
+ assert.deepEqual(tabs().items.map(item=>[item.value,item.label]),[['review','Review'],['bug','Bugs'],['idea','Ideas']]);
+ await act(async()=>h.flap().props.onClick());assert.equal(tabs().value,'review');
+ const [[,,review]]=forms();assert.deepEqual(forms(),[['shown',undefined,review]],'the review form comes first, as before');
+ await choose('bug');const note=forms()[1][2];assert.notEqual(note,review);
+ assert.deepEqual(forms(),[['hidden',undefined,review],['shown','bug',note]]);
+ await choose('idea');assert.deepEqual(forms(),[['hidden',undefined,review],['shown','idea',note]]);
+ await choose('review');assert.deepEqual(forms().map(([state,,form])=>[state,form]),[['shown',review],['hidden',note]]);
+ await choose('bug');assert.equal(forms()[1][2],note,'nothing typed is lost while looking at the other tabs');
+ h.root.findAllByType(Form)[1].props.onSent();await choose('idea');
+ assert.deepEqual(forms().map(([state])=>state),['hidden','shown']);assert.equal(forms()[0][2],review);assert.notEqual(forms()[1][2],note);
+ await h.language('vi');assert.deepEqual(tabs().items.map(item=>item.label),['Đánh giá','Báo lỗi','Ý tưởng']);assert.equal(tabs()['aria-label'],'Loại phản hồi');
 });
 test('the drawer leaves the feedback links alone and is absent from the feedback page',()=>{
  const shell=read('components/site-shell.tsx');

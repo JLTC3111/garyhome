@@ -42,7 +42,7 @@ test('customer, sign-in and missing pages share the home palette while Studio an
   for (const pathname of ['/admin', '/admin/', '/en/admin', '/vi/admin', '/api/config']) {
     assert.equal(publicScope(pathname), 'false', pathname);
   }
-  assert.deepEqual(HOME_THEME_VALUES, ['light', 'dark', 'automatic', 'device']);
+  assert.deepEqual(HOME_THEME_VALUES, ['light', 'dark', 'automatic']);
   assert.equal(HOME_THEME_STORAGE_KEY, 'gary-home-theme');
 });
 
@@ -249,6 +249,9 @@ test('Studio secondary buttons are outlines and its sign-in page has readable ac
   const primary = rule('& .admin-auth .button:where(:not(.button-outline))');
   assert.equal(readColor(primary, 'background'), 'var(--studio-action)');
   assert.equal(readColor(primary, 'color'), 'var(--studio-on-action)');
+  const skip = rule('& .skip-link');
+  assert.equal(readColor(skip, 'background'), 'var(--studio-action)', 'the first thing the Tab key reaches');
+  assert.equal(readColor(skip, 'color'), 'var(--studio-on-action)');
   const tab = rule('& .portal-switcher > a.portal-switcher-staff.active');
   assert.equal(readColor(tab, 'color'), 'var(--navy-blue)');
   assert.ok(contrast('#1c3342', readColor(tab, 'background')) >= 4.5);

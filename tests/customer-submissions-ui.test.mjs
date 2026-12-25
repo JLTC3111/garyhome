@@ -15,14 +15,14 @@ async function harness(t){
  const site={user:null,configured:true,get language(){return language;},content:{properties:[property],settings:{contact_phone:'+84 356 175 046'}},t:(en,vi)=>language==='vi'?vi:en,accountTask:async job=>job({auth:{getSession:async()=>({data:{session:{access_token:'test-session'}}})}},new AbortController().signal)};
  const modules=new Map();function load(file){if(modules.has(file))return modules.get(file).exports;const m={exports:{}};modules.set(file,m);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;function dep(id){
   if(id==='./site-context')return {useSite:()=>site};if(id==='next/image')return {__esModule:true,default:props=>React.createElement('img',props)};
-  if(id==='./ui/calendar')return {Calendar};
+  if(id==='./ui/calendar')return {Calendar};if(id==='./feedback-ratings')return {FeedbackRatingSummary:()=>null};
   if(id==='./ui/popover')return {Popover,PopoverContent,PopoverAnchor};
    if(id==='next/link')return {__esModule:true,default:({children,...props})=>React.createElement('a',props,children)};
   if(id==='next/navigation')return {usePathname:()=>pathname,useRouter:()=>({back:()=>navigation.push('back'),push:href=>navigation.push(href)})};
   if(id==='@/lib/requests')return {fetchWithDeadline:async(url,init)=>{const call={url,headers:init.headers,body:JSON.parse(init.body)};calls.push(call);if(responseError)throw responseError;return respond?respond(call):Response.json({ok:true},{status:201});}};
   if(id.startsWith('.')||id.startsWith('@/')){const base=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(file),id);return load([base,base+'.ts',base+'.tsx'].find(f=>fs.existsSync(f)&&fs.statSync(f).isFile()));}return require(id);
  }vm.runInThisContext('(function(exports,require,module){'+code+'\n})',{filename:file})(m.exports,dep,m);return m.exports;}
- let component,props;async function render(name,nextProps={}){const files={BackNavigation:'back-navigation',EnquiryForm:'enquiry-form',GuestEnquiryPage:'guest-enquiry-page',StaffGuestConversation:'staff-guest-conversation',StaffChatPresence:'staff-chat-presence'};component=load(root+'/components/'+(files[name]||'customer-submission-form')+'.tsx')[name];props=nextProps;await act(async()=>{renderer=TestRenderer.create(React.createElement(component,props));});return renderer;}
+ let component,props;async function render(name,nextProps={}){const files={BackNavigation:'back-navigation',EnquiryForm:'enquiry-form',GuestEnquiryPage:'guest-enquiry-page',StaffGuestConversation:'staff-guest-conversation',StaffChatPresence:'staff-chat-presence',SubmissionManager:'submission-manager',SubmissionHistory:'submission-history'};component=load(root+'/components/'+(files[name]||'customer-submission-form')+'.tsx')[name];props=nextProps;await act(async()=>{renderer=TestRenderer.create(React.createElement(component,props));});return renderer;}
  t.after(async()=>{if(renderer)await act(async()=>renderer.unmount());for(const[k,old]of previous)if(old)Object.defineProperty(globalThis,k,old);else delete globalThis[k];});
  return {site,property,calls,navigation,browser,render,loaded:name=>modules.has(path.join(root,name)),get renderer(){return renderer;},path(value){pathname=value;},error(value){responseError=value;},respond(value){respond=value;},async language(value){language=value;await act(async()=>renderer.update(React.createElement(component,props)));}};
 }
@@ -44,6 +44,54 @@ test('the feedback widget form opts out of autofill and still submits the name a
  await act(async()=>r.root.findAllByType('input').find(n=>n.props.name==='rating'&&n.props.value===5).props.onChange());
  await act(async()=>form.props.onSubmit({preventDefault(){},currentTarget:{[name.props.name]:'A Customer',[email.props.name]:'customer@example.invalid',consent:'on',message:'A helpful experience.'}}));
  assert.equal(h.calls[0].body.name,'A Customer');assert.equal(h.calls[0].body.email,'customer@example.invalid');
+});
+for(const [note,language,question,button,thanks] of [['bug','en','What went wrong?','Send bug report','Thanks, it’s on its way.'],['idea','vi','Ý tưởng của bạn là gì?','Gửi ý tưởng','Cảm ơn bạn, nội dung đã được gửi.']])
+ test(`the ${note} form asks only for a message, attaches the page and thanks the visitor (${language})`,async t=>{
+  const h=await harness(t);Object.assign(h.browser,{innerWidth:390,innerHeight:844});Object.assign(h.browser.location,{pathname:'/en/homes',search:'?key=1',hash:'#private-link'});
+  const r=await h.render('CustomerSubmissionForm',{kind:'feedback',note,noAutofill:true}),text=()=>JSON.stringify(r.toJSON());await h.language(language);
+  assert.ok(text().includes(question)&&text().includes(button));
+  assert.deepEqual(r.root.findAllByType('input').map(input=>[input.props.type,input.props.name,!!input.props.required]).filter(([,name])=>name!=='website').map(([type,,required])=>[type,required]),[['email',false],['checkbox',true]]);
+  const message=r.root.findByType('textarea');let sent=0;assert.equal(message.props.required,true);
+  for(const key of [{},{metaKey:true},{ctrlKey:true}])message.props.onKeyDown({key:'Enter',currentTarget:{form:{requestSubmit(){sent++;}}},...key});
+  assert.equal(sent,2,'Enter alone makes a new line; with Cmd or Ctrl it sends');
+  await act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{consent:'on',message:'The map does not open.'}}));
+  assert.deepEqual(h.calls.map(call=>[call.url,call.body]),[['/api/feedback',{name:'',email:'',consent:true,website:'',kind:note,message:'The map does not open.',page:'/en/homes',device:note==='bug'?`390×844 · ${navigator.userAgent}`:''}]]);
+  assert.ok(r.root.findByProps({role:'status'}));assert.ok(text().includes(thanks));
+ });
+const waiting={property_id:null,publish_consent:false,status:'pending',created_at:'2026-12-25T03:00:00Z'};
+const submitted=[{...waiting,id:'1',name:'A Customer',email:'customer@example.invalid',rating:5,message:'A helpful experience.'},
+ {...waiting,id:'2',kind:'bug',name:'',email:'',rating:null,message:'The map does not open.',page:'/en/homes',device:'390×844 · Test browser'},
+ {...waiting,id:'3',kind:'idea',name:'',email:'customer@example.invalid',rating:null,message:'Show the walking time to the lake.',page:'/vi',device:'',status:'handled'}];
+/** The parts of the database client these lists use. Changes are kept in `calls`. */
+function database(tables,calls=[]){
+ const query=(name,result)=>Object.assign(Promise.resolve({data:result,error:null}),Object.fromEntries(['select','order','limit','eq','abortSignal','single'].map(step=>[step,(...given)=>{if(step==='select'||step==='eq')calls.push([name,step,...given]);return query(name,result);}])));
+ return {calls,from:name=>({...Object.fromEntries(['select'].map(step=>[step,(...given)=>query(name,tables[name]??[])[step](...given)])),update:value=>{calls.push([name,'update',value]);return query(name,{id:'changed'});}}),rpc:(...given)=>{calls.push(['rpc',...given]);return query('rpc',null);}};
+}
+test('staff find bug reports and ideas beside the reviews, filter them and mark them handled',async t=>{
+ const h=await harness(t),db=database({feedback_submissions:submitted}),said=[];
+ Object.assign(h.site,{user:{id:'staff'},staffRole:'editor',notice:text=>said.push(text),editorTask:async job=>job(db,new AbortController().signal)});
+ const r=await h.render('SubmissionManager',{kind:'feedback'}),words=node=>typeof node==='string'?node:(node.children??[]).map(words).join(''),list=()=>r.root.findByProps({className:'submission-records'}).findAllByType('button');
+ assert.deepEqual(list().map(row=>words(row.findByType('strong'))+' | '+words(row.findByType('small'))+' | '+words(row.findByProps({className:'status-badge'}))),
+  ['A Customer | General experience · 25/12/2026 | Awaiting moderation','The map does not open. | Bug report · /en/homes · 25/12/2026 | Received','Show the walking time to the lake. | Idea · /vi · 25/12/2026 | Handled']);
+ const filter=async(index,value)=>act(async()=>r.root.findAllByProps({className:'submission-status-filter'})[index].find(node=>node.props.onValueChange).props.onValueChange(value));
+ await filter(0,'bug');assert.equal(list().length,1);await filter(0,'');
+ await filter(1,'pending');assert.deepEqual(list().map(row=>words(row.findByType('strong'))),['A Customer']);await filter(1,'');
+ const save=()=>act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{decision:'declined',reply:''}}));
+ await act(async()=>list()[1].props.onClick());let detail=words(r.root.findByType('form'));
+ for(const part of ['Bug report','No email address was left.','/en/homes\n390×844 · Test browser','Mark as handled'])assert.ok(detail.includes(part),part);
+ assert.ok(!/undefined|null|\/ 5|Decision|Approve/.test(detail));
+ await save();assert.deepEqual(db.calls.filter(([,step])=>step==='update'||step==='eq'),[['feedback_submissions','update',{status:'handled'}],['feedback_submissions','eq','id','2']]);assert.deepEqual(said,['Feedback updated.']);
+ await act(async()=>list()[2].props.onClick());detail=words(r.root.findByType('form'));assert.ok(detail.includes('customer@example.invalid')&&detail.includes('Mark as not handled'));
+ db.calls.length=0;await save();assert.deepEqual(db.calls.find(([,step])=>step==='update'),['feedback_submissions','update',{status:'pending'}]);
+ await act(async()=>list()[0].props.onClick());assert.match(words(r.root.findByType('form')),/5 \/ 5.*Save decision/s);
+ db.calls.length=0;await save();assert.deepEqual(db.calls.find(([name])=>name==='rpc'),['rpc','moderate_feedback',{submission_id:'1',decision:'declined',reply:''}],'reviews are moderated as before');
+});
+test('customers see their own bug reports and ideas without a star rating',async t=>{
+ const h=await harness(t),db=database({feedback_submissions:submitted});
+ Object.assign(h.site,{user:{id:'customer'},accountTask:async job=>job(db,new AbortController().signal,'customer')});
+ const r=await h.render('SubmissionHistory'),rows=()=>r.root.findAllByProps({className:'submission-history-row'}).map(row=>row.findByType('strong').children.join('')+' | '+row.findByType('small').children.at(-1));
+ assert.deepEqual(rows(),['Feedback · 5/5 | Awaiting moderation','Bug report | Received','Idea | Handled']);assert.ok(db.calls.some(call=>call.join()==='feedback_submissions,eq,user_id,customer'));
+ await h.language('vi');assert.deepEqual(rows(),['Phản hồi · 5/5 | Chờ duyệt','Báo lỗi | Đã nhận','Ý tưởng | Đã xử lý']);
 });
 test('the send button folds into a plane for mouse hover and keyboard focus, never for touch or reduced motion',async t=>{
  const h=await harness(t);let reduced=false;h.browser.matchMedia=()=>({matches:reduced,addEventListener(){},removeEventListener(){}});

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowUpRight, MessageSquareText, X } from "lucide-react";
+import { ArrowUpRight, Bug, Lightbulb, MessageSquareText, Star, X } from "lucide-react";
 import Link from "./localized-link";
 import { CustomerSubmissionForm } from "./customer-submission-form";
 import { useSite } from "./site-context";
+import RubberSegment from "./react-bits/rubber-segment";
 
 // The drawer docks left: live chat and the WhatsApp/Zalo links own the right edge.
 const FLAP = 40, TIP = 16, FILLET = 18, RADIUS = 20, GAP = 12, MARGIN = 12, WIDTH = 400;
@@ -49,12 +50,18 @@ export function FeedbackWidget() {
   const [open, setOpen] = useState(false);
   // Mount the form on first use, then keep it so closing never loses a draft.
   const [mounted, setMounted] = useState(false);
+  const [topic, setTopic] = useState("review");
+  // Bugs and Ideas share one form, so a message moves between them. 0 until a visitor opens one of the two.
+  const [notes, setNotes] = useState(0);
+  // The drawer keeps its height between tabs, so the tabs stay under the pointer.
+  const [held, setHeld] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const root = useRef<HTMLDivElement>(null), slider = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null), flap = useRef<HTMLButtonElement>(null);
   const motion = useRef({ x: 0, v: 0, target: 0, travel: 0, frame: 0, last: 0, placed: false });
   const drag = useRef<Drag | null>(null);
   const skipClick = useRef(false), touch = useRef(false);
+  const noteSent = useRef(false);
   const hovered = useRef(false), hoverTimer = useRef(0), changedAt = useRef(-SETTLE);
 
   const paint = useCallback(() => {
@@ -133,7 +140,7 @@ export function FeedbackWidget() {
     if (!open) return;
     // Hovering must not take the cursor away from whatever the visitor is typing in.
     const timer = touch.current || hovered.current ? 0 : window.setTimeout(() =>
-      panel.current?.querySelector<HTMLElement>('input[data-field="name"]')?.focus({ preventScroll: true }), 240);
+      panel.current?.querySelector<HTMLElement>('.feedback-widget-form:not([hidden]) :is(input[data-field="name"],textarea)')?.focus({ preventScroll: true }), 240);
     // Capture runs before the select closes itself, so its Escape does not also close the drawer.
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || panel.current?.querySelector('[aria-expanded="true"]')) return;
@@ -219,6 +226,14 @@ export function FeedbackWidget() {
     setOpen(!open);
   };
 
+  const choose = (next: string) => {
+    setHeld(panel.current?.offsetHeight ?? 0);
+    // After a message is sent, the next tab starts with an empty form instead of the thank-you note.
+    if (!notes || noteSent.current) setNotes(notes + 1);
+    noteSent.current = false;
+    setTopic(next);
+  };
+
   const path = box ? outline(box) : "", total = FLAP + (box?.width ?? WIDTH);
   return <div ref={root} className="feedback-widget" data-open={open || undefined}>
     <div ref={slider} className="feedback-widget-slider" style={box
@@ -241,11 +256,19 @@ export function FeedbackWidget() {
       {/* The select portals into this dialog; scrolling stays on the child so its popup is not clipped. */}
       <div ref={panel} id={`${id}-panel`} className="feedback-widget-panel" role="dialog" aria-labelledby={`${id}-title`}
         inert={!open} style={{ width: box?.width ?? WIDTH }}>
-        <div className="feedback-widget-scroll" style={{ maxHeight: box?.limit }}>
+        <div className="feedback-widget-scroll" style={{ maxHeight: box?.limit, minHeight: held && box ? Math.min(held, box.limit) : undefined }}>
           <h2 id={`${id}-title`}>{t("Share your feedback", "Chia sẻ ý kiến của bạn")}</h2>
           <p>{t("Tell us what works and what needs fixing.", "Cho chúng tôi biết điều gì tốt và điều gì cần cải thiện.")}</p>
           <Link className="text-link" href="/feedback" onClick={() => setOpen(false)}>{t("Read customer feedback", "Xem phản hồi khách hàng")}<ArrowUpRight size={14} aria-hidden="true"/></Link>
-          {mounted && <CustomerSubmissionForm kind="feedback" noAutofill/>}
+          <RubberSegment className="feedback-widget-topics" aria-label={t("Type of feedback", "Loại phản hồi")} value={topic} onChange={choose} items={[
+            { value: "review", label: t("Review", "Đánh giá"), icon: <Star size={16} aria-hidden="true"/> },
+            { value: "bug", label: t("Bugs", "Báo lỗi"), icon: <Bug size={16} aria-hidden="true"/> },
+            { value: "idea", label: t("Ideas", "Ý tưởng"), icon: <Lightbulb size={16} aria-hidden="true"/> },
+          ]}/>
+          {mounted && <div className="feedback-widget-form" hidden={topic !== "review"}><CustomerSubmissionForm kind="feedback" noAutofill/></div>}
+          {notes > 0 && <div key={notes} className="feedback-widget-form" hidden={topic === "review"}>
+            <CustomerSubmissionForm kind="feedback" note={topic === "idea" ? "idea" : "bug"} noAutofill onSent={() => { noteSent.current = true; }}/>
+          </div>}
         </div>
       </div>
     </div>

@@ -106,17 +106,14 @@ test('Home migrates saved choices and synchronizes cookies on supported producti
   }
 });
 
-test('Device follows the phone or computer, and no other choice does',()=>{
-  const h=browser({stored:'device',systemDark:true,hour:12,fades:false}),resolved=()=>h.attributes['data-home-theme'];
-  const device=dark=>{h.media.matches=dark;h.media.dispatchEvent(new Event('change'));};
-  assert.equal(resolved(),'dark');assert.equal(h.attributes['data-home-theme-preference'],'device');assert.equal(h.timers(),0,'the clock is not needed');
-  device(false);assert.equal(resolved(),'light');device(true);assert.equal(resolved(),'dark');
-  for(const [choice,expected] of [['light','light'],['dark','dark'],['automatic','light']]){
-    h.window.setGaryHomeTheme(choice);
-    for(const dark of [true,false]){device(dark);assert.equal(resolved(),expected,`${choice} ignores the device`);}
+test('the phone or computer never decides the theme, and a saved Device choice becomes Auto',()=>{
+  for(const saved of [{stored:'device'},{cookie:`${key}=device`},{stored:'device',cookie:`${key}=device`}])for(const systemDark of [true,false]){
+    const h=browser({...saved,systemDark,hour:12,fades:false}),resolved=()=>h.attributes['data-home-theme'];
+    assert.equal(h.attributes['data-home-theme-preference'],'automatic');assert.equal(resolved(),'light');assert.equal(h.timers(),1,'the clock decides');
+    h.media.matches=!systemDark;h.media.dispatchEvent(new Event('change'));assert.equal(resolved(),'light');
+    h.window.setGaryHomeTheme('device');assert.equal(h.attributes['data-home-theme-preference'],'automatic','the choice is gone');
+    h.window.setGaryHomeTheme('dark');assert.equal(resolved(),'dark');assert.match(h.document.cookie,/gary-home-theme=dark/);assert.equal(h.stored(),'dark');
   }
-  h.window.setGaryHomeTheme('device');assert.equal(resolved(),'light');assert.match(h.document.cookie,/gary-home-theme=device/);assert.equal(h.stored(),'device');
-  assert.equal(browser({cookie:`${key}=device`,systemDark:true}).attributes['data-home-theme'],'dark','the choice carries over to the staff site');
 });
 
 test('a theme change fades once, and changes at once when a fade is unwanted or impossible',()=>{
@@ -128,6 +125,8 @@ test('a theme change fades once, and changes at once when a fade is unwanted or 
   h.window.cookieStore.dispatchEvent(Object.assign(new Event('change'),{changed:[{name:key}]}));h.window.dispatchEvent(new Event('focus'));
   assert.equal(h.changes.length,1,'one fade');assert.equal(resolved(),'light');h.frame();assert.equal(resolved(),'dark');assert.equal(told,1);
   h.window.setGaryHomeTheme('light');h.window.setGaryHomeTheme('dark');h.frame();assert.equal(resolved(),'dark','quick changes end on the last choice');
+  const evening=browser({stored:'light',hour:20});evening.window.setGaryHomeTheme('dark');evening.window.setGaryHomeTheme('automatic');evening.frame();
+  assert.equal(evening.attributes['data-home-theme-preference'],'automatic','a fade that starts late does not bring back an earlier choice');
   h.window.setGaryHomeTheme('automatic');h.frame();h.window.setGaryHomeTheme('light');assert.equal(h.changes.length,0,'the same colours need no fade');assert.equal(h.attributes['data-home-theme-preference'],'light');
   h.document.hidden=true;h.window.setGaryHomeTheme('dark');assert.equal(resolved(),'dark');assert.equal(h.changes.length,0);
   const still=browser({stored:'light',lessMotion:true});still.window.setGaryHomeTheme('dark');assert.equal(still.attributes['data-home-theme'],'dark');assert.equal(still.changes.length,0);

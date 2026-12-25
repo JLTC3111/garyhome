@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { SlidersHorizontal, X, Sun, Moon, Clock, MonitorSmartphone } from "lucide-react";
+import { SlidersHorizontal, X, Sun, Moon, Clock } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { isHomeTheme, isHomeThemePath } from "@/lib/public-theme";
 import { HOME_FESTIVE_LIGHTS_ENABLED } from "@/lib/home-festive-lights";
@@ -61,10 +61,15 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
   }
   function leave(event: ReactPointerEvent<HTMLDivElement>) {
     if (!mouseHover(event)) return;
-    const next = event.relatedTarget;
+    const next = event.relatedTarget, { clientX: x, clientY: y } = event;
     if (next instanceof Node && root.current?.contains(next)) return;
     window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => dismiss(), 120);
+    // While the page fades to another theme, the browser reports that the mouse left even if it is still here.
+    const here = [trigger.current, panel.current].some(part => {
+      const box = part?.getBoundingClientRect();
+      return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    });
+    closeTimer.current = window.setTimeout(() => dismiss(), here ? 600 : 120);
   }
 
   useLayoutEffect(() => {
@@ -108,14 +113,13 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
       {showTheme && <fieldset className="home-theme-preferences"><legend>{appearance}</legend><RubberSegment className="site-preferences-options home-theme-options" items={[
         {value:"light",label:t("Light","Sáng"),icon:<Sun size={15} aria-hidden="true"/>},
         {value:"dark",label:t("Dark","Tối"),icon:<Moon size={15} aria-hidden="true"/>},
-        {value:"automatic",label:t("Auto","Tự động"),icon:<Clock size={15} aria-hidden="true"/>},
-        {value:"device",label:t("Device","Thiết bị"),icon:<MonitorSmartphone size={15} aria-hidden="true"/>}
+        {value:"automatic",label:t("Auto","Tự động"),icon:<Clock size={15} aria-hidden="true"/>}
       ]} value={preference} onChange={value => {
         if (!isHomeTheme(value)) return;
         setTheme(value);
       }} aria-label={t("Color theme","Chế độ giao diện")}/>
         {open && showFestive && <FestiveAnimations label={t("Xmas effects", "Giáng Sinh")}/>}
-        {!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time. Device matches your phone or computer.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương. Thiết bị: theo cài đặt của điện thoại hoặc máy tính.")}</p>}
+        {!studio && <p className="home-theme-hint">{t("Dark: Hanoi after dark. Auto uses light from 6 AM to 6 PM local time.","Tối: Hà Nội về đêm. Tự động dùng giao diện sáng từ 6:00 đến 18:00 theo giờ địa phương.")}</p>}
       </fieldset>}
       {notifications?.render(close)}
     </div>

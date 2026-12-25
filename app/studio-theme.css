@@ -107,6 +107,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .a
   --studio-nav-item-pressed: color-mix(in srgb, var(--studio-nav-child-active) 78%, var(--home-background));
 
   /* Navigation and menus */
+  & .skip-link { background: var(--studio-action); color: var(--studio-on-action); }
   & .admin-shell { background-color: var(--home-background); }
   & :is(.admin-topbar, .admin-sidebar, .admin-sidebar-bottom > div) { border-color: var(--line); }
   & :is(.admin-topbar, .admin-sidebar) { background-color: var(--surface); }

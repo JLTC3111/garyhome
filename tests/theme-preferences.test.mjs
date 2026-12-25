@@ -13,10 +13,11 @@ const source = ts.transpileModule(fs.readFileSync(new URL('../components/site-pr
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true }
 }).outputText;
 
-async function controls(t, { language = 'en', pathname = '/en', studio = false, seasonal = true } = {}) {
+async function controls(t, { language = 'en', pathname = '/en', studio = false, seasonal = true, hover = false } = {}) {
   const previous = new Map();
   for (const [name, value] of Object.entries({
     IS_REACT_ACT_ENVIRONMENT: true,
+    Node: class {},
     document: { addEventListener() {}, removeEventListener() {} },
     window: { setTimeout, clearTimeout, matchMedia: () => ({ matches: false }) }
   })) {
@@ -35,7 +36,7 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false, 
     if (id === 'next/navigation') return { usePathname: () => pathname };
     if (id === '@/lib/localized-routes') return { unlocalizedPath };
     if (id === '@/lib/home-festive-lights') return { HOME_FESTIVE_LIGHTS_ENABLED: seasonal };
-    if (id === '@/lib/public-theme') return { isHomeTheme: value => ['light', 'dark', 'automatic', 'device'].includes(value), isHomeThemePath: value => !value.startsWith('/admin') };
+    if (id === '@/lib/public-theme') return { isHomeTheme: value => ['light', 'dark', 'automatic'].includes(value), isHomeThemePath: value => !value.startsWith('/admin') };
     if (id === './currency-switcher') return { CurrencySwitcher: () => React.createElement('span', null, 'USD / VND') };
     if (id === './react-bits/rubber-segment') return { __esModule: true, default: Segment };
     if (id === './react-bits/squish-switch') return { __esModule: true, default: ({ checked, label, onChange }) => (
@@ -45,8 +46,9 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false, 
     return require(id);
   }, preferencesModule);
   let renderer;
-  await act(async () => { renderer = TestRenderer.create(React.createElement(preferencesModule.exports.SitePreferences, { studio }), {
-    createNodeMock: node => ({ contains: () => false, closest: () => null, querySelector: () => null, focus() { focus.push(node.props.className); } })
+  await act(async () => { renderer = TestRenderer.create(React.createElement(preferencesModule.exports.SitePreferences, { studio, hover }), {
+    createNodeMock: node => ({ contains: () => false, closest: () => null, querySelector: () => null, focus() { focus.push(node.props.className); },
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) })
   }); });
   await act(async () => renderer.root.findByProps({ 'aria-haspopup': 'dialog' }).props.onClick());
   t.after(async () => {
@@ -59,13 +61,13 @@ async function controls(t, { language = 'en', pathname = '/en', studio = false, 
   return { renderer, selections, localeChanges, focus, festiveChanges };
 }
 
-for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark, Auto and Device without changing ${language} language or currency`, async t => {
+for (const language of ['en', 'vi']) test(`header preference choices dispatch Light, Dark and Auto without changing ${language} language or currency`, async t => {
   const ui = await controls(t, { language, pathname: '/' + language });
   const group = ui.renderer.root.findByProps({ 'data-choice-group': language === 'en' ? 'Color theme' : 'Chế độ giao diện' });
-  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), language === 'en' ? ['Light', 'Dark', 'Auto', 'Device'] : ['Sáng', 'Tối', 'Tự động', 'Thiết bị']);
+  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), language === 'en' ? ['Light', 'Dark', 'Auto'] : ['Sáng', 'Tối', 'Tự động']);
   assert.equal(group.findByProps({ 'data-value': 'dark' }).props['aria-checked'], true);
-  for (const value of ['light', 'dark', 'automatic', 'device']) await act(async () => group.findByProps({ 'data-value': value }).props.onClick());
-  assert.deepEqual(ui.selections, ['light', 'dark', 'automatic', 'device']);
+  for (const value of ['light', 'dark', 'automatic']) await act(async () => group.findByProps({ 'data-value': value }).props.onClick());
+  assert.deepEqual(ui.selections, ['light', 'dark', 'automatic']);
   assert.deepEqual(ui.localeChanges, []);
   assert.ok(ui.renderer.root.findAllByType('span').some(span => span.children.includes('USD / VND')));
   const appearance = ui.renderer.root.findByProps({ className: 'home-theme-preferences' });
@@ -73,6 +75,25 @@ for (const language of ['en', 'vi']) test(`header preference choices dispatch Li
   assert.equal(festive.props['aria-label'], language === 'en' ? 'Xmas effects' : 'Giáng Sinh');
   await act(async () => festive.props.onClick());
   assert.deepEqual(ui.festiveChanges, [false]);
+});
+
+test('the header menu stays open while the page fades to the chosen theme', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { renderer } = await controls(t, { hover: true });
+  const menu = renderer.root.find(node => node.type === 'div' && node.props.className?.includes('is-hoverable'));
+  const open = () => renderer.root.findByProps({ 'aria-haspopup': 'dialog' }).props['aria-expanded'];
+  const mouse = (action, clientX, wait) => act(async () => {
+    menu.props['onPointer' + action]({ pointerType: 'mouse', relatedTarget: null, clientX, clientY: 50 });
+    t.mock.timers.tick(wait);
+  });
+  await mouse('Enter', 50, 0);
+  // The browser reports that the mouse left when a fade starts, and that it is back when the fade ends.
+  await mouse('Leave', 50, 500); assert.equal(open(), true);
+  await mouse('Enter', 50, 5000); assert.equal(open(), true);
+  await mouse('Leave', 50, 600); assert.equal(open(), false, 'the mouse went elsewhere during the fade');
+  await mouse('Enter', 50, 0); assert.equal(open(), true);
+  await mouse('Leave', 400, 119); assert.equal(open(), true);
+  await mouse('Leave', 400, 120); assert.equal(open(), false, 'otherwise the menu closes as before');
 });
 
 test('the homepage preference hides festive animations when the season is disabled', async t => {
@@ -87,7 +108,7 @@ test('staff preferences group language and appearance and return focus on Escape
   const language = dialog.findByProps({ 'data-choice-group': 'Ngôn ngữ' });
   assert.equal(language.findByProps({ 'data-value': 'vi' }).props['aria-checked'], true);
   const group = dialog.findByProps({ 'data-choice-group': 'Chế độ giao diện' });
-  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), ['Sáng', 'Tối', 'Tự động', 'Thiết bị']);
+  assert.deepEqual(group.findAllByType('button').map(button => button.children.join('')), ['Sáng', 'Tối', 'Tự động']);
   assert.deepEqual(dialog.findAllByType('legend').map(legend => legend.children.join('')), ['Ngôn ngữ', 'Giao diện']);
   await act(async () => language.findByProps({ 'data-value': 'en' }).props.onClick());
   await act(async () => group.findByProps({ 'data-value': 'automatic' }).props.onClick());

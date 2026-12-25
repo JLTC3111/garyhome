@@ -15,9 +15,18 @@ html[data-home-theme="dark"] .feedback-widget{--feedback-surface:var(--home-elev
 .feedback-widget-icons>svg:last-child{opacity:calc(var(--feedback-reveal) * 3 - 1.25);transform:rotate(calc((1 - var(--feedback-reveal)) * 90deg)) scale(calc(.6 + var(--feedback-reveal) * .4))}
 .feedback-widget-label{writing-mode:vertical-rl;white-space:nowrap}
 .feedback-widget-panel{position:absolute;top:0;right:40px;z-index:3;pointer-events:auto}
-.feedback-widget-scroll{overflow-y:auto;overscroll-behavior:contain;padding:22px;border-radius:20px;scrollbar-width:thin}
+.feedback-widget-scroll{display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;padding:22px;border-radius:20px;scrollbar-width:thin}
 .feedback-widget-scroll>h2{margin:0;font-size:22px;line-height:1.4}
 .feedback-widget-scroll>p{margin:4px 0 8px;font-size:13px;color:var(--muted)}
+.feedback-widget-scroll>.text-link{align-self:flex-start}
+.feedback-widget-topics{display:grid;flex-shrink:0;margin-top:12px;--segment-height:48px;--segment-padding:4px;--segment-track:#eeece5;--segment-text:#5e6c64}
+/* The drawer keeps the height of the tab before. In a shorter form the message box takes the spare room. */
+.feedback-widget-form{display:flex;flex:1 0 auto;flex-direction:column}
+.feedback-widget-form[hidden]{display:none}
+.feedback-widget-form>form{flex:1 0 auto}
+.feedback-widget-form>.submission-success{margin-block:auto}
+.feedback-widget .feedback-note,.feedback-widget .feedback-note>textarea{flex:1 0 auto}
+.feedback-widget .form-fineprint{font-size:12px;line-height:1.6;text-align:left;color:var(--olive)}
 .feedback-widget .customer-submission-form{margin-top:18px}
 .feedback-widget .customer-submission-form .form-row{grid-template-columns:1fr}
 /* Stars fill with a warm glow up to the one under the pointer; the chosen rating keeps a softer glow. */
@@ -40,5 +49,9 @@ html[data-home-theme="dark"] .feedback-widget{--star:#f6cb6b;--star-glow:#f6b93b
 @media(max-width:680px){
  .feedback-widget-label{display:none}
  .feedback-widget-scroll{padding:18px}
+}
+@media(max-width:350px){
+ .feedback-widget-topics{--segment-height:58px}
+ .feedback-widget-topics .rubber-segment__item{flex-direction:column;gap:4px}
 }
 @media print{.feedback-widget{display:none}}

@@ -11,6 +11,17 @@ The Feedback navigation link opens `/feedback`. The Team Activities link has bee
 - Signed-in customers can review or withdraw their own feedback in **Customer Portal → Feedback & help** or at the bottom of `/feedback`. Withdrawal also deletes the published copy. Guest submissions do not attach to a future account by matching email; correction/deletion requests go through the team.
 - No sample reviews or ratings are seeded. The public review list is empty until real submissions are approved.
 
+### Bugs and ideas
+
+The feedback widget has three tabs: **Review** (the form above), **Bugs** and **Ideas**. The `/feedback` page keeps the review form only.
+
+- Bugs and Ideas ask for a message and consent. The email address is optional, and there is no name or star rating.
+- The page's path is attached, without its query or hash because those can hold a private link. A bug report also includes the browser and window size.
+- They arrive in **Studio → Customer feedback**, where staff can filter by type and mark each one as handled. They are never published and do not count towards the rating.
+- Signed-in customers see them in **Customer Portal → Feedback & help** and can withdraw them.
+
+Migration: `supabase/migrations/20261225120000_home_feedback_bugs_and_ideas.sql`. Apply it before releasing the widget. Until then Studio and customer accounts keep working, and sending a bug or an idea says the form is temporarily unavailable.
+
 ### Rating count and average
 
 The homepage feedback tab, Activities, Feedback and Studio show the same totals. Gary Home counts all published reviews, including those beyond the first 6 or 50 cards. Connect contributes each 1–5 star rating submitted for Housing once, including submissions that also selected another service. Help-only requests are excluded. The average is the sum of all stars divided by the combined count. With no ratings, the average is omitted.

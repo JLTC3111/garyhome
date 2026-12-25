@@ -28,6 +28,8 @@ Status Mark (https://reactbits.dev/micro/status-mark, reviewed 2026-12-20) is ad
 
 Fold Send is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. It is used for the feedback form with native submit semantics, theme colours, localized labels and reduced-motion support.
 
+Feedback Widget is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. The site keeps its drawer, tab outline and spring motion, and its Bugs and Ideas choices, with the site's own form, translations and theme colours.
+
 Sling Button is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. The customer live chat uses only its press feel and launch burst, without dragging, and keeps the existing send button.
 
 The following notice is retained from the upstream `LICENSE.md` reviewed on 2026-10-22:

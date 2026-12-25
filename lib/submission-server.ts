@@ -30,7 +30,8 @@ export async function submitCustomerInput(request:Request,kind:"feedback"|"assis
   // Zod strips caller-supplied user IDs, moderation status and attribution fields.
   const record:Record<string,unknown>={...parsed.data};delete record.website;
   const {data,error}=await savePublicIntake(request,kind,record,userId);
-  if(error)return fail(["42P01","PGRST204"].includes(error.code||"")?"unavailable":"save",503);
+  // 23502: a database without the bugs and ideas update still wants a rating.
+  if(error)return fail(["42P01","PGRST204","23502"].includes(error.code||"")?"unavailable":"save",503);
   if(!data)return fail("rate",429);
   return Response.json({ok:true},{status:201});
  }catch{return fail("connection",503);}

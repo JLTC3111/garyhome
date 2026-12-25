@@ -25,6 +25,13 @@ test('every message a public page can show has its Vietnamese text there, not on
  assert.deepEqual(Object.keys(siteMessages).filter(text=>Object.hasOwn(studioMessages,text)),[],'each message has one home');
 });
 
+test('every message the enquiry form can show has its Vietnamese text',()=>{
+ const source=file=>fs.readFileSync(path.join(root,file),'utf8'),account=source('components/site-context.tsx').match(/const accountTask = [\s\S]*?\n {2}\}, /)[0];
+ const shown=[source('app/api/enquiries/route.ts'),source('components/enquiry-form.tsx'),account].flatMap(code=>[...code.matchAll(/(?:\berror:\s*|new Error\(|[?:] )"([A-Z][^"]+)"/g)].map(([,text])=>text));
+ assert.ok(new Set(shown).size>=17&&shown.includes('Invalid request.')&&shown.includes('Reconnect before continuing.'));
+ assert.deepEqual(shown.filter(text=>!Object.hasOwn(siteMessages,text)),[]);
+});
+
 test('the landlord form and the server agree about which files fit',()=>{
  const file=(type='image/jpeg',size=1000)=>({name:'Front door.jpg',type,size});
  for(const files of [[],[file()],[file('application/pdf')],[file('image/gif')],[file('')],[file('toString')],[file('image/png',0)],[file('image/png',LANDLORD_MAX_FILE)],[file('image/png',LANDLORD_MAX_FILE+1)],

@@ -121,5 +121,17 @@
   "Image addresses must be 4096 characters or fewer.": "Địa chỉ ảnh không được dài quá 4096 ký tự.",
   "A listing can contain up to 40 photos.": "Mỗi tin đăng được có tối đa 40 ảnh.",
   "Original filename": "Tên tệp gốc",
-  "Cancel upload": "Hủy tải lên"
+  "Cancel upload": "Hủy tải lên",
+  "Online requests are not connected yet. Please call or email the team.": "Yêu cầu trực tuyến chưa được kết nối. Vui lòng gọi điện hoặc gửi email cho đội ngũ.",
+  "Invalid request.": "Yêu cầu không hợp lệ.",
+  "Choose one property to request a viewing.": "Vui lòng chọn một căn nhà để yêu cầu xem nhà.",
+  "Please check your name, email, message, and consent.": "Vui lòng kiểm tra họ tên, email, lời nhắn và mục đồng ý.",
+  "Choose a valid future viewing date.": "Vui lòng chọn ngày xem nhà hợp lệ trong tương lai.",
+  "Please wait a few minutes before sending another request.": "Vui lòng đợi vài phút trước khi gửi yêu cầu tiếp theo.",
+  "We couldn’t save your request. Please try again or contact the team directly.": "Chúng tôi không thể lưu yêu cầu của bạn. Vui lòng thử lại hoặc liên hệ trực tiếp với đội ngũ.",
+  "We couldn’t confirm your request. Check with the team before trying again.": "Chúng tôi chưa thể xác nhận yêu cầu của bạn. Vui lòng liên hệ đội ngũ trước khi thử lại.",
+  "Couldn’t process this request.": "Không thể xử lý yêu cầu này.",
+  "Your account changed. Sign in again before continuing.": "Tài khoản của bạn đã thay đổi. Vui lòng đăng nhập lại để tiếp tục.",
+  "Reconnect before continuing.": "Vui lòng kết nối lại để tiếp tục.",
+  "Reconnect and sign in before continuing.": "Vui lòng kết nối lại và đăng nhập để tiếp tục."
 }

@@ -1,7 +1,7 @@
 /* Hanoi After Dark. Studio shares the palette tokens with the public site. */
 .home-hero-photo-dark{display:none}
 .contact-widget-night-art{display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
+::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
 .home-theme-hint{font-size:11px;line-height:1.7;color:var(--muted);margin-top:10px}
 html[data-home-public="true"][data-home-theme="light"]{color-scheme:light}
 html[data-home-public="true"]{
@@ -224,7 +224,7 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .comparison-panel{box-shadow:0 0 0 100vmax var(--home-scrim)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-lightbox,.photo-dialog){background:var(--home-background);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.rental-lightbox,.photo-dialog)::backdrop{background:var(--home-scrim)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-preferences-options,.currency-switcher){--segment-track:var(--home-background);--segment-thumb:var(--home-elevated);--segment-text:var(--home-secondary);--segment-active-text:var(--home-text);--segment-border:var(--home-control-border)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.site-preferences-options,.currency-switcher,.feedback-widget-topics){--segment-track:var(--home-background);--segment-thumb:var(--home-elevated);--segment-text:var(--home-secondary);--segment-active-text:var(--home-text);--segment-border:var(--home-control-border)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .toast{background:var(--home-elevated);color:var(--home-text);border:1px solid var(--home-border)}
 
 /* The team's note stands out from the card around it, and from the lighter chat window. */

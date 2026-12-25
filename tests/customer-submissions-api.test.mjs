@@ -39,3 +39,19 @@ test('trusted intake configuration and database failures keep customer submissio
   const h=endpoint(true,backend),response=await h.send(kind);assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/private detail|"ok":true/);
  }
 });
+test('bug reports and ideas need only a message and consent, and never carry a rating or a private address',async()=>{
+ const only=(kind,fields={})=>({name:undefined,email:undefined,rating:undefined,kind,message:'The map does not open.',...fields});
+ let h=endpoint();
+ assert.equal((await h.send('feedback',only('bug',{rating:5,publish_consent:true,status:'handled',page:'/en/homes',device:'390×844 · Test browser'}))).status,201);
+ assert.equal((await h.send('feedback',only('idea',{email:'customer@example.invalid',page:'/enquiry#private-link'}))).status,201);
+ assert.deepEqual(h.records.map(({record})=>record),[
+  {kind:'bug',consent:true,email:'',message:'The map does not open.',page:'/en/homes',device:'390×844 · Test browser'},
+  {kind:'idea',consent:true,email:'customer@example.invalid',message:'The map does not open.',page:'',device:''}]);
+ h=endpoint();
+ for(const fields of [only('other'),only('bug',{consent:false}),only('bug',{website:'spam'}),only('bug',{message:'short'}),only('bug',{message:'x'.repeat(2001)}),only('idea',{email:'not an address'}),only('review')])
+  assert.equal((await h.send('feedback',fields)).status,400,JSON.stringify(fields).slice(0,90));
+ // A page that is not on this site is left out, so staff never see a link that leads away.
+ for(const page of ['//example.invalid','/\\example.invalid','https://example.invalid/',null]){const {send,records}=endpoint();assert.equal((await send('feedback',only('bug',{page}))).status,201);assert.equal(records[0].record.page,'');}
+ const older=endpoint(true,{calls:[],error:{code:'23502'}}),response=await older.send('feedback',only('bug'));
+ assert.equal(response.status,503);assert.equal((await response.json()).error,'unavailable','a database without the update cannot hold it yet');
+});

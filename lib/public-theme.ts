@@ -1,6 +1,6 @@
 export const HOME_THEME_STORAGE_KEY = 'gary-home-theme';
-// 'device' follows the phone or computer. The older 'system' choice became 'automatic', which follows the clock.
-export const HOME_THEME_VALUES = ['light', 'dark', 'automatic', 'device'] as const;
+// The older 'system' choice became 'automatic', which follows the clock and never the device's own setting.
+export const HOME_THEME_VALUES = ['light', 'dark', 'automatic'] as const;
 export type HomeTheme = typeof HOME_THEME_VALUES[number];
 export type HomeAppearance = { preference: HomeTheme; resolved: 'light' | 'dark' };
 declare global {
@@ -34,7 +34,6 @@ export function isHomeTheme(value: unknown): value is HomeTheme {
 // Self-contained because the same controller runs inline before the first paint.
 function initializeHomeAppearance(key: string, pattern: string, values: readonly HomeTheme[], hosts: readonly string[], bars: typeof BROWSER_BAR) {
   const root = document.documentElement;
-  const deviceDark = window.matchMedia('(prefers-color-scheme: dark)');
   const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const cookiePattern = new RegExp(pattern);
   const valid = (value: unknown): value is HomeTheme => values.includes(value as HomeTheme);
@@ -75,26 +74,27 @@ function initializeHomeAppearance(key: string, pattern: string, values: readonly
       bar.content = bars[resolved];
     } catch { /* The bar keeps the browser's own colour. */ }
   }
-  function show(next: HomeAppearance) {
-    root.setAttribute('data-home-theme', next.resolved);
-    root.setAttribute('data-home-theme-preference', next.preference);
-    window.garyHomeTheme = next;
-    paintBrowserBar(next.resolved);
+  function show() {
+    if (!current) return;
+    root.setAttribute('data-home-theme', current.resolved);
+    root.setAttribute('data-home-theme-preference', current.preference);
+    window.garyHomeTheme = current;
+    paintBrowserBar(current.resolved);
     window.dispatchEvent(new Event('gary-home:theme'));
   }
   function apply() {
     window.clearTimeout(timer);
     const hour = new Date().getHours();
-    const resolved = preference === 'automatic' ? (hour >= 6 && hour < 18 ? 'light' : 'dark')
-      : preference === 'device' ? (deviceDark.matches ? 'dark' : 'light') : preference;
+    const resolved = preference === 'automatic' ? (hour >= 6 && hour < 18 ? 'light' : 'dark') : preference;
     if (preference === 'automatic' && !document.hidden) timer = window.setTimeout(apply, 60000 - Date.now() % 60000);
     const previous = current;
     if (previous?.preference === preference && previous.resolved === resolved) return;
-    const next = current = {preference, resolved};
+    current = {preference, resolved};
     // The page fades from one theme to the other. Browsers that cannot do that change at once.
+    // A fade starts a moment later, so it shows whatever has been chosen by then.
     if (previous && previous.resolved !== resolved && !document.hidden && !lessMotion.matches && document.startViewTransition)
-      document.startViewTransition(() => show(next)).ready.catch(() => {});
-    else show(next);
+      document.startViewTransition(show).ready.catch(() => {});
+    else show();
   }
   function sync() {
     preference = readPreference() ?? preference;
@@ -107,7 +107,6 @@ function initializeHomeAppearance(key: string, pattern: string, values: readonly
     writeStorage(value);
     apply();
   };
-  deviceDark.addEventListener?.('change', apply);
   window.addEventListener('focus', sync);
   window.addEventListener('pageshow', sync);
   window.addEventListener('storage', event => { if (event.key === key || event.key === null) sync(); });

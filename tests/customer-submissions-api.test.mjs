@@ -1,11 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import ts from 'typescript';import {createRequire} from 'node:module';
 import { readJsonBody, BodyReadError } from '../lib/request-body.ts';
-import { publicIntakeHarness } from './helpers/public-intake-harness.mjs';
+import { hostHeaders, publicIntakeHarness, visitorAddressOn, visitorOn } from './helpers/public-intake-harness.mjs';
 const require=createRequire(import.meta.url);
-function endpoint(valid=true,backend){
- const intake=publicIntakeHarness({vercel:true,backend});
+function endpoint(valid=true,backend,host='vercel'){
+ const intake=publicIntakeHarness({host,backend});
  const records=[];const verified=[];const client={auth:{getUser:async token=>{verified.push(token);return {data:{user:valid?{id:'verified'}:null},error:valid?null:Error()};}},from:()=>{throw new Error('Public clients must not write intake directly.');}};
- function load(file){const m={exports:{}};const source=ts.transpileModule(fs.readFileSync(new URL('../lib/'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInThisContext('(function(exports,require,module,process){'+source+'\n})')(m.exports,id=>id==='./request-body'?{readJsonBody,BodyReadError}:id==='./public-intake'?{savePublicIntake:async(...args)=>{records.push({table:args[1]==='feedback'?'feedback_submissions':'property_assistance',record:args[2],userId:args[3]});return intake.savePublicIntake(...args);}}:id==='./server'?{publicSupabase:()=>client}:['./submissions','./submission-input'].includes(id)?load(id.slice(2)+'.ts'):require(id),m,{env:{VERCEL:'1'}});return m.exports;}
+ function load(file){const m={exports:{}};const source=ts.transpileModule(fs.readFileSync(new URL('../lib/'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInThisContext('(function(exports,require,module,process){'+source+'\n})')(m.exports,id=>id==='./request-body'?{readJsonBody,BodyReadError}:id==='./public-intake'?{savePublicIntake:async(...args)=>{records.push({table:args[1]==='feedback'?'feedback_submissions':'property_assistance',record:args[2],userId:args[3]});return intake.savePublicIntake(...args);}}:id==='./server'?{publicSupabase:()=>client}:id==='./visitor-address'?visitorAddressOn(host):['./submissions','./submission-input'].includes(id)?load(id.slice(2)+'.ts'):require(id),m,{env:{}});return m.exports;}
  const {submitCustomerInput}=load('submission-server.ts');
  const send=(kind,fields={},headers={})=>submitCustomerInput(new Request('https://gary.example/api/'+kind,{method:'POST',headers:{'content-type':'application/json',origin:'https://gary.example','x-forwarded-for':'192.0.2.1',...headers},body:JSON.stringify({name:'A Customer',email:'customer@example.invalid',consent:true,...(kind==='feedback'?{rating:4,message:'A helpful property search.'}:{property_id:'c6e53881-53a0-45cf-bdce-7fe020b0a610',helper_name:'A Helper',channel:'zalo',helped_where:'Zalo conversation',helped_on:'2026-01-12'}),...fields})}),kind);
  return {send,records,verified,intake:intake.state.calls};
@@ -24,7 +24,10 @@ test('cross-origin, malformed credentials and oversized submissions are rejected
  const {send,records}=endpoint();assert.equal((await send('feedback',{}, {origin:'https://other.example'})).status,403);assert.equal((await send('feedback',{}, {authorization:'Basic token'})).status,401);assert.equal((await send('feedback',{}, {'content-length':'20000'})).status,413);assert.equal(records.length,0);
 });
 test('abuse limits use the platform-owned visitor header independently for each submission type',async()=>{
- const {send}=endpoint();for(let i=0;i<5;i++)assert.equal((await send('feedback',{}, {'cf-connecting-ip':'198.51.100.'+i})).status,201);assert.equal((await send('feedback')).status,429);assert.equal((await send('feedback',{}, {'x-forwarded-for':'192.0.2.2'})).status,201);assert.equal((await send('assistance')).status,201);
+ for(const host of Object.keys(hostHeaders)){
+  const {send}=endpoint(true,undefined,host);for(let i=0;i<5;i++)assert.equal((await send('feedback',{},visitorOn(host,'192.0.2.1','198.51.100.'+i))).status,201);
+  assert.equal((await send('feedback',{},visitorOn(host,'192.0.2.1','203.0.113.1'))).status,429);assert.equal((await send('feedback',{},visitorOn(host,'192.0.2.2','203.0.113.1'))).status,201);assert.equal((await send('assistance',{},visitorOn(host,'192.0.2.1','203.0.113.1'))).status,201);
+ }
 });
 
 

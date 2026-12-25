@@ -3,6 +3,7 @@ import { z } from "zod";
 import { backendConfig,backendSecret,publicSupabase,staffAdminClient } from "./server";
 import { landlordPrepare,landlordFinalise } from "./landlord-input";
 import { LANDLORD_BUCKET,LANDLORD_MAX_FILE,safeLandlordFilename,landlordMimeExtensions,type UploadPermit } from "./landlords";
+import { visitorAddress } from "./visitor-address";
 const encoder=new TextEncoder();
 const base64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 function unbase64(value:string){return Uint8Array.from(atob(value.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));}
@@ -32,8 +33,7 @@ export async function landlordRequest(request:Request){
   const preparation=landlordPrepare.safeParse(body);
   if(preparation.success){
    const files=preparation.data.files;
-   const ip=(process.env.VERCEL==="1"?request.headers.get("x-forwarded-for")?.split(",")[0]?.trim():request.headers.get("cf-connecting-ip"))||"local";
-   const signature=new Uint8Array(await crypto.subtle.sign("HMAC",await hmacKey(),encoder.encode("quota/"+ip)));
+   const signature=new Uint8Array(await crypto.subtle.sign("HMAC",await hmacKey(),encoder.encode("quota/"+visitorAddress(request))));
    const quota=await db.rpc("reserve_landlord_upload",{client_key:Array.from(signature,b=>b.toString(16).padStart(2,"0")).join(""),upload_bytes:files.length*LANDLORD_MAX_FILE});
    if(quota.error)return fail("unavailable",503);if(!quota.data)return fail("rate",429);
    const id=crypto.randomUUID(),expires=Date.now()+2*60*60*1000;

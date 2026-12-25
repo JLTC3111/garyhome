@@ -3,6 +3,7 @@ import { publicSupabase } from "./server";
 import { assistanceInput, feedbackInput } from "./submission-input";
 import { validHelpDate } from "./submissions";
 import { savePublicIntake } from "./public-intake";
+import { visitorAddress } from "./visitor-address";
 
 // Best-effort instance limits supplement Postgres constraints and RLS.
 const requests=new Map<string,number[]>();
@@ -22,7 +23,7 @@ export async function submitCustomerInput(request:Request,kind:"feedback"|"assis
  try{
   let userId:string|null=null;
   if(token){const {data,error}=await db.auth.getUser(token);if(error||!data.user)return fail("session",401);userId=data.user.id;}
-  const ip=(process.env.VERCEL==="1"?request.headers.get("x-forwarded-for")?.split(",")[0]?.trim():request.headers.get("cf-connecting-ip"))||"local";
+  const ip=visitorAddress(request);
   const key=kind+":"+ip,now=Date.now();
   for(const [bucket,times] of requests)if(times.every(t=>now-t>600000))requests.delete(bucket);
   const recent=(requests.get(key)||[]).filter(t=>now-t<600000);if(recent.length>=5)return fail("rate",429);

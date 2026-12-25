@@ -54,6 +54,17 @@ test('the shared catalogue uses the three confirmed sites and rejects cross-orig
  for(const bad of ['https://elsewhere.invalid/','//elsewhere.invalid/path','javascript:alert(1)'])assert.throws(()=>garyAppHref('jobs',bad));
 });
 
+test('Netlify lets other sites read the shared menu files, as next.config.ts does on other hosts',()=>{
+ const text=file=>fs.readFileSync(root+'/'+file,'utf8');
+ const netlify=text('netlify.toml').split('[[headers]]').filter(rule=>rule.includes('for = "/shared/gary-apps/v1/*"')).join('');
+ const other=text('next.config.ts').match(/source: "\/shared\/gary-apps\/v1\/:asset\*", headers: \[([^\]]*)\]/)[1];
+ for(const header of ['Access-Control-Allow-Origin','X-Content-Type-Options']){
+  const value=other.match(new RegExp(`key: "${header}", value: "([^"]+)"`))[1];
+  assert.ok(netlify.includes(`${header} = "${value}"`),header);
+ }
+ assert.doesNotMatch(netlify,/^\s*Cache-Control/m,'manifest.json keeps its name, so browsers must ask for it again each time');
+});
+
 test('the directory renders useful server HTML with all three sites and local navigation for the current site',()=>{
  const {components:{GaryAppsDirectory,GaryAppsMenu}}=loader();
  const html=renderToString(React.createElement(React.Fragment,null,React.createElement(GaryAppsDirectory,{language:'en',currentApp:'home'}),React.createElement(GaryAppsMenu,{language:'en',currentApp:'home'})));

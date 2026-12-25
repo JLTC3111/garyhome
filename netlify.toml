@@ -10,7 +10,7 @@
 # To replace a file in any other folder, give it a new name. Under the same name, a
 # returning visitor can keep the old one for up to a week.
 #
-# Do not add /shared/gary-apps/v1: those names stay the same between releases.
+# Do not add a cache time for /shared/gary-apps/v1: manifest.json keeps its name between releases.
 
 [[headers]]
   for = "/images/optimized/*"
@@ -97,3 +97,14 @@
   for = "/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=604800, stale-while-revalidate=2592000"
+
+# Connect loads the shared Gary menu from these files. A browser blocks that unless Gary Home
+# lets other sites read them. Keep this the same as the rule in next.config.ts.
+#
+# Other sites must use the www address. garyhome.vn redirects to it, and these rules do not
+# reach that redirect, so a browser would block it.
+[[headers]]
+  for = "/shared/gary-apps/v1/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    X-Content-Type-Options = "nosniff"

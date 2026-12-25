@@ -2,6 +2,7 @@ import { z } from "zod";
 import { publicSupabase } from "@/lib/server";
 import { readJsonBody, BodyReadError } from "@/lib/request-body";
 import { savePublicIntake } from "@/lib/public-intake";
+import { visitorAddress } from "@/lib/visitor-address";
 import { createGuestEnquiryToken, guestEnquiryDigest, guestEnquiryReference } from "@/lib/guest-enquiries";
 
 const enquiry = z.object({
@@ -44,11 +45,7 @@ export async function POST(request: Request) {
     : parsed.data.message.length < 10 || (userId && !parsed.data.name)) return Response.json({ error: "Please check your name, email, message, and consent." }, { status: 400 });
   const date = parsed.data.preferred_date;
   if (date && (date < new Date().toISOString().slice(0, 10) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) return Response.json({ error: "Choose a valid future viewing date." }, { status: 400 });
-  // Use the hosting platform's trusted header. On Vercel, a client-supplied
-  // Cloudflare header must not choose the rate-limit bucket.
-  const ip = (process.env.VERCEL === "1"
-    ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    : request.headers.get("cf-connecting-ip")) || "local";
+  const ip = visitorAddress(request);
   const now = Date.now();
   for (const [key, times] of requests) if (times.every(t => now - t > 600000)) requests.delete(key);
   const recent = (requests.get(ip) || []).filter(t => now - t < 600000);

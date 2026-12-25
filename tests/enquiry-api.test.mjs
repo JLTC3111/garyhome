@@ -5,14 +5,14 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
 import { readJsonBody, BodyReadError } from '../lib/request-body.ts';
-import { publicIntakeHarness } from './helpers/public-intake-harness.mjs';
+import { hostHeaders, publicIntakeHarness, visitorAddressOn, visitorOn } from './helpers/public-intake-harness.mjs';
 import * as guestEnquiries from '../lib/guest-enquiries.ts';
 import * as requests from '../lib/requests.ts';
 import { customerSummaries } from '../lib/customer-data.ts';
 
 const require = createRequire(import.meta.url);
-function endpoint({ validToken = true, vercel = false, backend } = {}) {
-  const intake=publicIntakeHarness({vercel,backend});
+function endpoint({ validToken = true, host = 'netlify', backend } = {}) {
+  const intake=publicIntakeHarness({host,backend});
   const calls = { tokens: [], verified: [], records: [], intake:intake.state.calls };
   const client = {
     auth: { getUser: async token => { calls.verified.push(token); return validToken ? { data: { user: { id: 'verified-customer' } }, error: null } : { data: { user: null }, error: new Error('Invalid token') }; } },
@@ -21,7 +21,7 @@ function endpoint({ validToken = true, vercel = false, backend } = {}) {
   const source = fs.readFileSync(new URL('../app/api/enquiries/route.ts', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const loadedModule = { exports: {} };
-  vm.runInThisContext('(function(exports,require,module,process){' + compiled + '\n})')(loadedModule.exports, id => id === '@/lib/request-body' ? { readJsonBody, BodyReadError } : id === '@/lib/public-intake' ? { savePublicIntake: async (...args) => { calls.records.push(args[2]); return intake.savePublicIntake(...args); } } : id === '@/lib/guest-enquiries' ? guestEnquiries : id === '@/lib/server' ? { publicSupabase: token => { calls.tokens.push(token); return client; } } : require(id), loadedModule, { env: { VERCEL: vercel ? '1' : undefined } });
+  vm.runInThisContext('(function(exports,require,module,process){' + compiled + '\n})')(loadedModule.exports, id => id === '@/lib/request-body' ? { readJsonBody, BodyReadError } : id === '@/lib/public-intake' ? { savePublicIntake: async (...args) => { calls.records.push(args[2]); return intake.savePublicIntake(...args); } } : id === '@/lib/visitor-address' ? visitorAddressOn(host) : id === '@/lib/guest-enquiries' ? guestEnquiries : id === '@/lib/server' ? { publicSupabase: token => { calls.tokens.push(token); return client; } } : require(id), loadedModule, { env: {} });
   const send = (overrides = {}, headers = {}) => loadedModule.exports.POST(new Request('https://gary.example/api/enquiries', {
     method: 'POST', headers: { 'Content-Type': 'application/json', origin: 'https://gary.example', ...headers },
     body: JSON.stringify({ name: 'A Customer', email: 'customer@example.invalid', message: 'Please help me find a home.', consent: true, ...overrides }),
@@ -111,14 +111,12 @@ test('both guest and authenticated enquiries retain input validation and request
   assert.equal(calls.records.length, 5);
 });
 
-test('Vercel and Cloudflare rate limits isolate visitors using the host-owned IP header', async () => {
-  for (const vercel of [false, true]) {
-    const { send } = endpoint({ vercel });
-    const trusted = vercel ? 'x-forwarded-for' : 'cf-connecting-ip';
-    const untrusted = vercel ? 'cf-connecting-ip' : 'x-forwarded-for';
-    for (let i = 0; i < 5; i++) assert.equal((await send({}, { [trusted]: '192.0.2.1', [untrusted]: `198.51.100.${i}` })).status, 201);
-    assert.equal((await send({}, { [trusted]: '192.0.2.1', [untrusted]: '203.0.113.1' })).status, 429);
-    assert.equal((await send({}, { [trusted]: '192.0.2.2', [untrusted]: '203.0.113.1' })).status, 201);
+test('Netlify, Vercel and Cloudflare rate limits isolate visitors using the host-owned IP header', async () => {
+  for (const host of Object.keys(hostHeaders)) {
+    const { send } = endpoint({ host });
+    for (let i = 0; i < 5; i++) assert.equal((await send({}, visitorOn(host, '192.0.2.1', `198.51.100.${i}`))).status, 201);
+    assert.equal((await send({}, visitorOn(host, '192.0.2.1', '203.0.113.1'))).status, 429);
+    assert.equal((await send({}, visitorOn(host, '192.0.2.2', '203.0.113.1'))).status, 201);
   }
 });
 

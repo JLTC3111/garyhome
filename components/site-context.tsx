@@ -408,7 +408,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     if (!activeUserId || snapshotRef.current.user?.id !== activeUserId) throw new Error("Your account changed. Sign in again before continuing.");
     if (!sessionRef.current) await connectRef.current();
     const recovery = sessionRef.current, db = clientRef.current;
-    if (!recovery || !db || !await recovery.recover()) throw new Error("Reconnect and verify your editor access before saving. Your edits are still here.");
+    if (!recovery || !db || !await recovery.recover("recent")) throw new Error("Reconnect and verify your editor access before saving. Your edits are still here.");
     const { generation, user } = recovery.state;
     if (generation !== expectedGeneration || user?.id !== activeUserId) throw new Error("Your account changed during this request. Check the current data before continuing.");
     // Resumable media owns its inactivity watchdog; JSON requests keep a total deadline.
@@ -436,7 +436,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     if (!sessionRef.current) await connectRef.current();
     const recovery = sessionRef.current, db = clientRef.current;
     if (!recovery || !db) throw new Error("Reconnect before continuing.");
-    await recovery.recover();
+    await recovery.recover("recent");
     const { generation, user, phase } = recovery.state;
     if (generation !== expectedGeneration || user?.id !== activeUserId) throw new Error("Your account changed during this request. Check the current data before continuing.");
     if (!user || phase !== "ready") throw new Error("Reconnect and sign in before continuing.");

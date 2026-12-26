@@ -2,6 +2,11 @@ import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { request } from "./requests.ts";
 import { isStaffRole, type StaffRole } from "./staff.ts";
 
+// How long account and Studio actions may rely on the last successful role check.
+// The check only keeps this page's own view of the role current. RLS decides
+// what each request may read or change.
+const ROLE_CHECK_AGE_MS = 60_000;
+
 export type SessionPhase = "checking" | "ready" | "recovering" | "offline" | "error";
 export type SessionState = { user: User | null; editor: boolean; role: StaffRole | null; resolved: boolean; phase: SessionPhase; generation: number; expired: boolean; staffRevoked: boolean };
 type Dependencies = {
@@ -27,6 +32,8 @@ export class SessionRecovery {
   private role: { generation: number; storageRevision: number; promise: Promise<boolean> } | null = null;
   private scheduled: ReturnType<typeof setTimeout> | undefined;
   private accessToken: string | null = null;
+  private confirmed: { generation: number; storageRevision: number; accessToken: string | null; at: number } | null = null;
+  private reusing = false;
 
   private deps: Dependencies;
   constructor(deps: Dependencies) { this.deps = deps; }
@@ -57,22 +64,36 @@ export class SessionRecovery {
     // The active session read checks the current identity's role after the SDK
     // emits a token refresh. A genuinely new identity still gets its own check.
     if (this.recovery && !changed) return;
+    // An action that starts before this check must not cancel it and reuse the old answer.
+    this.confirmed = null;
     this.scheduled = setTimeout(() => { void this.checkRole(); }, 0);
   }
 
   offline() { this.publish({ phase: "offline" }); }
 
-  private checkRole(): Promise<boolean> {
+  private checkedRecently() {
+    const last = this.confirmed;
+    if (!last || this.state.phase !== "ready") return false;
+    const age = Date.now() - last.at;
+    // A negative age means the computer's clock was set back.
+    return age >= 0 && age < ROLE_CHECK_AGE_MS && last.generation === this.state.generation &&
+      last.storageRevision === this.storageRevision && last.accessToken === this.accessToken;
+  }
+
+  private checkRole(reuse = false): Promise<boolean> {
     clearTimeout(this.scheduled);
     const { user, generation } = this.state;
-    const storageRevision = this.storageRevision;
+    const { storageRevision, accessToken } = this;
     if (!user || this.stopped) return Promise.resolve(false);
     if (!this.deps.online()) { this.offline(); return Promise.resolve(false); }
+    if (reuse && this.checkedRecently()) return Promise.resolve(this.state.editor);
     if (this.role?.generation === generation && this.role.storageRevision === storageRevision) return this.role.promise;
+    const at = Date.now();
     const promise = Promise.resolve().then(async () => {
       try {
         const role = await request(signal => this.deps.getRole(user.id, signal), this.deps.timeoutMs ?? 12000);
         if (this.stopped || this.state.generation !== generation || this.storageRevision !== storageRevision) return false;
+        this.confirmed = { generation, storageRevision, accessToken, at };
         const editor = isStaffRole(role);
         const staffRevoked = !editor && (this.state.editor || this.state.staffRevoked);
         this.publish({ editor, role: editor ? role : null, resolved: true, phase: "ready", staffRevoked });
@@ -80,7 +101,7 @@ export class SessionRecovery {
       } catch {
         if (!this.stopped && this.state.generation === generation && this.storageRevision === storageRevision) this.publish({ phase: this.deps.online() ? "error" : "offline" });
         // Preserve an already verified user's workspace during transient failure.
-        // Mutations still require a successful fresh recovery, and RLS remains authoritative.
+        // Mutations then require a new successful check, and RLS remains authoritative.
         return false;
       } finally { if (this.role?.promise === promise) this.role = null; }
     });
@@ -88,12 +109,15 @@ export class SessionRecovery {
     return promise;
   }
 
-  recover(reason: "check" | "storage-change" = "check"): Promise<boolean> {
+  // "recent" confirms the session and accepts a role check from the last minute.
+  recover(reason: "check" | "recent" | "storage-change" = "check"): Promise<boolean> {
     if (this.stopped) return Promise.resolve(false);
     if (reason === "storage-change") this.storageRevision++;
     if (!this.deps.online()) { this.offline(); return Promise.resolve(false); }
     if (this.recovery) {
-      if (reason === "check") return this.recovery;
+      if (reason === "recent") return this.recovery;
+      // A recovery that may reuse an earlier role check cannot stand in for a new one.
+      if (reason === "check") return this.reusing ? this.recovery.then(() => this.recover()) : this.recovery;
       // An older read cannot stand in for a change to the shared session.
       this.storageRecovery ??= this.recovery.then(() => {
         this.storageRecovery = null;
@@ -101,6 +125,7 @@ export class SessionRecovery {
       });
       return this.storageRecovery;
     }
+    const reuse = this.reusing = reason === "recent";
     const { generation, resolved } = this.state;
     const accessToken = this.accessToken;
     const storageRevision = this.storageRevision;
@@ -123,7 +148,7 @@ export class SessionRecovery {
           return false;
         }
         this.observe(data.session);
-        return await this.checkRole();
+        return await this.checkRole(reuse);
       } catch {
         if (!this.stopped && generation === this.state.generation && accessToken === this.accessToken && this.storageRevision === storageRevision) {
           this.publish({ phase: this.deps.online() ? "error" : "offline" });

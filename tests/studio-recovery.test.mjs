@@ -1035,6 +1035,20 @@ test('Studio reads each dataset once and keeps one filtered profile subscription
  assert.equal(subscriptions[0].removed,true);
 });
 
+test('Studio actions within a minute share one staff check, and returning to the tab still asks at once',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ const h=await harness(t),roles=()=>h.backend.privateReads.filter(table=>table==='team_members').length;
+ const run=name=>act(async()=>{assert.equal(await h.site[name](async()=>'done'),'done');});
+ const before=roles();
+ for(let i=0;i<4;i++){now+=10_000;await run('editorTask');await run('accountTask');}
+ assert.equal(roles(),before);
+ now+=60_000;await run('editorTask');await run('editorTask');assert.equal(roles(),before+1);
+ h.backend.role=null;await run('editorTask');
+ await act(async()=>{h.browser.dispatchEvent(new Event('focus'));await delay(10);});
+ assert.equal(roles(),before+2);assert.equal(h.site.editor,false);assert.equal(h.site.staffAccessRevoked,true);
+ let started=false;await assert.rejects(()=>h.site.editorTask(async()=>{started=true;}),/verify your editor access/);assert.equal(started,false);
+});
+
 test('Studio downloads only the listings that changed, and another account starts afresh',async t=>{
  const h=await harness(t),{backend}=h,[edited,removed,...others]=structuredClone(fixture.properties);
  const reads=async run=>{backend.selects.length=0;await act(async()=>{await run();await delay(5);});return listings();};

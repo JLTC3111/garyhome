@@ -124,6 +124,53 @@ test('shared storage changes replace pending session reads and coalesce bursts',
  assert.equal(recovery.state.editor,false);assert.equal(recovery.state.expired,false);
 });
 
+test('actions within a minute reuse the last role check; a full check and any sign-in change ask again',async t=>{
+ let now=Date.parse('2026-12-26T09:00:00Z'),token='first',sessions=0,roles=0;t.mock.method(Date,'now',()=>now);
+ const {recovery,deps}=setup(t,{getSession:async()=>{sessions++;return {data:{session:{...session('owner'),access_token:token}},error:null};},getRole:async()=>{roles++;return 'editor';}});
+ const asks=async(reason,expected,note)=>{const before=roles;assert.equal(await recovery.recover(reason),true);assert.equal(roles-before,expected,note);};
+ await asks('recent',1,'nothing is confirmed yet');
+ now+=59_999;await asks('recent',0,'just under a minute');assert.equal(sessions,2,'the session is still read for every action');
+ now+=1;await asks('recent',1,'a minute later');
+ await asks('check',1,'a full check never reuses an answer');await asks('recent',0,'its answer can be reused');
+ await asks('storage-change',1,'the shared sign-in changed');await asks('recent',0);
+ token='second';await asks('recent',1,'a refreshed sign-in');
+ now-=3_600_000;await asks('recent',1,'the computer clock was set back');
+ deps.getRole=async()=>null;
+ assert.equal(await recovery.recover('recent'),true);
+ now+=60_000;assert.equal(await recovery.recover('recent'),false);
+ assert.equal(recovery.state.editor,false);assert.equal(recovery.state.staffRevoked,true);
+ assert.equal(await recovery.recover('recent'),false,'the removal is remembered too');
+});
+
+test('after an offline spell or a failed check, an action needs a new role check',async t=>{
+ let roles=0,broken=false;
+ const {recovery}=setup(t,{getRole:async()=>{roles++;if(broken)throw new Error('Network interrupted');return 'owner';}});
+ await recovery.recover();recovery.offline();
+ assert.equal(await recovery.recover('recent'),true);assert.equal(roles,2);assert.equal(recovery.state.phase,'ready');
+ broken=true;assert.equal(await recovery.recover(),false);assert.equal(recovery.state.phase,'error');
+ assert.equal(await recovery.recover('recent'),false);assert.equal(roles,4);
+ broken=false;assert.equal(await recovery.recover('recent'),true);assert.equal(roles,5);
+});
+
+test('an action cannot replace the check that an auth event asked for with an older answer',async t=>{
+ let roles=0;
+ const {recovery}=setup(t,{getRole:async()=>{roles++;return 'owner';}});await recovery.recover();
+ recovery.observe(session('owner'),'USER_UPDATED');
+ assert.equal(await recovery.recover('recent'),true);assert.equal(roles,2);
+ await delay(5);assert.equal(roles,2,'one new check serves both');
+});
+
+test('a full check started during an action still asks for the role itself',async t=>{
+ const pending=deferred();let roles=0;
+ const {recovery,deps}=setup(t,{getRole:async()=>{roles++;return 'owner';}});await recovery.recover();
+ const {getSession}=deps;deps.getSession=()=>pending.promise;
+ const action=recovery.recover('recent'),shared=recovery.recover('recent'),first=recovery.recover(),second=recovery.recover();
+ assert.equal(action,shared);
+ deps.getSession=getSession;pending.resolve(await getSession());
+ assert.deepEqual(await Promise.all([action,first,second]),[true,true,true]);
+ assert.equal(roles,2,'the two full checks share one new answer');
+});
+
 test('a hung session read times out, releases the recovery slot, and can be retried',async t=>{
  const {recovery,deps}=setup(t,{getSession:()=>new Promise(()=>{}),timeoutMs:5});
  assert.equal(await recovery.recover(),false);assert.equal(recovery.state.phase,'error');

@@ -30,8 +30,8 @@ Most photos added before December 21, 2026 are stored in the Supabase bucket `pr
 1. Sign in to Cloudflare: `npx wrangler login`.
 2. Create the Worker with its bucket and domain: `npx wrangler deploy --config cloudflare/wrangler.jsonc`.
 3. Open one older photo with everything up to `property-media/` replaced by `https://home-photos.garyagency.com/`. It must show the photo, and the file must appear in the bucket.
-4. Set `NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN=https://home-photos.garyagency.com` in Netlify for Production and deploy again.
+4. `netlify.toml` sets `NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN=https://home-photos.garyagency.com`. It takes effect with the next deploy, and replaces any value set in Netlify itself.
 
-To switch back, remove the setting and deploy. Workers Free allows 100,000 requests a day. Past that, these photos stop loading until midnight UTC.
+To switch back, remove that line from `netlify.toml` and deploy. Workers Free allows 100,000 requests a day. Past that, these photos stop loading until midnight UTC.
 
-**Do not delete the originals in Supabase.** Only viewed photos have a copy, and the saved addresses still point to Supabase. A photo that Studio removes from Supabase keeps its R2 copy, but no page links to it.
+**Do not delete the originals in Supabase.** The saved addresses still point to them. All 4,513 photos in published listings were copied in advance on December 26, 2026. Any other photo is copied when it is first viewed. A photo that Studio removes from Supabase keeps its R2 copy, but no page links to it.

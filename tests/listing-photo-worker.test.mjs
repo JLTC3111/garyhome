@@ -79,4 +79,5 @@ test('the site sends the Worker only addresses it accepts, and its setup names t
  const setup=JSON.parse(await readFile(new URL('../cloudflare/wrangler.jsonc',import.meta.url),'utf8')),guide=await readFile(new URL('../docs/site-assets-on-r2.md',import.meta.url),'utf8');
  assert.equal(setup.r2_buckets[0].binding,'PHOTOS');
  assert.ok(guide.includes('NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN=https://'+setup.routes[0].pattern));assert.ok(guide.includes('`'+setup.r2_buckets[0].bucket_name+'`'));
+ assert.match(await readFile(new URL('../netlify.toml',import.meta.url),'utf8'),new RegExp('^  NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN = "https://'+setup.routes[0].pattern+'"$','m'),'the build uses the same domain');
 });

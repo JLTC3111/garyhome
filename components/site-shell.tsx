@@ -169,5 +169,5 @@ export function Footer(){
   </div>
   <CurrencyNotice/>
   <div className="footer-bottom"><span>© {new Date().getFullYear()} Gary Home.</span><div className="footer-desktop-legal"><FooterItems items={legal}/></div></div>
- </div></footer><FloatingContact/>{path!=="/feedback"&&<FeedbackWidget/>}<GiftOffer/></>;
+ </div></footer><FloatingContact/>{path!=="/feedback"&&<FeedbackWidget/>}{HOME_FESTIVE_LIGHTS_ENABLED&&<GiftOffer/>}</>;
 }

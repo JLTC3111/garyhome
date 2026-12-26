@@ -1,27 +1,28 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import {createRequire} from 'node:module';import React from 'react';import TestRenderer,{act} from 'react-test-renderer';import ts from 'typescript';
 const require=createRequire(import.meta.url),root=new URL('../components/',import.meta.url);
 const Foldout=()=>null;
-async function offer(t,{language='en',reduced=false,failed=false}={}){
- let frames=[],now=0;const log={idle:0,opening:0,disposed:0,focused:[]};
- const globals={IS_REACT_ACT_ENVIRONMENT:true,window:{matchMedia:()=>({matches:reduced})},document:{createElement:()=>({style:{},setAttribute(){},remove(){}})},
+async function offer(t,{language='en',reduced=false,failed=false,xmas='on',at='2026-12-24T12:00:00+07:00'}={}){
+ let frames=[],now=0;const log={idle:0,opening:0,created:0,disposed:0,focused:[]};
+ const clock=Date.now,stored=new Map([['gary-home-festive-motion',xmas]]);Date.now=()=>Date.parse(at);
+ const globals={IS_REACT_ACT_ENVIRONMENT:true,window:Object.assign(new EventTarget(),{matchMedia:()=>({matches:reduced})}),localStorage:{getItem:key=>stored.get(key)??null},document:{createElement:()=>({style:{},setAttribute(){},remove(){}})},
   requestAnimationFrame:job=>frames.push(job),cancelAnimationFrame(){frames=[];},ResizeObserver:class{observe(){}disconnect(){}}};
  const previous=Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
  for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
- const scene={GIFT_TIMES:{pop:.55,end:1.75},createGiftScene(){if(failed)throw Error('no WebGL');return {resize(){},idle(){log.idle++;},opening(){log.opening++;},dispose(){log.disposed++;}};}};
- const load=name=>{const m={exports:{}};const code=ts.transpileModule(fs.readFileSync(new URL(name+'.tsx',root),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
-  const dep=id=>id==='next/dynamic'?{__esModule:true,default:()=>Foldout}:id==='./site-context'?{useSite:()=>({t:(en,vi)=>language==='vi'?vi:en})}:id==='./localized-link'?{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)}:id==='./gift-scene'?scene:id==='./gift-box'?load('gift-box'):require(id);
+ const scene={GIFT_TIMES:{pop:.55,end:1.75},createGiftScene(){if(failed)throw Error('no WebGL');log.created++;return {resize(){},idle(){log.idle++;},opening(){log.opening++;},dispose(){log.disposed++;}};}};
+ const load=name=>{const m={exports:{}};const code=ts.transpileModule(fs.readFileSync(new URL(name+(name==='use-festive-motion'?'.ts':'.tsx'),root),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+  const dep=id=>id==='next/dynamic'?{__esModule:true,default:()=>Foldout}:id==='./site-context'?{useSite:()=>({language,t:(en,vi)=>language==='vi'?vi:en})}:id==='./localized-link'?{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)}:id==='./gift-scene'?scene:id==='./gift-box'||id==='./use-festive-motion'?load(id.slice(2)):require(id);
   vm.runInThisContext('(function(exports,require,module){'+code+'\n})')(m.exports,dep,m);return m.exports;};
  let renderer;const {GiftOffer}=load('gift-offer'),settle=()=>new Promise(resolve=>setImmediate(resolve));
  await act(async()=>{renderer=TestRenderer.create(React.createElement(GiftOffer),{createNodeMock:node=>({style:{},offsetWidth:150,appendChild(){},focus(){log.focused.push(node.props.className);}})});await settle();});
- t.after(async()=>{await act(async()=>renderer.unmount());for(const [key,old] of previous)if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
- return {log,foldout:()=>renderer.root.findAllByType(Foldout)[0],stage:()=>renderer.root.findAllByProps({className:'gift-card-stage'}).length,box:()=>renderer.root.findAllByProps({className:'gift-box-open'})[0],content:()=>renderer.root.findByProps({className:'gift-box-content'}),close:()=>act(async()=>{renderer.root.findByProps({className:'gift-card-close'}).props.onClick();await settle();}),json:()=>JSON.stringify(renderer.toJSON()),pending:()=>frames.length,
+ t.after(async()=>{Date.now=clock;await act(async()=>renderer.unmount());for(const [key,old] of previous)if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
+ return {log,setTime:value=>{at=value;},switch:value=>act(async()=>{stored.set('gary-home-festive-motion',value);window.dispatchEvent(new Event('gary-home:festive-motion'));await settle();}),foldout:()=>renderer.root.findAllByType(Foldout)[0],stage:()=>renderer.root.findAllByProps({className:'gift-card-stage'}).length,box:()=>renderer.root.findAllByProps({className:'gift-box-open'})[0],content:()=>renderer.root.findByProps({className:'gift-box-content'}),close:()=>act(async()=>{renderer.root.findByProps({className:'gift-card-close'}).props.onClick();await settle();}),ends:()=>{const time=renderer.root.findByType('time');return [...time.parent.children.map(part=>part===time?time.children.join(''):part)].join('')+' | '+time.props.dateTime;},json:()=>JSON.stringify(renderer.toJSON()),pending:()=>frames.length,
   play:()=>act(async()=>{for(let i=0;i<400&&frames.length;i++){const job=frames.shift();job(now+=30);}})};
 }
 test('the gift opens into the 30% service fee card and closing it wraps the box again',async t=>{
  const h=await offer(t);assert.equal(h.content().props.inert,true);
  await act(async()=>h.box().props.onClick());assert.equal(h.box(),undefined);assert.equal(h.content().props.inert,true);
  await h.play();assert.ok(h.log.opening>10);assert.equal(h.content().props.inert,false);assert.equal(h.log.disposed,1);assert.deepEqual(h.log.focused,['gift-box-content']);
- assert.match(h.json(),/30% off/);assert.match(h.json(),/our service fee/);
+ assert.match(h.json(),/30% off/);assert.match(h.json(),/our service fee/);assert.equal(h.ends(),'Offer ends 30 January 2027 | 2027-01-30');
  await h.close();assert.ok(h.box());assert.equal(h.content().props.inert,true);assert.equal(h.log.focused.at(-1),'gift-box-open');
 });
 test('the waiting box stops rendering after a short sway and wakes on hover',async t=>{
@@ -30,13 +31,34 @@ test('the waiting box stops rendering after a short sway and wakes on hover',asy
 });
 test('reduced motion skips the animation and Vietnamese visitors get a translated card',async t=>{
  const h=await offer(t,{reduced:true,language:'vi'});assert.equal(h.pending(),0);
- await act(async()=>h.box().props.onClick());assert.equal(h.log.opening,0);assert.equal(h.content().props.inert,false);assert.match(h.json(),/Giảm 30%/);
+ await act(async()=>h.box().props.onClick());assert.equal(h.log.opening,0);assert.equal(h.content().props.inert,false);assert.match(h.json(),/Giảm 30%/);assert.equal(h.ends(),'Ưu đãi đến hết ngày 30/1/2027 | 2027-01-30');
 });
 test('without WebGL a gift icon still opens the card',async t=>{
  const h=await offer(t,{failed:true});assert.match(h.json(),/lucide-gift/);assert.equal(h.content().props.inert,true);
  await act(async()=>h.box().props.onClick());assert.equal(h.content().props.inert,false);
 });
-test('the gift is mounted by the shared public shell',()=>assert.match(fs.readFileSync(new URL('site-shell.tsx',root),'utf8'),/<GiftOffer\/><\/>;/));
+test('the shared public shell mounts the gift, unless the whole season is turned off',()=>assert.match(fs.readFileSync(new URL('site-shell.tsx',root),'utf8'),/\{HOME_FESTIVE_LIGHTS_ENABLED&&<GiftOffer\/>\}<\/>;/));
+test('the Xmas switch removes the gift, open or closed, and brings back a wrapped box',async t=>{
+ const h=await offer(t,{reduced:true,xmas:'off'});assert.equal(h.json(),'null');
+ await h.switch('on');assert.ok(h.box());
+ await act(async()=>h.box().props.onClick());assert.ok(h.foldout());
+ await h.switch('off');assert.equal(h.json(),'null');
+ await h.switch('on');assert.equal(h.content().props.inert,true);assert.equal(h.foldout(),undefined);
+ await act(async()=>h.box().props.onClick());await h.close();const moves=h.log.focused.length;
+ await h.switch('off');assert.equal(h.log.disposed,h.log.created,'no 3D scene stays behind');
+ await h.switch('on');assert.ok(h.box());assert.equal(h.log.focused.length,moves,'the focus stays on the switch');
+});
+test('the gift has no end date of its own, so only the Xmas switch removes it',async t=>{
+ const h=await offer(t,{at:'2027-03-01T12:00:00+07:00'});assert.ok(h.box());
+ await h.switch('off');assert.equal(h.json(),'null');
+ await h.switch('on');assert.ok(h.box());
+});
+for(const [language,ends,ended,invitation] of [['en','Offer ends 30 January 2027','Offer ended 30 January 2027',/to use this offer/],['vi','Ưu đãi đến hết ngày 30/1/2027','Ưu đãi đã kết thúc ngày 30/1/2027',/để sử dụng ưu đãi/]])test(`from 31 January the card says the offer has ended and stops inviting people to use it (${language})`,async t=>{
+ const h=await offer(t,{language,reduced:true,at:'2027-01-30T23:59:59+07:00'});
+ await act(async()=>h.box().props.onClick());assert.equal(h.ends(),ends+' | 2027-01-30');assert.match(h.json(),invitation);
+ await h.close();h.setTime('2027-01-31T00:00:00+07:00');
+ await act(async()=>h.box().props.onClick());assert.equal(h.ends(),ended+' | 2027-01-30');assert.doesNotMatch(h.json(),invitation);assert.match(h.json(),/\/contact/);
+});
 test('the folding card mounts only once opened, unmounts on close and leaves the offer text if 3D fails',async t=>{
  const h=await offer(t,{reduced:true});assert.equal(h.foldout(),undefined);
  await act(async()=>h.box().props.onClick());assert.ok(h.foldout());

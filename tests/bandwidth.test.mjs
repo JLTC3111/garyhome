@@ -36,7 +36,7 @@ test('older photos in Supabase are shown from the copying Worker only once its a
 });
 
 test('bandwidth crawlers are blocked while search, previews and browsers are not',()=>{
- for(const agent of ['Mozilla/5.0 (compatible; Amazonbot/0.1)','Bytespider','meta-externalagent/1.1','python-requests/2.32','Python-urllib/3.12']){assert.equal(isBlockedCrawler(agent),true,agent);assert.match(agent,new RegExp('^'+BLOCKED_CRAWLER_PATTERN+'$'),'its 403 is never cached');}
+ for(const agent of ['Mozilla/5.0 (compatible; Amazonbot/0.1)','Bytespider','meta-externalagent/1.1','Mozilla/5.0 (Windows NT 10.0) Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))','python-requests/2.32','Python-urllib/3.12']){assert.equal(isBlockedCrawler(agent),true,agent);assert.match(agent,new RegExp('^'+BLOCKED_CRAWLER_PATTERN+'$'),'its 403 is never cached');}
  for(const agent of ['Mozilla/5.0 (compatible; Googlebot/2.1)','bingbot/2.0','facebookexternalhit/1.1','Mozilla/5.0 (iPhone) Safari/604.1','curl/8',null])assert.equal(isBlockedCrawler(agent),false,String(agent));
 });
 

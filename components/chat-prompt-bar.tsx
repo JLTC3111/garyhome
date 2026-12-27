@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { ArrowUp, MessageSquareText, RefreshCw, SmilePlus } from "lucide-react";
 import { useSite } from "./site-context";
 import { SlingBurst } from "./react-bits/sling-burst";
+import { useSlingPull } from "./react-bits/use-sling-pull";
 import type { SavedReply } from "@/lib/staff-inbox";
 
 const MESSAGE_LIMIT = 2000, EMOJI_COLUMNS = 8;
@@ -17,7 +18,7 @@ const EMOJIS: readonly (readonly [string, string, string])[] = [
 ];
 
 /** Chat composer. Without onSend it submits the form around it. Staff also get saved replies.
- * sentCount turns on the customer press effect; raise it after a confirmed send to play the launch. */
+ * sentCount turns on the customer sling: pull back and release, or tap; raise it after a confirmed send to play the launch. */
 export function ChatPromptBar({ value, onValueChange, onSend, fieldName, fieldLabel, buttonLabel, busy = false, disabled = false, sendDisabled = false, savedReplies, sentCount }: {
   value: string; onValueChange: (value: string) => void; onSend?: () => void;
   fieldName?: string; fieldLabel: string; buttonLabel: string;
@@ -91,8 +92,9 @@ export function ChatPromptBar({ value, onValueChange, onSend, fieldName, fieldLa
     if (event.target !== field.current) (savedOpen ? savedToggle : toggle).current?.focus();
   }
 
-  const sendControl = <button ref={sendButton} type={onSend ? "button" : "submit"} className="button home-chat-send" disabled={locked || sendDisabled || !value.trim()}
-        aria-label={buttonLabel} title={buttonLabel} onMouseDown={onSend ? event => event.preventDefault() : undefined} onClick={send}>{busy ? <RefreshCw size={18} className="spin" aria-hidden="true"/> : <ArrowUp size={20} aria-hidden="true"/>}</button>;
+  const sendOff = locked || sendDisabled || !value.trim(), sling = useSlingPull(sentCount !== undefined && !sendOff);
+  const sendControl = <button ref={sendButton} type={onSend ? "button" : "submit"} className="button home-chat-send" disabled={sendOff} {...sling.handlers}
+        aria-label={buttonLabel} title={buttonLabel} onMouseDown={onSend ? event => event.preventDefault() : undefined} onClick={event => { if (!sling.swallow(event)) send(); }}>{busy ? <RefreshCw size={18} className="spin" aria-hidden="true"/> : <ArrowUp size={20} aria-hidden="true"/>}</button>;
 
   return <div ref={root} className="chat-prompt" onKeyDown={closeOnEscape}>
     {savedOpen && savedReplies && <div id={menuId} className="chat-prompt-saved" role="group" aria-label={t("Saved replies", "Câu trả lời mẫu")}>

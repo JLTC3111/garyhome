@@ -42,6 +42,11 @@
 .customer-submission-form .consent-label{align-items:flex-start;line-height:1.8;font-size:12px}
 .customer-submission-form .consent-label input{margin-top:4px;flex-shrink:0;width:17px;height:17px}
 .customer-submission-form .consent-label a{text-decoration:underline;text-underline-offset:3px}
+/* A review asks for two consents: the required one is filled with a solid edge, the optional one is open and dashed. */
+.customer-submission-form :is(.consent-required,.consent-optional){padding:10px 12px;border:1px solid;border-radius:10px}
+.customer-submission-form .consent-required{border-color:color-mix(in srgb,var(--green) 55%,transparent);background:color-mix(in srgb,var(--green) 9%,transparent)}
+.customer-submission-form .consent-optional{border-color:color-mix(in srgb,var(--orange) 60%,transparent);border-style:dashed}
+.customer-submission-form .consent-optional input[type=checkbox]{accent-color:var(--orange)}
 .customer-submission-form .site-select-trigger{text-align:left;white-space:normal;height:auto;min-height:48px}
 .assistance-report .customer-submission-form .site-select-trigger{background:#ffffff0d;color:#fff;border-color:#ffffff45}
 .assistance-report .customer-submission-form .site-select-trigger[data-placeholder]{color:#d4dec9}

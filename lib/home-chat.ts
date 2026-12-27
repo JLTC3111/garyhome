@@ -12,9 +12,12 @@ export function enquiryChatTopic(id: string) { return `gary-home:enquiry:${id}`;
 
 export type ChatAccess = { token: string } | { enquiryId: string };
 export type SavedGuestConversation = GuestEnquiryLink & { id: string };
+/** Working hours are 09:00–17:00 every day in Hanoi, which has no daylight saving time. Worked out without a request. */
+export function withinChatHours(now = new Date()) { const hour = (now.getUTCHours() + 7) % 24; return hour >= 9 && hour < 17; }
 export type ChatAvailability = { server_time: string; available_until: string | null; available_count: number; within_hours: boolean };
 export type ChatSummary = Pick<Enquiry, "id" | "kind" | "status" | "created_at" | "live_chat"> & {
   subject: string; last_activity_at: string; unread_count: number; latest_kind: EnquiryActivity["kind"] | null;
+  /** A reply from the team is among the unread notices. */ reply_waiting?: boolean;
 };
 
 let memoryLinks: SavedGuestConversation[] = [];

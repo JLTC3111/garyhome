@@ -187,6 +187,21 @@ test('unknown guest links, reply limits and backend failures have safe responses
   }
 });
 
+test('the saved list marks a waiting reply, looks it up only when the newest notice hides it, and never fails over it',async()=>{
+ const source=fs.readFileSync(new URL('../app/api/enquiries/chat/route.ts',import.meta.url),'utf8'),compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+ const row=(id,unread_count,latest_kind)=>({id,unread_count,latest_kind}),lookups=[];let rows=[],answer=async()=>({data:[{enquiry_id:'hidden'}],error:null});
+ const query=steps=>new Proxy({},{get:(_,name)=>name==='abortSignal'?()=>{lookups.push(steps);return answer();}:(...args)=>query([...steps,[name,...args]])}),loaded={exports:{}};
+ vm.runInThisContext('(function(exports,require,module){'+compiled+'\n})')(loaded.exports,id=>id==='@/lib/request-body'?{readJsonBody,BodyReadError}:id==='@/lib/guest-enquiries'?guestEnquiries:id==='@/lib/requests'?requests
+  :id==='@/lib/server'?{publicSupabase:()=>null,staffAdminClient:()=>({rpc:()=>({abortSignal:async()=>({data:rows,error:null})}),from:table=>query([['from',table]])})}:require(id),loaded);
+ const waiting=async()=>{const response=await loaded.exports.POST(new Request('https://gary.example/api/enquiries/chat',{method:'POST',headers:{'Content-Type':'application/json',origin:'https://gary.example'},body:JSON.stringify({tokens:['c'.repeat(64)]})}));assert.equal(response.status,200);return Object.fromEntries((await response.json()).conversations.map(item=>[item.id,item.reply_waiting]));};
+ rows=[row('own',1,'received'),row('status',1,'updated'),row('reply',2,'reply'),row('read',0,'reply'),row('quiet',0,null)];
+ assert.deepEqual(await waiting(),{own:false,status:false,reply:true,read:false,quiet:false});assert.equal(lookups.length,0);
+ rows=[row('hidden',2,'updated'),row('changed',2,'updated'),row('reply',1,'reply')];
+ assert.deepEqual(await waiting(),{hidden:true,changed:false,reply:true});
+ assert.deepEqual(lookups,[[['from','enquiry_client_activity'],['select','enquiry_id'],['eq','kind','reply'],['is','read_at',null],['in','enquiry_id',['hidden','changed']]]]);
+ for(const failure of [async()=>({data:null,error:{message:'private database detail'}}),async()=>{throw new Error('offline');}]){answer=failure;assert.deepEqual(await waiting(),{hidden:false,changed:false,reply:true});}
+});
+
 test('chat availability and saved lists use only the intended aggregate or verified private scope',async()=>{
  const calls=[];
  const source=fs.readFileSync(new URL('../app/api/enquiries/chat/route.ts',import.meta.url),'utf8');

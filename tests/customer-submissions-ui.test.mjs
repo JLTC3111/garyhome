@@ -36,6 +36,13 @@ test('feedback retains its selected rating through language changes and sends an
  await act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{name:'A Customer',email:'customer@example.invalid',consent:'on',publish_consent:null,message:'A helpful experience.'}}));
  assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'/api/feedback');assert.equal(h.calls[0].headers.Authorization,'Bearer test-session');assert.equal(h.calls[0].body.rating,4);assert.equal(h.calls[0].body.publish_consent,false);assert.ok(!('user_id' in h.calls[0].body));assert.ok(r.root.findByProps({role:'status'}));
 });
+test('the review form tells the required and the optional consent apart, and a note has one plain consent',async t=>{
+ const h=await harness(t),boxes=r=>r.root.findAllByType('label').filter(label=>label.props.className?.includes('consent-label')).map(label=>[label.props.className,!!label.findByType('input').props.required]);
+ assert.deepEqual(boxes(await h.render('CustomerSubmissionForm',{kind:'feedback'})),[['consent-label consent-required',true],['consent-label consent-optional',false]]);
+ assert.deepEqual(boxes(await h.render('CustomerSubmissionForm',{kind:'feedback',note:'bug'})),[['consent-label',true]]);
+ const css=fs.readFileSync(root+'/app/customer-experience.css','utf8'),look=name=>css.match(new RegExp(`\\.${name}\\{([^}]*)\\}`))[1];
+ assert.match(look('consent-optional'),/border-style:dashed/);assert.doesNotMatch(look('consent-required'),/dashed/);assert.match(look('consent-required'),/background:/);
+});
 test('the feedback widget form opts out of autofill and still submits the name and email',async t=>{
  const h=await harness(t),r=await h.render('CustomerSubmissionForm',{kind:'feedback',noAutofill:true}),form=r.root.findByType('form');
  const [name,email]=[r.root.findByProps({'data-field':'name'}),r.root.findByProps({type:'email'})];

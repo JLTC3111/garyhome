@@ -1,9 +1,11 @@
 /* Gift anchored bottom left: above the feedback tab (35), below live chat (45) and the header (60). */
 .gift-box{--gift-size:150px;position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));z-index:36;width:var(--gift-size);height:var(--gift-size);pointer-events:none}
 .gift-box:not([data-phase="closed"]){z-index:44}
-/* A faint lantern light behind the gift at night. */
-html[data-home-theme="dark"] .gift-box::before{content:"";position:absolute;inset:-24%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--home-gold) 30%,transparent),color-mix(in srgb,var(--home-gold) 9%,transparent) 58%,transparent);opacity:0;transition:opacity .5s}
-html[data-home-theme="dark"] .gift-box[data-phase="closed"]::before{opacity:1}
+/* A faint light behind the gift: teal by day, lantern gold at night. */
+.gift-box{--gift-glow:#1fb5c9;--gift-glow-core:46%;--gift-glow-edge:16%}
+html[data-home-theme="dark"] .gift-box{--gift-glow:var(--home-gold);--gift-glow-core:30%;--gift-glow-edge:9%}
+.gift-box::before{content:"";position:absolute;inset:-24%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--gift-glow) var(--gift-glow-core),transparent),color-mix(in srgb,var(--gift-glow) var(--gift-glow-edge),transparent) 58%,transparent);opacity:0;transition:opacity .5s}
+.gift-box[data-phase="closed"]::before{opacity:1}
 .gift-box-canvas{position:absolute;left:0;bottom:0;z-index:2;display:block;width:calc(var(--gift-size) * 1.9);height:calc(var(--gift-size) * 2.4);max-width:none;pointer-events:none}
 .gift-box-open{position:absolute;inset:0;z-index:3;display:grid;place-items:center;width:100%;height:100%;padding:0;border:0;border-radius:28%;background:transparent;color:#c8102e;cursor:pointer;pointer-events:auto;touch-action:manipulation}
 html[data-home-theme="dark"] .gift-box-open{color:#f5c518}

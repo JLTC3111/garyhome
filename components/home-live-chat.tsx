@@ -9,6 +9,7 @@ import { HomeChatError, readChatAvailability, useHomeChatApi } from "./home-chat
 import { GUEST_ENQUIRY_TOKEN_PATTERN, guestEnquiryReference, type GuestEnquiryConversation } from "@/lib/guest-enquiries";
 import { HOME_CHAT_CHANGED, HOME_CHAT_LINKS_KEY, HOME_CHAT_SUPPORT_TOPIC, OPEN_HOME_CHAT, enquiryChatTopic, forgetGuestConversation, rememberGuestConversation, savedGuestConversations, type ChatAvailability, type ChatSummary, type SavedGuestConversation } from "@/lib/home-chat";
 import { listenHomeChat } from "@/lib/home-chat-realtime";
+import { useChatMorph } from "./use-chat-morph";
 
 function ChatStartForm({ start, disabled }: { start: (details: { name: string; email: string; message: string; consent: boolean }) => Promise<void>; disabled: boolean }) {
   const { t, user } = useSite();
@@ -52,12 +53,15 @@ function ChatStartForm({ start, disabled }: { start: (details: { name: string; e
   </form>;
 }
 
-export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, whatsapp, zalo }: {
-  open: boolean; panelId: string; onOpen: () => void; onClose: () => void; onUnread: (count: number) => void;
+export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, trigger, whatsapp, zalo }: {
+  open: boolean; panelId: string; onOpen: () => void; onClose: () => void; onUnread: (count: number, replyWaiting: boolean) => void;
+  /** The button on screen that the window grows out of. */ trigger: () => HTMLElement | null;
   whatsapp: string; zalo: string;
 }) {
   const { t, language, user, client, publicClient, configured, sessionResolved, notice } = useSite();
   const { summaries: readSummaries, start } = useHomeChatApi();
+  const panel = useRef<HTMLElement>(null);
+  useChatMorph(panel, open, trigger);
   const [links, setLinks] = useState<SavedGuestConversation[]>([]);
   const [summaries, setSummaries] = useState<ChatSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null), [newChat, setNewChat] = useState(false);
@@ -120,12 +124,12 @@ export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, whatsap
     return () => { clearTimeout(timer); clearInterval(fallback); subscriptions.forEach(close => close()); window.removeEventListener("focus", schedule); document.removeEventListener("visibilitychange", schedule); };
   }, [configured, sessionResolved, user?.id, client, publicClient, guestTopicKey]);
 
-  const unread = summaries.reduce((total, item) => total + Number(item.unread_count || 0), 0);
+  const unread = summaries.reduce((total, item) => total + Number(item.unread_count || 0), 0), replyWaiting = summaries.some(item => item.reply_waiting && item.unread_count > 0);
   useEffect(() => {
-    callbacks.current.onUnread(unread);
+    callbacks.current.onUnread(unread, replyWaiting);
     if (previousUnread.current !== null && unread > previousUnread.current && !open) callbacks.current.notice?.(t("You have a new enquiry notification.", "Bạn có thông báo yêu cầu mới."), "info", { label: t("View", "Xem"), run: () => callbacks.current.onOpen() });
     previousUnread.current = unread;
-  }, [unread, open, t]);
+  }, [unread, replyWaiting, open, t]);
   useEffect(() => {
     if (!open) return;
     closeButton.current?.focus({ preventScroll: true });
@@ -173,7 +177,7 @@ export function HomeLiveChat({ open, panelId, onOpen, onClose, onUnread, whatsap
   const access = selectedId ? user ? { enquiryId: selectedId } : link ? { token: link.token } : null : null;
   const online = Number(availability?.available_count || 0) > 0;
   const availabilityText = online ? t("Staff available now", "Nhân viên đang trực tuyến") : availability ? availability.within_hours ? t("Staff currently away", "Nhân viên hiện đang bận") : t("Outside working hours", "Ngoài giờ làm việc") : availabilityFailed||!configured?t("Staff availability unavailable","Chưa thể kiểm tra trạng thái nhân viên"):t("Checking staff availability", "Đang kiểm tra trạng thái nhân viên");
-  return <aside className="home-live-chat" id={panelId} role="dialog" aria-modal="false" hidden={!open} inert={!open} aria-hidden={!open} aria-label={t("Gary Home live chat", "Trao đổi trực tiếp với Gary Home")}>
+  return <aside ref={panel} className="home-live-chat" id={panelId} role="dialog" aria-modal="false" hidden={!open} inert={!open} aria-hidden={!open} aria-label={t("Gary Home live chat", "Trao đổi trực tiếp với Gary Home")}>
     <header className="home-chat-header"><div><strong>{t("Chat with Gary Home", "Trao đổi với Gary Home")}</strong><span data-online={online} className="home-chat-availability"><i aria-hidden="true"/>{availabilityText}</span><small>{t("Working hours 09:00–17:00 · Hanoi (GMT+7)", "Giờ làm việc 09:00–17:00 · Hà Nội (GMT+7)")}</small></div><button ref={closeButton} type="button" className="icon-button" aria-label={t("Close chat", "Đóng trao đổi")} onClick={onClose}><X size={21}/></button></header>
     {(!configured || sessionResolved === false) && <p className="form-info">{configured?t("Connecting…", "Đang kết nối…"):t("Live chat is temporarily unavailable. Use another contact option.", "Trao đổi trực tiếp tạm thời không khả dụng. Hãy chọn cách liên hệ khác.")}</p>}
     {access ? <><button type="button" className="text-link home-chat-back" onClick={()=>setSelectedId(null)}><ArrowLeft size={15}/>{t("Saved conversations", "Cuộc trao đổi đã lưu")}</button><ClientEnquiryConversation key={selectedId} access={access} knownId={selectedId!} compact visible={open} onRead={readConversation}/></> : newChat || !summaries.length && (user || !links.length) && !loading ? <>

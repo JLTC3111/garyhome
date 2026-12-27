@@ -3,6 +3,7 @@ import { publicSupabase, staffAdminClient } from "@/lib/server";
 import { guestEnquiryDigest, GUEST_ENQUIRY_TOKEN_PATTERN } from "@/lib/guest-enquiries";
 import { BodyReadError, readJsonBody } from "@/lib/request-body";
 import { request as boundedRequest } from "@/lib/requests";
+import type { ChatSummary } from "@/lib/home-chat";
 
 function respond(body: object, status: number) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -18,6 +19,17 @@ export async function GET() {
 }
 
 const listSchema = z.object({ tokens: z.array(z.string().regex(GUEST_ENQUIRY_TOKEN_PATTERN)).max(100).default([]) }).strict();
+
+/** Conversations with an unread reply. The newest notice settles most of them, but a status or appointment saved after the reply hides it. */
+async function waitingReplies(db: NonNullable<ReturnType<typeof staffAdminClient>>, rows: ChatSummary[]) {
+  const waiting = new Set(rows.filter(row => row.unread_count > 0 && row.latest_kind === "reply").map(row => row.id));
+  const unclear = rows.filter(row => row.unread_count > 1 && row.latest_kind !== "reply").map(row => row.id);
+  if (!unclear.length) return waiting;
+  // The list must not fail over this: without an answer the chat button only shows its number.
+  const { data } = await boundedRequest(signal => db.from("enquiry_client_activity").select("enquiry_id").eq("kind", "reply").is("read_at", null).in("enquiry_id", unclear).abortSignal(signal), 5000).catch(() => ({ data: null }));
+  for (const row of data ?? []) waiting.add(row.enquiry_id);
+  return waiting;
+}
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -44,6 +56,7 @@ export async function POST(request: Request) {
     const digests = await Promise.all([...new Set(parsed.data.tokens)].map(guestEnquiryDigest));
     const { data, error } = await boundedRequest(signal => db.rpc("home_enquiry_summaries", { verified_user: userId, link_digests: digests }).abortSignal(signal));
     if (error || !Array.isArray(data)) return respond({ error: "Chat is temporarily unavailable." }, 503);
-    return respond({ conversations: data }, 200);
+    const rows = data as ChatSummary[], waiting = await waitingReplies(db, rows);
+    return respond({ conversations: rows.map(row => ({ ...row, reply_waiting: waiting.has(row.id) })) }, 200);
   } catch { return respond({ error: "Chat is temporarily unavailable." }, 503); }
 }

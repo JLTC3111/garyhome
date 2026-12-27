@@ -713,6 +713,8 @@ test('customer profile deep link selects the existing profile tab and its siblin
  assert.equal(h.renderer.root.findAllByProps({className:'enquiry-form account-details-form'}).length,1);
  const reads=h.sessionReads;
  await h.navigate('/account');assert.equal(section(),'Overview');
+ await act(async()=>h.renderer.root.findByProps({'data-id':'enquiries'}).props.onClick());assert.equal(section(),'My conversations');
+ await h.navigate('/account');assert.equal(section(),'Overview');
  const details=h.renderer.root.findByProps({'data-id':'profile'});
  await act(async()=>details.props.onClick());
  assert.equal(section(),'My details');assert.equal(h.browser.location.searchParams.get('tab'),'profile');
@@ -1270,7 +1272,7 @@ test('mobile preferences contain activity and unread state, and the drawer expos
  assert.equal(prefsTrigger().findAllByProps({className:'site-preferences-unread'}).length,0);
  assert.equal(activityTrigger().findAllByProps({className:'notification-count'}).length,0);
  await act(async()=>activity().findByProps({'data-unread':false}).props.onClick());
- assert.equal(title(),'Yêu cầu liên hệ');
+ assert.equal(title(),'Cuộc trao đổi');
  assert.equal(prefsPanel().props.inert,true);
  await act(async()=>header().findByProps({className:'admin-navigation-toggle'}).props.onClick());
  assert.equal(root.findByProps({id:'staff-sidebar'}).props.inert,false);
@@ -1875,7 +1877,7 @@ test('opening an enquiry persists read state and preserves a note edited while t
  const h=await harness(t),pending=deferred();h.backend.rpcPending.set('mark_enquiry_read',pending);
  const enquiry={id:'read-test',property_id:fixture.properties[0].id,name:'Read Test',kind:'viewing',intent:'rent',source:'website',email:'customer@gmail.com',message:'A viewing please',phone:'',status:'new',notes:'',created_at:'2026-10-25T00:00:00Z',read_at:null};
  h.backend.rows.enquiries=[enquiry];
- await act(async()=>{h.site.setEnquiries([enquiry]);h.renderer.root.findByProps({'aria-label':'Enquiries'}).props.onClick();});
+ await act(async()=>{h.site.setEnquiries([enquiry]);h.renderer.root.findByProps({'aria-label':'Conversations'}).props.onClick();});
  const row=()=>h.renderer.root.findAllByType('button').find(n=>n.props.className==='enquiry-row');
  assert.equal(row().props['data-unread'],true);
  await act(async()=>row().props.onClick());
@@ -1897,14 +1899,14 @@ test('staff keep a separate unsent reply for each conversation, across tabs, wit
  const root=h.renderer.root,tab=name=>act(async()=>{root.findByProps({'aria-label':name}).props.onClick();await delay(5);});
  const presence=()=>root.findAllByType('button').filter(n=>n.props['aria-label']==='Available to chat').length;
  assert.equal(presence(),1);
- await act(async()=>h.site.setEnquiries([lan,minh]));await tab('Enquiries');assert.equal(presence(),1);
+ await act(async()=>h.site.setEnquiries([lan,minh]));await tab('Conversations');assert.equal(presence(),1);
  const open=id=>act(async()=>{root.findByProps({'data-enquiry':id}).props.onClick();await delay(5);});
  const reply=()=>root.findAllByType('textarea').find(n=>n.props['aria-label']==='Your reply');
  await open('chat-lan');await act(async()=>reply().props.onChange({target:{value:'Yes, from May'}}));
  await open('chat-minh');assert.equal(reply().props.value,'');
  await act(async()=>root.findByProps({'aria-label':'Saved replies',type:'button'}).props.onClick());
  await act(async()=>root.findByProps({className:'chat-prompt-saved'}).findAllByType('button').find(n=>n.props.lang==='vi').props.onClick());assert.match(reply().props.value,/Xin chào/);
- await tab('Listings');await tab('Enquiries');assert.match(reply().props.value,/Xin chào/);
+ await tab('Listings');await tab('Conversations');assert.match(reply().props.value,/Xin chào/);
  await open('chat-lan');assert.equal(reply().props.value,'Yes, from May');
  await act(async()=>{root.findAllByType('button').find(n=>n.props['aria-label']==='Send reply').props.onClick();await delay(10);});
  const sent=h.backend.rpcCalls.filter(c=>c.name==='reply_to_guest_enquiry');assert.equal(sent.length,1);assert.equal(reply().props.value,'');
@@ -1917,7 +1919,7 @@ test('live chats and enquiries are listed separately and switching keeps an unse
  const press=find=>act(async()=>{find().props.onClick();await delay(5);});
  const queue=name=>press(()=>root.findByProps({className:'staff-inbox-queues'}).findAllByType('button').find(n=>n.children.includes(name)));
  const reply=()=>root.findAllByType('textarea').find(n=>n.props['aria-label']==='Your reply');
- await act(async()=>h.site.setEnquiries(rows));await press(()=>root.findByProps({'aria-label':'Enquiries'}));
+ await act(async()=>h.site.setEnquiries(rows));await press(()=>root.findByProps({'aria-label':'Conversations'}));
  assert.deepEqual(listed(),['chat']);
  await press(()=>root.findByProps({'data-enquiry':'chat'}));await act(async()=>reply().props.onChange({target:{value:'One moment'}}));
  await queue('Enquiries');assert.deepEqual(listed(),['view']);assert.equal(reply(),undefined);
@@ -1931,7 +1933,7 @@ test('a closed chat can be settled, a late cancellation shows, and a failed save
  const {assigned_to,assigned_name,waiting_since}=a,notes={read_at:base.read_at,notes:'',assigned_to,assigned_name};
  h.backend.rows.enquiries=[{...a,enquiry_notes:[{...notes,waiting_since}]},{...b,enquiry_notes:[notes]}];h.backend.rows.enquiry_messages=[];
  const root=h.renderer.root,flush=work=>act(async()=>{work();await delay(5);}),button=label=>root.findAllByType('button').find(n=>n.children.includes(label));
- await flush(()=>{h.site.setEnquiries([a,b]);root.findByProps({'aria-label':'Enquiries'}).props.onClick();});
+ await flush(()=>{h.site.setEnquiries([a,b]);root.findByProps({'aria-label':'Conversations'}).props.onClick();});
  const open=id=>flush(()=>root.findByProps({'data-enquiry':id}).props.onClick()),saves=()=>h.backend.rpcCalls.filter(c=>c.name==='save_customer_enquiry');
  assert.equal(root.findAllByProps({className:'enquiry-owner'}).length,0,'a deleted colleague is not shown as the owner');
  await open('case-a');assert.equal(button('Save conversation').props.disabled,false);
@@ -1950,7 +1952,7 @@ test('live chats and enquiries have distinct rows, icons and colours',async t=>{
  const h=await harness(t),home=fixture.properties[0],base={email:'',phone:'',status:'new',notes:'',guest_thread:true,read_at:null,created_at:'2026-10-25T00:00:00Z'};
  const chat={...base,id:'look-chat',name:'Lan',message:'Hi',kind:'general',live_chat:true,property_id:null},viewing={...base,id:'look-view',name:'Minh',message:'May I visit?',kind:'viewing',property_id:home.id,preferred_date:'2026-11-02'};
  h.backend.rows.enquiries=[chat,viewing];h.backend.rows.enquiry_messages=[];const root=h.renderer.root;
- await act(async()=>{h.site.setEnquiries([chat,viewing]);root.findByProps({'aria-label':'Enquiries'}).props.onClick();await delay(5);});
+ await act(async()=>{h.site.setEnquiries([chat,viewing]);root.findByProps({'aria-label':'Conversations'}).props.onClick();await delay(5);});
  const inbox=()=>root.findAll(n=>n.type==='section'&&n.props['data-view'])[0],row=id=>root.findByProps({'data-enquiry':id}),has=(id,className)=>row(id).findAllByProps({className}).length;
  assert.equal(inbox().props['data-queue'],'chat');assert.deepEqual([has('look-chat','avatar'),has('look-chat','enquiry-kind')],[1,0]);
  await act(async()=>root.findAll(n=>n.type==='button'&&n.props['data-queue']==='enquiry')[0].props.onClick());

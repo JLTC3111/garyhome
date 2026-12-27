@@ -1,11 +1,20 @@
-/* Customer live chat only. Size, colours, focus and disabled styling stay with .home-chat-send. */
+/* Customer live chat only. Size and focus stay with .home-chat-send. */
 .chat-send-sling{position:relative;display:inline-grid;flex:none}
-.chat-send-sling .home-chat-send.button{transition:background .2s,border-color .2s,color .2s,opacity .2s,box-shadow .16s,transform .32s cubic-bezier(.34,1.56,.64,1)}
-.chat-send-sling .home-chat-send>svg:not(.spin){transition:transform .32s cubic-bezier(.34,1.56,.64,1)}
+.chat-send-sling .home-chat-send.button{transition:background .2s,border-color .2s,color .2s,opacity .2s,box-shadow .16s,transform .32s cubic-bezier(.34,1.56,.64,1),translate .4s cubic-bezier(.34,1.8,.5,1);touch-action:none}
+.chat-send-sling .home-chat-send>svg:not(.spin){rotate:var(--sling-turn,0deg);transition:transform .32s cubic-bezier(.34,1.56,.64,1),rotate .3s cubic-bezier(.23,1,.32,1)}
 .chat-send-sling .home-chat-send.button:active:not(:disabled){transform:scale(.9);box-shadow:0 0 0 4px color-mix(in srgb,var(--sling-accent) 28%,transparent);transition-duration:.09s}
 .chat-send-sling .home-chat-send:active:not(:disabled)>svg:not(.spin){transform:translateY(3px);transition-duration:.09s}
-.chat-send-sling{--sling-accent:var(--green)}
-html[data-home-theme="dark"] .chat-send-sling{--sling-accent:var(--home-gold)}
+.chat-send-sling{--sling-accent:var(--action-blue)}
+/* Blue once there is something to send, quiet until then. The dark theme's gold buttons need the longer selector. */
+:is(html,html:root[data-home-public="true"][data-home-theme][data-home-public][data-home-theme]) .chat-send-sling .home-chat-send.button{border-color:var(--action-blue);background:var(--action-blue);color:var(--action-on-fill)}
+:is(html,html:root[data-home-public="true"][data-home-theme][data-home-public][data-home-theme]) .chat-send-sling .home-chat-send.button:hover:not(:disabled){border-color:var(--action-blue-hover);background:var(--action-blue-hover)}
+:is(html,html:root[data-home-public="true"][data-home-theme][data-home-public][data-home-theme]) .chat-send-sling .home-chat-send.button:disabled{border-color:transparent;background:color-mix(in srgb,var(--home-input-ink) 14%,transparent);color:var(--home-input-ink)}
+/* The ring marks where the button was. It fills once letting go will send. */
+.chat-send-sling::before{content:"";position:absolute;inset:0;border:2px solid var(--sling-accent);border-radius:50%;opacity:0;pointer-events:none;transition:opacity .16s,background-color .16s}
+.chat-send-sling[data-sling]::before{opacity:.5}
+.chat-send-sling[data-sling=armed]::before{opacity:1;background:color-mix(in srgb,var(--sling-accent) 35%,transparent)}
+.chat-send-sling[data-sling] .home-chat-send.button{cursor:grabbing;transition:none}
+.chat-send-sling[data-sling] .home-chat-send>svg:not(.spin){transition:none}
 .sling-burst{position:absolute;inset:0;z-index:1;display:grid;place-items:center;color:var(--sling-accent);pointer-events:none}
 .sling-burst>*{grid-area:1/1}
 .sling-burst-arrow{animation:sling-arrow .42s cubic-bezier(.23,1,.32,1) both}

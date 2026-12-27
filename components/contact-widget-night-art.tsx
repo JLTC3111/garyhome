@@ -3,8 +3,8 @@
 import { useId } from 'react';
 
 // The supplied contact artwork's geometry and channel badges are retained.
-// Inline SVG lets only the shell/copy inherit the residential theme tokens.
-export function ContactWidgetNightArt({ label }: { label: string }) {
+// Inline SVG lets only the shell inherit the residential theme tokens.
+export function ContactWidgetNightArt() {
   const id = 'home-contact-' + useId().replace(/[^a-zA-Z0-9-]/g, '');
   return <svg className="contact-widget-night-art" xmlns="http://www.w3.org/2000/svg"
     width="586" height="115" viewBox="0 0 586 115" aria-hidden="true" focusable="false">
@@ -37,10 +37,6 @@ export function ContactWidgetNightArt({ label }: { label: string }) {
     <g filter={`url(#${id}-shadow)`}>
       <path d="M59 10H527c25 0 45 19.5 45 43.5S552 97 527 97H57l-26 10 7-19C26 80 18 68 18 53.5 18 29.5 36 10 59 10Z" fill="var(--home-surface)" stroke="var(--home-border)" strokeWidth="1.1" strokeLinejoin="round"/>
     </g>
-    <g fill="none" stroke="var(--home-accent)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M56 37h19c7 0 11 4.8 11 11v9c0 6.2-4 11-11 11h-9l-10.5 7.5L57 67.5c-7 0-12-4.5-12-11V48c0-6.2 4.5-11 11-11Z"/>
-    </g>
-    <text x="102" y="62.8" fill="var(--home-text)" fontFamily="Arial, Helvetica, sans-serif" fontSize="25" fontWeight="600" letterSpacing="-.55">{label}</text>
     <path d="M342 32v44M458 32v44" stroke="var(--home-border)" strokeWidth="1.5" strokeLinecap="round"/>
     <use href={`#${id}-wa-badge`} transform="translate(401 54)"/>
     <use href={`#${id}-zalo-badge`} transform="translate(515 54)"/>

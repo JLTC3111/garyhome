@@ -15,7 +15,9 @@ type Profile = ReturnType<typeof photoProfile>;
 const LETTERING = "/images/seasonal/merry-xmas-lettering.webp";
 // The unlit tube, also shown while the light is switched off.
 const BASE = "#8E8E8E";
-const COLORS = ["#C9D3DD", "#DDE4EB", "#ECF1F5", "#F6F9FB", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF"];
+// From the faint edge of the glow to the glint. White suits the dusk photo; the bright daytime one needs gold.
+const DUSK = ["#C9D3DD", "#DDE4EB", "#ECF1F5", "#F6F9FB", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF"];
+const DAY = ["#F08A1D", "#FF9F32", "#FFB84D", "#FFD080", "#FFE9BC", "#FFF1CF", "#FFF7E3", "#FFFFFF"];
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
 export function NeonLogo({ labelRef }: { labelRef: Ref<HTMLSpanElement> }) {
@@ -77,9 +79,6 @@ export function prepareNeon(gl: WebGL2RenderingContext, program: WebGLProgram, f
   gl.uniform3fv(uniform("uBase"), rgb(BASE).map(c => c / 255));
   gl.uniform1i(uniform("uField"), 2);
   gl.uniform1i(uniform("uPalette"), 3);
-  gl.activeTexture(gl.TEXTURE3);
-  gl.bindTexture(gl.TEXTURE_2D, palette);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 8, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(COLORS.flatMap(rgb)));
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Lettering canvas unavailable");
@@ -111,6 +110,9 @@ export function prepareNeon(gl: WebGL2RenderingContext, program: WebGLProgram, f
       gl.uniform2f(box, w, h);
     },
     configure(profile: Profile, dark: boolean) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, palette);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 8, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array((dark ? DUSK : DAY).flatMap(rgb)));
       gl.uniform3f(neon, profile.heat * (dark ? .9 : 1), profile.radius, profile.swell);
     },
     // Restrict the fragment pass to the padded text field.

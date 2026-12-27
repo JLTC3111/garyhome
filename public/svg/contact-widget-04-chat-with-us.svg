@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="586" height="115" viewBox="0 0 586 115" role="img" aria-labelledby="title desc">
 <title id="title">Chat with us on WhatsApp or Zalo</title>
-<desc id="desc">A white floating speech-bubble contact bar with a chat icon, Chat with us label, and separated WhatsApp and Zalo icon buttons.</desc>
+<desc id="desc">A white floating speech-bubble contact bar with room for the chat button, and separated WhatsApp and Zalo icon buttons.</desc>
 
 <defs>
   <filter id="soft-shadow" x="-22%" y="-38%" width="144%" height="194%" color-interpolation-filters="sRGB">
@@ -32,10 +32,6 @@
 <g id="unified-container" filter="url(#soft-shadow)">
 <path d="M59 10H527c25 0 45 19.5 45 43.5S552 97 527 97H57l-26 10 7-19C26 80 18 68 18 53.5 18 29.5 36 10 59 10Z" fill="url(#shell)" stroke="#E7EBF1" stroke-width="1.1" stroke-linejoin="round"/>
 </g>
-<g id="chat-glyph" fill="none" stroke="#243A59" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-<path d="M56 37h19c7 0 11 4.8 11 11v9c0 6.2-4 11-11 11h-9l-10.5 7.5L57 67.5c-7 0-12-4.5-12-11V48c0-6.2 4.5-11 11-11Z"/>
-</g>
-<text id="label" x="102" y="62.8" fill="#24344A" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="600" letter-spacing="-0.55">Chat with us:</text>
 <path id="left-divider" d="M342 32v44" stroke="#DDE3EA" stroke-width="1.5" stroke-linecap="round"/>
 <path id="right-divider" d="M458 32v44" stroke="#DDE3EA" stroke-width="1.5" stroke-linecap="round"/>
 <g id="whatsapp" transform="translate(401 54)"><use xlink:href="#whatsapp-badge"/></g>

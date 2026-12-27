@@ -153,8 +153,11 @@ test('public intake requires the trusted boundary and durably enforces quotas an
   const accountChat=await account(customer,accountId);assert.equal(accountChat.enquiry.customer_update,'We have an update.');
   assert.equal(accountChat.unread_count,2);assert.ok(accountChat.notifications.some(n=>n.kind==='updated'));assert.ok(accountChat.notifications.some(n=>n.kind==='reply'));
   assert.doesNotMatch(JSON.stringify(accountChat),/Private note|key_digest/);
-  assert.equal((await summaries(customer)).find(s=>s.id===accountId).unread_count,2);
-  assert.equal((await account(customer,accountId,true)).unread_count,0);
+  const listed=(await summaries(customer)).find(s=>s.id===accountId);assert.equal(listed.unread_count,2);assert.equal(listed.latest_kind,'updated','an update saved after a reply is the newest notice');
+  // The lookup in app/api/enquiries/chat/route.ts.
+  const waitingReplies=async()=>(await db.query("select enquiry_id from public.enquiry_client_activity where kind='reply' and read_at is null and enquiry_id=any($1)",[[accountId,guestId]])).rows.map(r=>r.enquiry_id).sort();
+  assert.deepEqual(await waitingReplies(),[accountId,guestId].sort(),'the server still finds the waiting reply');
+  assert.equal((await account(customer,accountId,true)).unread_count,0);assert.deepEqual(await waitingReplies(),[guestId]);
   for(let i=0;i<20;i++)await guest(digest,false,crypto.randomUUID(),'Live message '+i);
   await assert.rejects(guest(digest,false,crypto.randomUUID(),'Over the live reply quota'),e=>e.code==='GH429');
   assert.equal((await guest(digest)).messages.length,21,'normal live chat bursts are allowed and rejected replies roll back');

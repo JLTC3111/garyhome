@@ -94,11 +94,11 @@ test('company staff accounts enforce assignment, verification, hierarchy and imm
 test('fresh setup and owner bootstrap establish the same company staff security model',async t=>{
  const db=new PGlite();t.after(()=>db.close());await db.exec(supabasePlatform);
  await db.exec(await readFile(new URL('../supabase/setup.sql',import.meta.url),'utf8'));
- await db.exec("insert into auth.users(id,email,email_confirmed_at) values ('00000000-0000-4000-8000-000000000001','skycastle3@protonmail.com',now())");
+ await db.exec("insert into auth.users(id,email,email_confirmed_at) values ('00000000-0000-4000-8000-000000000001','owner@example.com',now())");
  const ownerSetup=await readFile(new URL('../supabase/owner.sql',import.meta.url),'utf8');await db.exec(ownerSetup);await db.exec(ownerSetup);
  await db.exec("select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);set role authenticated;");
  const owner=(await db.query('select role,email,bootstrap_owner from public.team_members')).rows[0];
- assert.equal(owner.role,'owner');assert.equal(owner.email,'skycastle3@protonmail.com');assert.equal(owner.bootstrap_owner,true);
+ assert.equal(owner.role,'owner');assert.equal(owner.email,'owner@example.com');assert.equal(owner.bootstrap_owner,true);
  assert.equal((await db.query('select private.is_editor() as value')).rows[0].value,true);
  assert.equal((await db.query('select * from public.list_staff_accounts(null)')).rows.length,1);
 });

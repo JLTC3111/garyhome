@@ -17,7 +17,7 @@ async function harness(t){
  const media=Object.assign(new TrackedTarget(),{matches:true}),page=Object.assign(new TrackedTarget(),{hidden:false}),browser=Object.assign(new TrackedTarget(),{matchMedia:()=>media,localStorage,location:{origin:'https://gary.example'}});
  class FormDataFixture{constructor(fields){this.fields=fields;}get(key){return this.fields[key]??null;}}
  const globals={window:browser,document:page,FormData:FormDataFixture,IS_REACT_ACT_ENVIRONMENT:true},old=Object.entries(globals).map(([name,value])=>{const previous=Object.getOwnPropertyDescriptor(globalThis,name);Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});return [name,previous];});
- let renderer,language='en',focusCount=0,created=false,replyFails=false,unread=0,latest='received';const channels=new Set(),posts=[],messages=[];
+ let renderer,language='en',focusCount=0,created=false,replyFails=false,unread=0,latest='received';const channels=new Set(),posts=[],messages=[],swings=[];
  const client={channel(topic){const callbacks=new Map();const channel={topic,callbacks,on(_type,filter,callback){callbacks.set(filter.event,callback);return this;},subscribe(callback){channels.add(channel);callback('SUBSCRIBED');return this;}};return channel;},async removeChannel(channel){channels.delete(channel);}};
  const site={language,user:null,configured:true,sessionResolved:true,client,publicClient:client,notice:()=>{},content:{settings:{whatsapp_phone:'0363327342',zalo_phone:'0363327342'}},t:(en,vi)=>language==='vi'?vi:en};
  const modules=new Map();function load(file){if(modules.has(file))return modules.get(file).exports;const result={exports:{}};modules.set(file,result);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -28,7 +28,7 @@ async function harness(t){
    if(name==='@/lib/requests')return {fetchWithDeadline:async(url,init={})=>{
     const body=init.body?JSON.parse(init.body):null;posts.push({url,body});
     if(url==='/api/enquiries/chat'&&!body)return Response.json({available_count:1,server_time:date,available_until:date,within_hours:true});
-    if(url==='/api/enquiries/chat')return Response.json({conversations:created?[{id,kind:'general',status:'new',subject:'Hi',created_at:date,last_activity_at:date,unread_count:unread,latest_kind:latest}]:[]});
+    if(url==='/api/enquiries/chat')return Response.json({conversations:created?[{id,kind:'general',status:'new',subject:'Hi',created_at:date,last_activity_at:date,unread_count:unread,latest_kind:latest,reply_waiting:unread>0&&latest==='reply'}]:[]});
     if(url==='/api/enquiries'){created=true;unread=1;return Response.json({ok:true,enquiry_id:id,guest:{id,token,reference}},{status:201});}
     if(url==='/api/enquiries/conversation'){if(body.reply&&replyFails)return Response.json({error:'save'},{status:503});if(body.mark_read)unread=0;if(body.reply)messages.push({id:body.reply_id,sender:'guest',message:body.reply,created_at:date});return Response.json({enquiry:{id,kind:'general',status:'new',created_at:date,message:'Hi'},messages,notifications:[{id:'event',kind:latest,created_at:date,read_at:body.mark_read?date:null}],unread_count:unread});}
     throw new Error('Unexpected request '+url);
@@ -39,9 +39,10 @@ async function harness(t){
  }
  const {FloatingContact}=load(root+'/components/floating-contact.tsx'),view=()=>React.createElement(FloatingContact);
  const toggle={focus(){focusCount++;}};
- await act(async()=>{renderer=TestRenderer.create(view(),{createNodeMock:node=>node.props.className==='mobile-contact-toggle'?toggle:null});});
+ await act(async()=>{renderer=TestRenderer.create(view(),{createNodeMock:node=>node.props.className==='mobile-contact-toggle'?toggle:node.props.className==='contact-chat-glyph'?{animate:frames=>swings.push(frames)}:null});});
+ const announce=()=>act(async()=>{for(const channel of channels)if(channel.topic==='gary-home:enquiry:'+id)channel.callbacks.get('changed')?.({payload:{ignored:'fixture'}});await new Promise(resolve=>setTimeout(resolve,180));});
  t.after(async()=>{if(renderer)await act(async()=>renderer.unmount());for(const[name,previous]of old)if(previous)Object.defineProperty(globalThis,name,previous);else delete globalThis[name];});
- return {failReplies(value){replyFails=value;},site,page,browser,media,channels,posts,stored,get renderer(){return renderer;},get focusCount(){return focusCount;},button:()=>renderer.root.findByProps({className:'mobile-contact-toggle'}),panel:()=>renderer.root.findByProps({role:'dialog'}),desktop:()=>renderer.root.findAllByType('button').find(b=>b.props.className==='contact-widget-action contact-widget-live'||b.props.className==='contact-widget-live-fallback'),async refresh(vi){if(vi){language=vi;site.language=vi;}await act(async()=>renderer.update(view()));},async staffReply(){unread=1;latest='reply';messages.push({id:'message-1',sender:'team',message:'Welcome to Gary Home.',created_at:date});await act(async()=>{for(const channel of channels)if(channel.topic==='gary-home:enquiry:'+id)channel.callbacks.get('changed')?.({payload:{ignored:'fixture'}});await new Promise(resolve=>setTimeout(resolve,180));});},async unmount(){await act(async()=>renderer.unmount());renderer=null;}};
+ return {load,swings,failReplies(value){replyFails=value;},site,page,browser,media,channels,posts,stored,get renderer(){return renderer;},get focusCount(){return focusCount;},button:()=>renderer.root.findByProps({className:'mobile-contact-toggle'}),panel:()=>renderer.root.findByProps({role:'dialog'}),desktop:()=>renderer.root.findAllByType('button').find(b=>b.props.className==='contact-widget-action contact-widget-live'||b.props.className==='contact-widget-live-fallback'),async refresh(vi){if(vi){language=vi;site.language=vi;}await act(async()=>renderer.update(view()));},async staffReply(){unread=1;latest='reply';messages.push({id:'message-1',sender:'team',message:'Welcome to Gary Home.',created_at:date});await announce();},async notify(kind,count){unread=count;latest=kind;await announce();},async unmount(){await act(async()=>renderer.unmount());renderer=null;}};
 }
 
 test('the existing desktop glyph and mobile message icon open the live chat while retaining WhatsApp and Zalo',async t=>{
@@ -150,4 +151,84 @@ test('a confirmed chat reply plays one launch, a failed reply plays none and red
  h.failReplies(false);await act(async()=>{h.media.matches=true;h.media.dispatchEvent(new Event('change'));});
  await act(async()=>send().props.onClick());assert.equal(reply().props.value,'');assert.equal(bursts(),0);
  const ids=h.posts.filter(post=>post.body?.reply==='Second reply').map(post=>post.body.reply_id);assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);
+});
+
+test('the desktop chat button names its action and hours, and shows the hours only while the chat is closed',async t=>{
+ const h=await harness(t),{withinChatHours}=h.load(root+'/lib/home-chat.ts');
+ for(const [time,open] of [['01:59',false],['02:00',true],['09:59',true],['10:00',false],['20:00',false]])assert.equal(withinChatHours(new Date(`2026-12-28T${time}:00Z`)),open,time);
+ const words=()=>h.desktop().findByType('strong').children.join('');
+ assert.equal(words(),'Chat with us');assert.match(h.desktop().props['aria-label'],/^Chat with us, (Open now|Replies from 09:00 Hanoi)$/);
+ assert.equal(h.desktop().findAllByType('small').length,1);
+ await act(async()=>h.desktop().props.onClick());assert.equal(words(),'Close chat');assert.equal(h.desktop().props['aria-label'],'Close chat');assert.equal(h.desktop().findAllByType('small').length,0);
+ await h.refresh('vi');assert.equal(words(),'Đóng trao đổi');await h.refresh('en');
+ await act(async()=>h.panel().findByProps({name:'message'}).props.onChange({target:{value:'Hi'}}));
+ const submit=()=>act(async()=>h.panel().findByType('form').props.onSubmit({preventDefault(){},currentTarget:{message:'Hi',email:'visitor@example.invalid',name:'',consent:'on'}}));
+ await submit();await submit();await act(async()=>h.desktop().props.onClick());assert.equal(h.desktop().props['data-waiting'],undefined);
+ await h.staffReply();assert.equal(h.desktop().props['data-waiting'],true);assert.equal(h.button().props['data-waiting'],true);assert.match(h.desktop().props['aria-label'],/1 unread notifications/);
+ await act(async()=>h.desktop().props.onClick());assert.equal(h.desktop().props['data-waiting'],undefined);
+});
+test('the ring and the bell signal a waiting reply only, and stay quiet while the chat is open',async t=>{
+ const h=await harness(t);h.media.matches=false;await act(async()=>h.button().props.onClick());
+ await act(async()=>h.panel().findByProps({name:'message'}).props.onChange({target:{value:'Hi'}}));
+ const submit=()=>act(async()=>h.panel().findByType('form').props.onSubmit({preventDefault(){},currentTarget:{message:'Hi',email:'visitor@example.invalid',name:'',consent:'on'}}));
+ await submit();await submit();await act(async()=>h.button().props.onClick());
+ const ring=()=>[h.desktop(),h.button()].map(button=>button.props['data-waiting']),number=()=>Number(/(\d+) unread/.exec(h.button().props['aria-label'])?.[1]??0);
+ for(const [kind,count] of [['received',1],['updated',2]]){await h.notify(kind,count);assert.equal(number(),count);assert.deepEqual(ring(),[undefined,undefined],kind);assert.equal(h.swings.length,0,kind);}
+ await h.notify('reply',3);assert.equal(number(),3);assert.deepEqual(ring(),[true,true]);assert.equal(h.swings.length,2,'the desktop and the phone icon each swing once');
+ await act(async()=>h.button().props.onClick());assert.equal(number(),0);assert.deepEqual(ring(),[undefined,undefined]);
+ await act(async()=>h.panel().findByProps({className:'text-link home-chat-back'}).props.onClick());
+ await h.notify('reply',1);assert.equal(number(),1);assert.deepEqual(ring(),[undefined,undefined],'the open chat already shows it');assert.equal(h.swings.length,2);
+ await act(async()=>h.button().props.onClick());assert.deepEqual(ring(),[true,true]);assert.equal(h.swings.length,2);
+});
+test('the chat window moves at once both ways, goes on from where it is midway, stays painted until it has closed and respects reduced motion',async()=>{
+ const code=ts.transpileModule(fs.readFileSync(root+'/components/use-chat-morph.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,m={exports:{}};
+ vm.runInThisContext('(function(exports,require,module){'+code+'\n})')(m.exports,require,m);
+ const now={clipPath:'inset(9px round 9px)',transform:'matrix(1, 0, 0, 1, 0, 9)',opacity:'0.4'};
+ const old=Object.getOwnPropertyDescriptor(globalThis,'window');let reduced=false;Object.defineProperty(globalThis,'window',{value:{matchMedia:()=>({matches:reduced}),getComputedStyle:()=>now},configurable:true,writable:true});globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const played=[],box=(left,bottom,width,height)=>({getBoundingClientRect:()=>({left,bottom,width,height})});
+ const panel={style:{display:'',setProperty(name,value){this[name]=value;},removeProperty(name){this[name]='';}},...box(100,500,420,400),animate(frames,options){const animation={frames,options,cancelled:0,cancel(){this.cancelled++;}};played.push(animation);return animation;}};
+ const Probe=({open})=>{m.exports.useChatMorph({current:panel},open,()=>box(138,580,208,51));return null;};
+ let r;const show=open=>act(async()=>r.update(React.createElement(Probe,{open}))),first=()=>played.at(-1).frames[0],last=()=>played.at(-1).frames.at(-1);
+ const atButton=frame=>{assert.match(frame.clipPath,/^inset\(349px 174px 0px 38px /);assert.equal(frame.transform,'translate(0px,80px)');assert.equal(frame.opacity,0);},inFull=frame=>{assert.match(frame.clipPath,/^inset\(-40px /);assert.equal(frame.transform,'translate(0px,0px)');assert.equal(frame.opacity,1);};
+ try{
+  await act(async()=>{r=TestRenderer.create(React.createElement(Probe,{open:false}));});assert.equal(played.length,0);
+  await show(true);atButton(first());inFull(last());
+  await show(false);assert.equal(played.length,2);assert.equal(played[0].cancelled,1);assert.deepEqual(first(),now);atButton(last());assert.equal(panel.style.display,'grid');
+  played[1].onfinish();assert.equal(panel.style.display,'');
+  await show(true);played[2].onfinish();await show(false);inFull(first());atButton(last());assert.equal(panel.style.display,'grid');
+  for(const {options} of played){const [x,y]=options.easing.match(/[\d.]+/g).map(Number);assert.ok(y>x&&!options.direction,'a press shows at once');}
+  reduced=true;await show(true);assert.equal(played.length,4);assert.equal(played[3].cancelled,1);assert.equal(panel.style.display,'');
+ }finally{await act(async()=>r.unmount());if(old)Object.defineProperty(globalThis,'window',old);else delete globalThis.window;}
+});
+
+test('a full pull on the send button sends once, a short pull does not and a tap still works',async t=>{
+ const h=await harness(t);h.media.matches=false;await act(async()=>h.button().props.onClick());
+ const send=()=>h.panel().findByProps({'aria-label':'Send message'});assert.equal(send().props.onPointerDown,undefined);
+ await act(async()=>h.panel().findByProps({name:'message'}).props.onChange({target:{value:'Hi'}}));
+ const marks=[];let clicks=0;const element={style:{setProperty(){},removeProperty(){}},parentElement:{setAttribute:(_,value)=>marks.push(value),removeAttribute:()=>marks.push('rest')},closest:()=>null,setPointerCapture(){},click(){clicks++;assert.equal(browserClick(0),false);}};
+ const at=(x,y)=>({currentTarget:element,pointerId:1,isPrimary:true,button:0,buttons:1,clientX:x,clientY:y});
+ /** True when the page stopped the click. */
+ function browserClick(detail){let stopped=false;send().props.onClick({detail,preventDefault(){stopped=true;}});return stopped;}
+ const pull=(x,y)=>act(async()=>{const p=send().props;p.onPointerDown(at(0,0));p.onPointerMove(at(x,y));p.onPointerUp(at(x,y));});
+ await pull(3,4);assert.equal(clicks,0);await act(async()=>assert.equal(browserClick(1),false));
+ await pull(12,9);assert.equal(clicks,0);assert.deepEqual(marks.slice(-2),['held','rest']);await act(async()=>assert.equal(browserClick(1),true));
+ await pull(60,80);assert.equal(clicks,1);assert.deepEqual(marks.slice(-2),['armed','rest']);await act(async()=>assert.equal(browserClick(1),true));
+ await act(async()=>assert.equal(browserClick(0),false));
+ const {slingPull}=h.load(root+'/components/react-bits/use-sling-pull.ts');assert.ok(slingPull(5000)<=22);
+ h.media.matches=true;await pull(60,80);assert.equal(clicks,1);
+});
+test('the send arrow turns the short way, and an interrupted pull lets go without sending',async t=>{
+ const h=await harness(t);h.media.matches=false;await act(async()=>h.button().props.onClick());
+ await act(async()=>h.panel().findByProps({name:'message'}).props.onChange({target:{value:'Hi'}}));
+ const send=()=>h.panel().findByProps({'aria-label':'Send message'}).props;let clicks=0,closed=false,mark='';
+ const style={translate:'',setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}};
+ const element={style,parentElement:{setAttribute:(_,value)=>{mark=value;},removeAttribute:()=>{mark='';}},closest:()=>closed?{}:null,setPointerCapture(){},click(){clicks++;}};
+ const at=(x,y,extra)=>({currentTarget:element,pointerId:1,isPrimary:true,button:0,buttons:1,ctrlKey:false,clientX:x,clientY:y,...extra});
+ const pull=(x,y)=>{send().onPointerDown(at(0,0));send().onPointerMove(at(x,y));assert.equal(mark,'armed');},rested=why=>assert.deepEqual([mark,style.translate,style['--sling-turn']],['','',undefined],why);
+ for(const [x,y,turn] of [[0,80,0],[-80,0,90],[80,0,-90],[80,80,-45],[-80,-80,135],[80,-80,-135],[0,-80,180]]){pull(x,y);assert.equal(style['--sling-turn'],turn+'deg');send().onPointerCancel();rested('cancelled');}
+ pull(60,80);send().onPointerMove(at(70,90,{buttons:0}));rested('the browser took the pointer');send().onPointerUp(at(70,90,{buttons:0}));
+ pull(60,80);send().onLostPointerCapture();rested('the pointer was lost');send().onPointerUp(at(60,80,{buttons:0}));
+ pull(60,80);closed=true;send().onPointerUp(at(60,80,{buttons:0}));rested('the chat closed');closed=false;
+ send().onPointerDown(at(0,0,{ctrlKey:true}));send().onPointerMove(at(60,80));rested('Ctrl-click opens a menu on a Mac');
+ assert.equal(clicks,0);pull(60,80);send().onPointerUp(at(60,80,{buttons:0}));assert.equal(clicks,1);
 });

@@ -99,8 +99,13 @@
 .hero-photo-snow[data-ready][data-lettering] .hero-neon-message { opacity: 0; }
 /* Manual light stays available as a still effect without WebGL or motion. */
 .hero-photo-snow[data-neon="on"]:not([data-ready][data-lettering]) .hero-neon-message {
+  --greeting-color: #fff1cf;
+  --greeting-glow: #ffb84d;
+  filter: drop-shadow(0 1px 2px #0006) drop-shadow(0 0 .08em var(--greeting-glow)) drop-shadow(0 0 .25em color-mix(in srgb, var(--greeting-glow) 70%, transparent));
+}
+[data-home-theme="dark"] .hero-photo-snow[data-neon="on"]:not([data-ready][data-lettering]) .hero-neon-message {
   --greeting-color: #fff;
-  filter: drop-shadow(0 1px 2px #0006) drop-shadow(0 0 .08em #fff) drop-shadow(0 0 .25em #ffffffb3);
+  --greeting-glow: #fff;
 }
 .hero-photo-snow:not([data-ready]) canvas { visibility: hidden; }
 

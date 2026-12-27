@@ -4,7 +4,7 @@ The staff workspace keeps the existing account and role permissions.
 
 - **Rentals & content**: Listings (listing table and Media library views), Introduced properties, Neighbourhoods, People & galleries.
 - **People & galleries** has three editors: Our members (public listing profiles), Activities (customer and team photos), and Feedback gallery (feedback screenshots). Public member profiles do not grant staff login access. Written customer feedback is still moderated under Customer care.
-- **Customer care**: Enquiries, Customers, Customer feedback.
+- **Customer care**: Conversations (live chats and enquiries), Customers, Customer feedback.
 - **Assistance & publishing**: Assistance attribution, News articles, Rental tips. Assistance attribution remains limited to owners, admins and managers. Active staff can create, edit and publish news and tips. Owners and admins can delete them.
 - **Administration**: Site settings and Team access, with the existing peer/lower-role visibility rules.
 

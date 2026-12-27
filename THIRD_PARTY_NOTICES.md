@@ -2,7 +2,7 @@
 
 This application includes adapted components from the following projects. Existing dependency licenses remain with their respective packages.
 
-## React Bits — Spotlight Card, Tech Text, Branched Menu, Bounce Cards, Squish Switch, Rubber Segment, Swipe Row, Swipe Toast, Lattice Loader, Counter, Pulse Heart, Specular Button, Call Chip and Status Mark
+## React Bits — Spotlight Card, Tech Text, Branched Menu, Bounce Cards, Squish Switch, Rubber Segment, Swipe Row, Swipe Toast, Lattice Loader, Counter, Pulse Heart, Specular Button, Call Chip, Status Mark, Bell Toggle, Sling Button and Fold Send
 
 Source: https://github.com/DavidHDev/react-bits
 
@@ -24,13 +24,15 @@ Specular Button is adapted from https://reactbits.dev/components/specular-button
 
 Call Chip (https://reactbits.dev/micro/call-chip, reviewed 2026-12-20) is adapted for the upload indicator, with an elapsed timer, a timed background fill, a real-byte progress bar, an indeterminate server-verification sweep and a success wash.
 
+Bell Toggle (https://reactbits.dev/micro/bell-toggle, reviewed 2026-12-28) is adapted for the live chat button. Only its settling swing and label change are used, with the site's own chat icon.
+
 Status Mark (https://reactbits.dev/micro/status-mark, reviewed 2026-12-20) is adapted for listing upload confirmation. Its progress arc closes into a circle, followed by the drawn check stroke and a brief settling animation.
 
-Fold Send is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. It is used for the feedback form with native submit semantics, theme colours, localized labels and reduced-motion support.
+Fold Send (https://reactbits.dev/micro/fold-send, reviewed 2026-12-28) is adapted from component source supplied by the project owner on 2026-12-24. It is used for the feedback form with native submit semantics, theme colours, localized labels and reduced-motion support.
 
 Feedback Widget is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. The site keeps its drawer, tab outline and spring motion, and its Bugs and Ideas choices, with the site's own form, translations and theme colours.
 
-Sling Button is adapted from component source supplied by the project owner on 2026-12-24; its upstream source and license were not included. The customer live chat uses only its press feel and launch burst, without dragging, and keeps the existing send button.
+Sling Button (https://reactbits.dev/micro/sling-button, reviewed 2026-12-28) is adapted from component source supplied by the project owner on 2026-12-24. The customer live chat uses its pull-and-release, press feel and launch burst on the existing send button, with a shorter pull that fits the chat window. A tap or the keyboard still sends.
 
 The following notice is retained from the upstream `LICENSE.md` reviewed on 2026-10-22:
 
@@ -66,9 +68,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Magic UI — Blur Fade, Number Ticker and Shiny Button
+## Magic UI — Blur Fade, Number Ticker, Shiny Button and Pulsating Button
 
 Source: https://github.com/magicuidesign/magicui
+
+Pulsating Button: https://magicui.design/docs/components/pulsating-button (reviewed 2026-12-28). Its ring is rewritten in CSS for the live chat button and shows only while a reply is unread.
 
 Shiny Button: https://magicui.design/docs/components/shiny-button and the official `apps/www/registry/magicui/shiny-button.tsx` (reviewed 2026-10-27). It follows the owner's ICUE People app `ShinyButton/ShinyButton.jsx` and CSS reference: transparent pill, cyan border sweep and the actual animated label mask. The reference spring runs through the site's existing Motion/LazyMotion provider. Mouse hover and visible keyboard focus trigger a single sweep; touch devices get one sweep every 60 seconds while visible. Native links and buttons, offscreen cleanup and reduced-motion handling are retained.
 
@@ -96,9 +100,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Motion Primitives — Animated Background and Disclosure
+## Motion Primitives — Animated Background, Disclosure and Morphing Popover
 
 Source: https://github.com/ibelick/motion-primitives
+
+Morphing Popover (https://motion-primitives.com/docs/morphing-popover, reviewed 2026-12-28) is the model for the live chat window. The site version uses native animation and keeps the window mounted while closed.
 
 Attribution: ibelick and the Motion Primitives contributors. The upstream README declares the project MIT licensed; the reviewed component files contain no additional copyright header. The applicable MIT permission and warranty text is reproduced below.
 

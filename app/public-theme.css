@@ -90,6 +90,8 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
   --home-input-ring-focus:0 0 0 1px var(--home-field-border);
   --ink:var(--home-text);
   --green:var(--home-accent);
+  --chat-fill:var(--home-accent);
+  --chat-fill-hover:var(--home-action-hover);
   --olive:var(--home-accent);
   --orange:var(--home-copper);
   --paper:var(--home-background);
@@ -191,8 +193,9 @@ html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-
 /* Primary, quiet and brand-recognizable actions, with AA text contrast. */
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button,.rental-viewing-form .button,.assistance-report .customer-submission-form .button,.property-hotline,.rental-detail-actions>.rental-send-us){background:var(--home-gold);border-color:var(--home-gold);color:var(--home-action-ink)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button:hover,.property-hotline:hover,.rental-detail-actions>.rental-send-us:hover,.rental-viewing-form .button:hover){background:var(--home-gold-hover);border-color:var(--home-gold-hover);color:var(--home-action-ink)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.mobile-contact-toggle,.skip-link){background:var(--home-accent);border-color:var(--home-accent);color:var(--home-action-ink)}
-html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.mobile-contact-toggle:hover){background:var(--home-action-hover);border-color:var(--home-action-hover)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.mobile-contact-toggle,.contact-widget-live,.skip-link){background:var(--home-accent);border-color:var(--home-accent);color:var(--home-action-ink)}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .contact-widget-live :is(strong,small){color:inherit}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.mobile-contact-toggle:hover,.contact-widget-live:hover){background:var(--home-action-hover);border-color:var(--home-action-hover)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .property-hotline strong{color:var(--home-action-ink)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button-outline,.button.shiny-button){background:transparent;border-color:var(--home-accent);color:var(--home-text)}
 html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] :where(.button-outline:hover,.button.shiny-button:hover){background:var(--home-elevated);border-color:var(--home-accent);color:var(--home-text)}

@@ -5,7 +5,16 @@
 .contact-widget-action{position:absolute;top:8.6957%;height:75.6522%;border-radius:35px;touch-action:manipulation}
 .contact-widget-whatsapp{left:58.3618%;width:19.7952%}
 .contact-widget-zalo{left:78.157%;width:19.4539%}
-.contact-widget-live{left:3%;width:55%;border:0;background:transparent;cursor:pointer}
+.contact-widget-live{left:4.44%;top:13.9%;display:flex;align-items:center;gap:11px;width:51.9%;height:65.2%;padding:0 16px;border:0;background:var(--chat-fill);color:#fff;text-align:left;cursor:pointer;transition:background-color .18s}
+.contact-chat-glyph{display:grid;flex:none;transform-origin:50% 16%}
+.contact-chat-text{display:grid;min-width:0;white-space:nowrap}
+.contact-chat-text strong{font:700 18px/1.2 var(--sans);animation:contact-chat-label .2s ease-out}
+.contact-chat-text small{font:500 11px/1.35 var(--sans)}
+@keyframes contact-chat-label{from{opacity:0;transform:translateY(4px)}}
+/* A soft ring while a reply waits to be read, after Magic UI's Pulsating Button. */
+:is(.contact-widget-live,.contact-widget-live-fallback,.mobile-contact-toggle)[data-waiting]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;animation:contact-chat-pulse 1.8s ease-out infinite}
+@keyframes contact-chat-pulse{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--chat-fill) 60%,transparent)}70%,to{box-shadow:0 0 0 12px transparent}}
+@media(prefers-reduced-motion:reduce){.contact-chat-text strong,:is(.contact-widget-live,.contact-widget-live-fallback,.mobile-contact-toggle)[data-waiting]::after{animation:none}}
 .contact-widget-single{display:flex;align-items:center;gap:2px}
 .contact-widget-live-fallback{position:relative;display:flex;align-items:center;gap:8px;min-height:56px;padding:10px 16px;border:1px solid var(--line);border-radius:40px;background:var(--paper);color:var(--ink);font:600 12px var(--sans)}
 .contact-widget-live-fallback:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
@@ -71,6 +80,8 @@ html[data-home-theme="dark"] .home-live-chat .chat-messages{--other:var(--home-s
 .chat-activity-list li time{color:var(--muted)}
 .contact-widget-action:hover{background:#243a5909}
 .contact-widget-action:focus-visible{outline:3px solid var(--orange);outline-offset:2px;background:#243a5909}
+.contact-widget-live:focus-visible{background:var(--chat-fill)}
+.contact-widget-live:hover{background:var(--chat-fill-hover)}
 .contact-widget-single{width:auto;aspect-ratio:auto;border-radius:40px;background:#fff;box-shadow:0 5px 20px #192d431f}
 .contact-widget-single>a{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 19px 10px 12px;border:1px solid #e7ebf1;border-radius:40px;font-size:13px;font-weight:600;color:var(--ink)}
 .contact-widget-single img{object-fit:contain}
@@ -80,13 +91,13 @@ html[data-home-theme="dark"] .home-live-chat .chat-messages{--other:var(--home-s
 @media (max-width:1200px),(hover:none) and (pointer:coarse){
  .contact-widget-desktop{display:none}
  .mobile-contact-dock{display:block;position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;isolation:isolate}
- .mobile-contact-toggle{display:grid;place-items:center;width:56px;height:56px;padding:0;border:1px solid #ffffff70;border-radius:50%;background:var(--green);color:#fff;box-shadow:0 5px 19px #192d4330;touch-action:manipulation}
+ .mobile-contact-toggle{display:grid;place-items:center;width:56px;height:56px;padding:0;border:1px solid #ffffff70;border-radius:50%;background:var(--chat-fill);color:#fff;box-shadow:0 5px 19px #192d4330;touch-action:manipulation}
  .mobile-contact-toggle{position:relative}
  .home-live-chat{right:max(14px,env(safe-area-inset-right));bottom:calc(max(16px,env(safe-area-inset-bottom)) + 64px);width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 104px);padding:14px}
  .home-chat-channels{display:flex;gap:12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:12px}
  .home-chat-channels a{display:flex;align-items:center;gap:8px;min-height:44px;font-size:12px;color:var(--ink)}
  .home-chat-start input:not([type=checkbox]),.home-chat-start textarea,.home-live-chat textarea{font-size:16px}
- .mobile-contact-toggle:hover{background:var(--ink)}
+ .mobile-contact-toggle:hover{background:var(--chat-fill-hover)}
  .mobile-contact-toggle:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
 }
 @media(max-width:680px){.home-live-chat{width:calc(100vw - 28px)}}

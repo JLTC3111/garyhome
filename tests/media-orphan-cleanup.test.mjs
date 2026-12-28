@@ -71,6 +71,40 @@ test('a database timeout is named in the response and the function log',async()=
  assert.deepEqual(warnings,[['Home media cleanup failed',{error:'cleanup_timeout'}]]);
 });
 
+test('the Supabase and R2 cleanups take turns, for the scheduler and for the Owner',async t=>{
+ const owned={Authorization:'Bearer owner-fixture'},r2={bucket:'fixture',publicOrigin:'https://media.example',storage:{}};
+ const start=(claim,pending=0)=>{
+  const order=[];let active=0;
+  const handler=createMediaCleanup({...configuration,r2,warn:()=>{},fetcher:async url=>{
+   const action=new URL(url).pathname.split('/').at(-1);order.push(action);
+   assert.equal(++active,1,`${action} started while another step was running`);
+   await new Promise(resolve=>setTimeout(resolve,5));active--;
+   if(action==='user')return Response.json({id:owner});
+   if(action==='home_media_management')return Response.json({actor:owner});
+   if(action==='home_media_claim')return claim();
+   if(action==='home_r2_cleanup_targets')return Response.json({keys:pending?['properties/listings/'+id+'/photo.webp']:[],pending});
+   return Response.json({status:'complete'});
+  }});
+  return {handler,order};
+ };
+ const idle=()=>Response.json({status:'disabled'}),steps=['home_media_claim','home_media_observe_hourly','home_r2_cleanup_targets'];
+ let run=start(idle),response=await invoke(run.handler,cron);
+ assert.deepEqual(await response.json(),{status:'disabled',observation:{status:'complete'},r2Cleanup:{removed:0,pending:0}});
+ assert.deepEqual(run.order,steps);
+
+ run=start(()=>Response.json({code:'57014'},{status:500}));response=await invoke(run.handler,cron);
+ assert.deepEqual([response.status,await response.json()],[503,{error:'cleanup_timeout'}]);
+ assert.deepEqual(run.order,steps,'a failed Supabase cleanup does not skip the rest');
+
+ run=start(idle);response=await invoke(run.handler,owned);
+ assert.deepEqual(await response.json(),{status:'disabled',r2Cleanup:{removed:0,pending:0}});
+ assert.deepEqual(run.order,['user','home_media_management','home_media_claim','home_r2_cleanup_targets']);
+
+ t.mock.timers.enable({apis:['Date']});
+ run=start(()=>{t.mock.timers.tick(46_000);return idle();},1);response=await invoke(run.handler,cron);
+ assert.deepEqual((await response.json()).r2Cleanup,{removed:0,pending:1},'without time left, R2 files wait for the next run');
+});
+
 test('the scheduler caps the number of pending observation batches per run',async()=>{
  const calls=[];
  const handler=createMediaCleanup({...configuration,fetcher:async (url,init)=>{

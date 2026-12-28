@@ -1,3 +1,4 @@
+import { listingMediaUrl } from "./asset-origin.ts";
 import { applyPropertyOrder, newestFirst } from "./property-order.ts";
 import { isPublicRental } from "./rentals.ts";
 import type { Content, Property, PropertyOrderScope } from "./types";
@@ -64,7 +65,7 @@ export function trimListings(content: Content, path: string): Content {
 }
 
 export function listingPart(part: ListingPart, properties: Property[]): ListingParts[ListingPart] {
-  if (part === "photos") return Object.fromEntries(properties.filter(row => row.images.length > 1).map(row => [row.id, row.images]));
+  if (part === "photos") return Object.fromEntries(properties.filter(row => row.images.length > 1).map(row => [row.id, row.images.map(src => listingMediaUrl(src))]));
   return Object.fromEntries(properties.map(row => [row.id, Object.fromEntries(
     searchText.filter(field => row[field]?.trim()).map(field => [field, row[field]]),
   )] as const).filter(([, text]) => Object.keys(text).length));

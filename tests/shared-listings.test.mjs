@@ -12,6 +12,7 @@ import {createClient} from '@supabase/supabase-js';
 import {isListingPage,readPublishedContent} from '../lib/public-content.ts';
 import {listingPageContent} from '../lib/listing-part-files.ts';
 import {listingPartUrl} from '../lib/listing-parts.ts';
+import {galleryPhotoMetadata} from '../lib/image-metadata.ts';
 import {readPublishedRows,readStudioListings,STUDIO_PROPERTY_FIELDS} from '../lib/studio-catalogue.ts';
 
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url);
@@ -69,12 +70,20 @@ function sharedCache(){
  };
 }
 
-/** One running server. A second one shares the stored copy but starts with nothing in memory. */
-function site(api,cache){
+/** The site's own store on Netlify. Unlike the Next.js cache, it stays when a new deploy goes live. */
+function siteStore(){
+ const kept=new Map(),saves=[];
+ return {kept,saves,rows:(key='production/shared-listings-test.invalid')=>kept.has(key)?JSON.parse(kept.get(key)):null,
+  open:()=>({get:async key=>kept.has(key)?JSON.parse(kept.get(key)):null,setJSON:async(key,value)=>{saves.push(key);kept.set(key,JSON.stringify(value));}})};
+}
+
+/** One running server. A second one shares the stored copy but starts with nothing in memory.
+ *  A new deploy starts with a new cache. Without a store, it runs as it does outside Netlify. */
+function site(api,cache,{store,env={},deployment='production'}={}){
  const connect=()=>createClient('https://shared-listings-test.invalid','sb_publishable_test',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:api.fetch}});
  const stubs={
-  'next/cache':cache,'@supabase/supabase-js':{createClient:connect},'./seed':{seed:{settings:{}}},'./runtime-env':{runtimeEnv:{}},
-  './home-deployment':{usesStagingBackend:()=>false,homeRuntimeValue:name=>({SUPABASE_URL:'https://shared-listings-test.invalid',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test'})[name]??''},
+  'next/cache':cache,'@netlify/blobs':{getStore:({name})=>{if(!store)throw new Error('No store outside Netlify');assert.equal(name,'gary-home-listings');return store.open();}},'@supabase/supabase-js':{createClient:connect},'./seed':{seed:{settings:{}}},'./runtime-env':{runtimeEnv:{}},
+  './home-deployment':{explicitHomeDeployment:()=>deployment,usesStagingBackend:()=>false,homeRuntimeValue:name=>({SUPABASE_URL:'https://shared-listings-test.invalid',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test'})[name]??''},
  },modules=new Map();
  function load(name){
   const file=path.resolve(root,name);
@@ -88,7 +97,7 @@ function site(api,cache){
    const base=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(file),id);
    return load([base,base+'.ts'].find(candidate=>fs.existsSync(candidate)&&fs.statSync(candidate).isFile()));
   };
-  vm.runInThisContext('(function(exports,require,module,process){'+code+'\n})',{filename:file})(loaded.exports,dependency,loaded,{env:{NODE_ENV:'production'}});
+  vm.runInThisContext('(function(exports,require,module,process){'+code+'\n})',{filename:file})(loaded.exports,dependency,loaded,{env:{NODE_ENV:'production',...env}});
   return loaded.exports;
  }
  const {loadContent}=load('lib/server.ts'),{GET}=load('app/catalogue/[file]/route.ts'),content=load('app/api/content/[[...path]]/route.ts');
@@ -191,6 +200,127 @@ test('a failed read keeps the last listings on show and is tried again',async t=
  api.down=true;
  const cold=await site(api,sharedCache()).load('/homes');
  assert.equal(cold.error,true,'with no copy at all, the page reports that content is unavailable');assert.deepEqual(cold.content.properties,[]);
+});
+
+const start=[['updated_at',1],['id,updated_at',120]],everything=[['*',50],['*',50],['*',20]];
+
+test('a new deploy starts from the kept listings and downloads only what changed',async()=>{
+ const api=backend(120),store=siteStore(),deploy=()=>site(api,sharedCache(),{store});
+ await deploy().load('/homes');
+ assert.deepEqual(api.reads,[...start,...everything],'the first deploy has nothing to start from');
+ assert.deepEqual(store.rows(),api.homes);
+
+ api.reads.length=0;await deploy().load('/homes');
+ assert.deepEqual(api.reads,[...start,['*',1]],'one listing is read again to check the copy');
+ assert.equal(store.saves.length,1,'an unchanged copy is not saved again');
+
+ api.homes=api.homes.filter((_,n)=>n!==3).map(row=>row.slug==='home-70'?{...row,price:999,updated_at:'2026-12-25T01:00:00+00:00'}:row);
+ api.reads.length=0;const server=deploy();
+ for(const page of pages){
+  const direct=await readPublishedContent(server.connect(),undefined,page),{content}=await server.load(page);
+  if(page!=='/sitemap.xml')assert.deepEqual(content,isListingPage(page)?listingPageContent(direct,page):direct,String(page));
+  else assert.deepEqual(content.properties.map(row=>row.slug),direct.properties.map(row=>row.slug));
+ }
+ assert.deepEqual(store.rows(),api.homes,'the edit is kept and the hidden listing is gone');
+ api.reads.length=0;for(const page of pages)await deploy().load(page);
+ assert.ok(api.reads.every(([select,count])=>select!=='*'||count===1),JSON.stringify(api.reads));
+ assert.equal(store.saves.length,2);
+});
+
+test('the kept listings are replaced when rows changed without a new date',async t=>{
+ const edited='2026-12-25T01:00:00+00:00',changes={
+  'a new column':rows=>rows.map(row=>({...row,balcony:true})),
+  'a removed column':rows=>rows.map(row=>Object.fromEntries(Object.entries(row).filter(([name])=>name!=='video_url'))),
+  'a different value':rows=>rows.map(row=>({...row,address:row.address+', Hà Nội'})),
+ };
+ for(const [name,change] of Object.entries(changes))await t.test(name,async()=>{
+  const api=backend(120),store=siteStore();await site(api,sharedCache(),{store}).load('/homes');
+  api.homes=change(api.homes);api.reads.length=0;
+  await site(api,sharedCache(),{store}).load('/homes');
+  assert.deepEqual(api.reads,[...start,['*',1],...everything]);assert.deepEqual(store.rows(),api.homes);
+ });
+ await t.test('a new column that only the first listing has so far',async()=>{
+  const api=backend(120),store=siteStore();await site(api,sharedCache(),{store}).load('/homes');
+  api.homes=api.homes.map((row,n)=>({...row,balcony:true,...(n?{}:{updated_at:edited})}));
+  store.kept.set([...store.kept.keys()][0],JSON.stringify(store.rows().map((row,n)=>n?row:api.homes[0])));
+  await site(api,sharedCache(),{store}).load('/homes');
+  assert.deepEqual(store.rows(),api.homes);
+ });
+ await t.test('but not when someone saves the checked listing at that moment',async()=>{
+  const api=backend(120),store=siteStore();await site(api,sharedCache(),{store}).load('/homes');
+  const fetch=api.fetch;api.reads.length=0;
+  api.fetch=async input=>{const answer=await fetch(input);if(new URL(input).searchParams.get('select')==='id,updated_at')api.homes=api.homes.map((row,n)=>n?row:{...row,price:1,updated_at:edited});return answer;};
+  await site(api,sharedCache(),{store}).load('/homes');
+  assert.deepEqual(api.reads,[...start,['*',1]]);
+ });
+});
+
+test('a store that is missing, broken or slow costs a download, never the page',async t=>{
+ const warnings=t.mock.method(console,'warn',()=>{}),failing=async()=>{throw new Error('store offline');};
+ for(const [name,store] of Object.entries({
+  'cannot be read':{get:failing,setJSON:async()=>{}},'cannot be written':{get:async()=>null,setJSON:failing},'holds something else':{get:async()=>({error:'moved'}),setJSON:async()=>{}},
+ })){
+  const api=backend(120),{content,error}=await site(api,sharedCache(),{store:{open:()=>store}}).load('/homes');
+  assert.equal(error,false,name);assert.equal(content.properties.length,120,name);assert.deepEqual(api.reads,[...start,...everything],name);
+  assert.equal(warnings.mock.callCount(),1,name+' is reported');warnings.mock.resetCalls();
+ }
+ t.mock.timers.enable({apis:['setTimeout']});
+ const never=()=>new Promise(()=>{});let done;
+ void site(backend(120),sharedCache(),{store:{open:()=>({get:never,setJSON:never})}}).load('/homes').then(result=>{done=result;});
+ while(!done){await new Promise(resolve=>setImmediate(resolve));t.mock.timers.tick(200);}
+ assert.equal(done.error,false);assert.equal(done.content.properties.length,120,'does not answer');
+});
+
+test('the first read, before any copy exists, is answered at once',async t=>{
+ const {readListingCopy}=await import('../lib/listing-store.ts'),{fetch}=globalThis,context=process.env.NETLIFY_BLOBS_CONTEXT;
+ t.after(()=>{globalThis.fetch=fetch;if(context===undefined)delete process.env.NETLIFY_BLOBS_CONTEXT;else process.env.NETLIFY_BLOBS_CONTEXT=context;});
+ process.env.NETLIFY_BLOBS_CONTEXT=Buffer.from(JSON.stringify({edgeURL:'https://store.invalid',token:'t',siteID:'site'})).toString('base64');
+ // Like Next.js: without a signal, the caller gets one half of an answer that others can still read.
+ globalThis.fetch=async(_url,options)=>{const answer=new Response('Not found',{status:404});return options?.signal?answer:answer.clone();};
+ const waited=new Promise(resolve=>setTimeout(resolve,1000,'still waiting').unref());
+ assert.equal(await Promise.race([readListingCopy('production/x',new AbortController().signal),waited]),null);
+});
+
+test('a preview never changes what the live site starts from',async()=>{
+ const api=backend(20),store=siteStore();
+ await site(api,sharedCache(),{store}).load('/homes');
+ await site(api,sharedCache(),{store,deployment:null}).load('/homes');
+ assert.deepEqual([...store.kept.keys()],['production/shared-listings-test.invalid','preview/shared-listings-test.invalid']);
+});
+
+test('a build reads only the addresses it writes in the sitemap',async()=>{
+ const api=backend(120),store=siteStore(),cache=sharedCache(),slugs=async server=>(await server.load('/sitemap.xml')).content.properties.map(row=>row.slug);
+ assert.deepEqual(await slugs(site(api,cache,{env:{NEXT_PHASE:'phase-production-build'}})),api.homes.map(row=>row.slug));
+ assert.deepEqual(api.reads,[['id,slug,status,listing_type,availability,sort_order',120]]);
+ // The running site can inherit what the build cached.
+ assert.deepEqual(await slugs(site(api,cache,{store})),api.homes.map(row=>row.slug));
+});
+
+test('page data names photos by their R2 address, and the file Studio saves from keeps the stored one',async()=>{
+ const stored='https://duyiihsmaqfgwezmsnjs.supabase.co/storage/v1/object/public/property-media/',r2='https://pub-75f16771a5604719bf1a6dc8a07d1f01.r2.dev/';
+ const env={NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN:'https://photos.example',NEXT_PUBLIC_LISTING_MEDIA_ORIGIN:'https://media.example'};
+ const shown=text=>text.replaceAll(stored,'https://photos.example/').replaceAll(r2,'https://media.example/');
+ const api=backend(60),before=tables.site_activities;
+ api.homes=api.homes.map((row,n)=>{const images=[stored+`properties/${n}/cover.webp`,r2+`listings/${n}/room.webp`,'/images/apartments/local.webp'];
+  return {...row,images,image_metadata:Object.fromEntries(images.map((src,i)=>[src,{alt_en:`Home ${n} photo ${i}`}])),image_filenames:{[images[0]]:`home-${n}.jpg`}};});
+ tables.site_activities=[{id:'a',image_url:stored+'properties/team.webp',caption_en:'',caption_vi:'',published:true},{id:'b',image_url:null,published:true}];
+ try{
+  const plain=site(api,sharedCache()),server=site(api,sharedCache(),{env});
+  for(const page of [...pages,'/activities']){
+   const text=JSON.stringify((await server.load(page)).content),{listingParts,...content}=JSON.parse(text),original={...(await plain.load(page)).content};delete original.listingParts;
+   assert.ok(!text.includes('supabase.co')&&!text.includes('.r2.dev'),String(page));
+   assert.deepEqual(content,JSON.parse(shown(JSON.stringify(original))),'only the addresses differ on '+page);
+   for(const version of listingParts?.photoGroups??[]){
+    const file=await server.file(listingPartUrl('photos',version));
+    assert.equal(file.headers.get('cache-control'),'public, max-age=31536000, immutable','the page names exactly this file');
+    assert.ok(!/supabase\.co|\.r2\.dev/.test(await file.text()));
+   }
+  }
+  const [detail]=(await server.load('/homes/home-7')).content.properties;
+  assert.deepEqual(detail.images.map(src=>galleryPhotoMetadata(src,detail.image_metadata,'en','').alt),[0,1,2].map(i=>`Home 7 photo ${i}`));
+  const rows=await server.file((await server.file('/catalogue/rows.json')).headers.get('location'));
+  assert.deepEqual((await rows.json()).map(row=>row.images),api.homes.map(row=>row.images));
+ }finally{tables.site_activities=before;}
 });
 
 test('a visitor who moves to another page gets its content from the site, not from Supabase',async t=>{

@@ -15,7 +15,10 @@ begin
 end;
 $$;
 
-select cron.schedule('gary-home-media-expiry','7 * * * *',$job$
+-- Every six hours: 00:30, 06:30, 12:30 and 18:30 UTC, which is 07:30, 13:30, 19:30 and
+-- 01:30 in Vietnam. Minute 30 keeps it apart from the Teaching Jobs cleanups, which
+-- start at minutes 7, 17, 22, 37 and 52.
+select cron.schedule('gary-home-media-expiry','30 */6 * * *',$job$
   select net.http_post(
     url := 'https://duyiihsmaqfgwezmsnjs.supabase.co/functions/v1/media-orphan-cleanup',
     headers := jsonb_build_object(

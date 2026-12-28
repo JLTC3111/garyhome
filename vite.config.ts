@@ -25,6 +25,7 @@ export default defineConfig(async ({ command }) => {
     resolve: {
       alias: {
         "./runtime-env": fileURLToPath(new URL("./lib/runtime-env.cloudflare.ts", import.meta.url)),
+        "./listing-store": fileURLToPath(new URL("./lib/listing-store.cloudflare.ts", import.meta.url)),
       },
     },
     server: {

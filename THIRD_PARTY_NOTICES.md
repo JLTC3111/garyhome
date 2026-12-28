@@ -68,11 +68,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Magic UI — Blur Fade, Number Ticker, Shiny Button and Pulsating Button
+## Magic UI — Blur Fade, Number Ticker, Shiny Button, Pulsating Button and Animated Beam
 
 Source: https://github.com/magicuidesign/magicui
 
 Pulsating Button: https://magicui.design/docs/components/pulsating-button (reviewed 2026-12-28). Its ring is rewritten in CSS for the live chat button and shows only while a reply is unread.
+
+Animated Beam: https://magicui.design/docs/components/animated-beam and the official `apps/www/registry/magicui/animated-beam.tsx` (reviewed 2026-12-28). It is redrawn with CSS lines and a CSS mask for the storage cleanup diagram. The light repeats down the steps while the section is open and stays off with reduced motion.
 
 Shiny Button: https://magicui.design/docs/components/shiny-button and the official `apps/www/registry/magicui/shiny-button.tsx` (reviewed 2026-10-27). It follows the owner's ICUE People app `ShinyButton/ShinyButton.jsx` and CSS reference: transparent pill, cyan border sweep and the actual animated label mask. The reference spring runs through the site's existing Motion/LazyMotion provider. Mouse hover and visible keyboard focus trigger a single sweep; touch devices get one sweep every 60 seconds while visible. Native links and buttons, offscreen cleanup and reduced-motion handling are retained.
 

@@ -339,11 +339,11 @@ test('reference check migration preserves the 96-of-2,073 cursor through pause, 
   await authenticate(owner);
   const resumed=await step(96);
   assert.deepEqual([resumed.status,resumed.cycle,resumed.checked,resumed.total,resumed.recorded,resumed.error],
-    ['running',cycle,128,2073,128,null]);
+    ['running',cycle,696,2073,696,null],'a later update raised one batch from 32 files to 600');
   assert.ok(resumed.elapsedMs>=failed.elapsedMs);
   assert.deepEqual(await step(96),resumed,'replaying a completed batch only reads progress');
   await db.exec('reset role');
-  assert.equal(await value("select cursor_name value from private.home_media_observation"),'archive/fixture-0128.webp');
+  assert.equal(await value("select cursor_name value from private.home_media_observation"),'archive/fixture-0696.webp');
 });
 
 test('authenticated media HTTP reads meet the eight-second database deadline on 1,465 objects',async t=>{

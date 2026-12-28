@@ -10,6 +10,7 @@ Selected on 2026-10-22 from the official React Bits, Magic UI and Motion Primiti
 | [Base UI](https://base-ui.com/react/components/select) | Select | All 21 active dropdowns in search, customer accounts and Studio |
 | [Magic UI](https://magicui.design/docs/components/blur-fade) | Blur Fade | Homepage section introductions and the Gary Way photograph |
 | [Magic UI](https://magicui.design/docs/components/number-ticker) | Number Ticker | Actual listing/neighbourhood counts, catalogue results, customer metrics and Studio metrics |
+| [Magic UI](https://magicui.design/docs/components/animated-beam) | Animated Beam | “How cleanup works” diagram in the Studio storage panel |
 | [Motion Primitives](https://github.com/ibelick/motion-primitives/blob/main/components/core/animated-background.tsx) | Animated Background | Rent/buy selection, homepage categories, mobile browsing navigation, account navigation |
 | [Motion Primitives](https://github.com/ibelick/motion-primitives/blob/main/components/core/disclosure.tsx) | Disclosure | Advanced catalogue filters and the bilingual homepage FAQ |
 
@@ -45,6 +46,7 @@ Sources reviewed:
 - [React Bits license](https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md)
 - [Magic UI BlurFade source](https://github.com/magicuidesign/magicui/blob/main/apps/www/registry/magicui/blur-fade.tsx)
 - [Magic UI NumberTicker source](https://github.com/magicuidesign/magicui/blob/main/apps/www/registry/magicui/number-ticker.tsx)
+- [Magic UI AnimatedBeam source](https://github.com/magicuidesign/magicui/blob/main/apps/www/registry/magicui/animated-beam.tsx)
 - [Magic UI license](https://github.com/magicuidesign/magicui/blob/main/LICENSE.md)
 - [Motion Primitives source and MIT declaration](https://github.com/ibelick/motion-primitives)
 - [Motion reduced-motion documentation](https://motion.dev/docs/react-use-reduced-motion)

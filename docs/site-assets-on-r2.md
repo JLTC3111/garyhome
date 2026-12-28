@@ -25,7 +25,7 @@ Keep `R2_PUBLIC_ORIGIN_PRODUCTION` unchanged, and leave the bucket's `r2.dev` ad
 
 Most photos added before December 21, 2026 are stored in the Supabase bucket `property-media`, and every view counts towards Supabase's egress limit. The Worker in `cloudflare/listing-photos.mjs` shows them from R2 instead. The first view of a photo copies it from Supabase into `gary-home-listing-media`. Later views use the copy, even if Supabase is refusing requests.
 
-`NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN` changes only the address visitors load. Saved listings, drafts and cleanup records keep the Supabase address.
+`NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN` changes only the address visitors load. Saved listings, drafts and cleanup records keep the Supabase address. The data inside each public page uses the new address too, because crawlers download the addresses they find there.
 
 1. Sign in to Cloudflare: `npx wrangler login`.
 2. Create the Worker with its bucket and domain: `npx wrangler deploy --config cloudflare/wrangler.jsonc`.

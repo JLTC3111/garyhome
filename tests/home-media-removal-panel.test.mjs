@@ -441,6 +441,32 @@ function luminance(color) {
     .reduce((total, channel, index) => total + channel * [.2126, .7152, .0722][index], 0);
 }
 
+test('cleanup diagram starts open, keeps every step in order, adds no controls and only moves when motion is allowed', async () => {
+  const {StorageCleanupFlow}=load('storage-media-controls',{'./site-context':{useSite:()=>({t:en=>en,language:'en'})}},vm.createContext({}));
+  let view;
+  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  try{
+    await act(async()=>{view=TestRenderer.create(React.createElement(StorageCleanupFlow));});
+    assert.equal(view.root.findByType('details').props.open,true);
+    assert.deepEqual(view.root.findAllByType('li').map(row=>row.findAllByType('strong').map(textOf)),[
+      ['Manual cleanup','Scheduled cleanup'],['Shared cleanup worker'],['Reference and dependency checks'],
+      ['Protected','Verified unused'],['Restored','Permanent deletion'],['Cleanup receipts'],
+    ]);
+    const lines=view.root.findAllByProps({className:'storage-cleanup-beam'});
+    assert.deepEqual(lines.map(line=>line.props['data-path']),['join','down','split','right','branch','right']);
+    assert.ok(lines.every(line=>line.props['aria-hidden']));
+    assert.equal(view.root.findAll(node=>['a','button','input'].includes(node.type)).length,0,'the diagram only explains');
+  }finally{
+    if(view)await act(async()=>view.unmount());
+    globalThis.IS_REACT_ACT_ENVIRONMENT=false;
+  }
+  const animated=[];
+  panelCss.walkDecls(/^animation/,decl=>{if(decl.parent.selector.includes('storage-cleanup-beam'))animated.push(decl);});
+  assert.deepEqual(animated.map(decl=>[decl.parent.parent.params,decl.parent.selector]),
+    [['(prefers-reduced-motion:no-preference)','.storage-media[open] .storage-cleanup-flow[open] .storage-cleanup-beam__light']]);
+  assert.match(animated[0].value,/infinite/);
+});
+
 for (const theme of ['light', 'dark']) {
   test(`${theme} panel text, enabled buttons, focus and progress contrast meet WCAG AA`, t => {
     const resolve = palette(theme);
@@ -496,6 +522,11 @@ for (const theme of ['light', 'dark']) {
     }
     const completedSelector='.storage-media-meter[data-progress-state="completed"] .storage-removal-progress__fill';
     verify('completed progress', styles(panelCss, theme==='dark'?`html[data-home-theme="dark"] ${completedSelector}`:completedSelector).background, track.background, 3);
+    const diagram=styles(panelCss,'.storage-control-section').background,line=styles(panelCss,'.storage-cleanup-beam > i')['--tint'];
+    const light=styles(panelCss,'.storage-cleanup-beam > .storage-cleanup-beam__light')['--tint'];
+    verify('Cleanup diagram lines',line,diagram,3);
+    verify('Cleanup diagram light',light,diagram,3);
+    verify('Cleanup diagram light against its line',light,line,2);
   });
 
   test(`${theme} File Trash preserves the paused run through individual deletion, restore, resume and cancel`, async () => {

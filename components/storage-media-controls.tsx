@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowDown, ClipboardList, Clock, FileCheck, MousePointer, RefreshCw,
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { ClipboardList, Clock, FileCheck, MousePointer, RefreshCw,
   RotateCcw, ScanSearch, ShieldCheck, Trash2, Workflow, Zap } from "lucide-react";
 import { useSite } from "./site-context";
 import { HoldToCleanup } from "./hold-to-confirm";
@@ -99,24 +99,27 @@ export function StorageAutomaticCleanup({policies,loading,disabled,workerReady,w
 }) {
   const {t,language}=useSite();
   const id=useId(),next=policies?.nextRunAt;
+  // The job runs at a fixed minute, every hour or every few hours ("7 */6 * * *").
+  const cron=policies?.schedule?.match(/^([0-5]?\d) \*(?:\/([1-9]\d?))? \* \* \*$/);
+  const hours=Number(cron?.[2]??1),step=hours*3_600_000;
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{
     if(!next)return;
-    const hour=3_600_000,now=Date.now(),first=Date.parse(next);
-    const delay=first>now?first-now:hour-(now-first)%hour;
+    const now=Date.now(),first=Date.parse(next);
+    const delay=first>now?first-now:step-(now-first)%step;
     const timer=setTimeout(()=>setNow(Date.now()),delay+50);
     return ()=>clearTimeout(timer);
-  },[next,now]);
-  const hour=3_600_000,first=next?Date.parse(next):0;
-  const nextRun=next?new Date(first+Math.max(0,Math.floor((now-first)/hour)+1)*hour):null;
+  },[next,now,step]);
+  const first=next?Date.parse(next):0;
+  const nextRun=next?new Date(first+Math.max(0,Math.floor((now-first)/step)+1)*step):null;
   const date=new Intl.DateTimeFormat(language==="vi"?"vi-VN":"en",{dateStyle:"medium",timeStyle:"short"});
   const labels={detached:t("Detached media & File Trash","Tệp đã gỡ và Thùng rác"),
     referenced:t("Referenced Unused","Tệp chưa sử dụng")};
   const scheduler=policies?.scheduleActive;
-  const hourly=policies?.schedule?.match(/^([0-5]?\d) \* \* \* \*$/)?.[1];
-  const scheduleLabel=hourly!==undefined?
-    t(`Hourly at :${hourly.padStart(2,"0")} ${policies?.timeZone??""}`,`Hằng giờ vào phút ${hourly.padStart(2,"0")} ${policies?.timeZone??""}`):
-    [policies?.schedule,policies?.timeZone].filter(Boolean).join(" · ");
+  const minute=cron?.[1].padStart(2,"0"),zone=policies?.timeZone??"";
+  const scheduleLabel=!minute?[policies?.schedule,policies?.timeZone].filter(Boolean).join(" · "):
+    hours===1?t(`Hourly at :${minute} ${zone}`,`Hằng giờ vào phút ${minute} ${zone}`):
+      t(`Every ${hours} hours at :${minute} ${zone}`,`Mỗi ${hours} giờ vào phút ${minute} ${zone}`);
   const unavailable=policies?
     !policies.masterEnabled?t("Permanent removal is paused by the Home retention policy.","Chính sách lưu giữ Home đang tạm dừng xóa vĩnh viễn."):
       !scheduler?t("The cleanup schedule is inactive.","Lịch dọn tệp chưa hoạt động."):!workerReady?workerIssue:"":
@@ -168,31 +171,40 @@ function FlowStep({icon:Icon,title,children}:{icon:typeof Clock;title:string;chi
   return <div className="storage-cleanup-step"><Icon size={19} aria-hidden="true"/><strong>{title}</strong><p>{children}</p></div>;
 }
 
+// Adapted from Magic UI Animated Beam: lines between the rows, with a light that CSS moves along them.
+function CleanupBeam({path,step}:{path:"join"|"down"|"split"|"right"|"branch";step:number}) {
+  return <span className="storage-cleanup-beam" data-path={path} style={{"--beam-step":step} as CSSProperties} aria-hidden="true">
+    <i/><i className="storage-cleanup-beam__light"/>
+  </span>;
+}
+
 export function StorageCleanupFlow() {
   const {t}=useSite();
-  return <details className="storage-control-section storage-cleanup-flow">
+  return <details className="storage-control-section storage-cleanup-flow" open>
     <summary><Workflow size={18} aria-hidden="true"/>{t("How cleanup works","Quy trình dọn tệp")}</summary>
     <ol>
       <li className="storage-cleanup-branches">
         <FlowStep icon={MousePointer} title={t("Manual cleanup","Dọn tệp thủ công")}>{t("Owner dashboard","Bảng điều khiển Chủ sở hữu")}</FlowStep>
         <FlowStep icon={Clock} title={t("Scheduled cleanup","Dọn tệp theo lịch")}>Supabase Cron</FlowStep>
       </li>
-      <li><ArrowDown size={16} aria-hidden="true"/>
+      <li><CleanupBeam path="join" step={0}/>
         <FlowStep icon={Zap} title={t("Shared cleanup worker","Tác vụ dọn tệp dùng chung")}><code>media-orphan-cleanup</code></FlowStep>
       </li>
-      <li><ArrowDown size={16} aria-hidden="true"/>
+      <li><CleanupBeam path="down" step={1}/>
         <FlowStep icon={FileCheck} title={t("Reference and dependency checks","Xác minh tham chiếu và phụ thuộc")}>
           {t("Saved links, drafts, uploads, revisions and holds","Liên kết đã lưu, bản nháp, lượt tải lên, phiên bản và chế độ giữ")}</FlowStep>
       </li>
-      <li><ArrowDown size={16} aria-hidden="true"/><div className="storage-cleanup-branches">
+      <li><CleanupBeam path="split" step={2}/><div className="storage-cleanup-branches">
         <FlowStep icon={ShieldCheck} title={t("Protected","Được bảo vệ")}>{t("Recovery Hold keeps the file in Storage.","Chế độ giữ bảo vệ tệp trong kho.")}</FlowStep>
         <FlowStep icon={Clock} title={t("Verified unused","Đã xác minh chưa sử dụng")}>
           {t("48-hour File Trash or 96-hour unused-file retention.","48 giờ trong Thùng rác hoặc 96 giờ lưu giữ tệp chưa sử dụng.")}</FlowStep>
+      </div></li>
+      <li><CleanupBeam path="right" step={3}/><CleanupBeam path="branch" step={3.4}/><div className="storage-cleanup-branches">
         <FlowStep icon={RotateCcw} title={t("Restored","Đã khôi phục")}>{t("Restore from File Trash before removal.","Khôi phục từ Thùng rác trước khi xóa.")}</FlowStep>
         <FlowStep icon={Trash2} title={t("Permanent deletion","Xóa vĩnh viễn")}>
           {t("Final live check before deletion through the Storage API.","Kiểm tra dữ liệu hiện tại lần cuối trước khi xóa qua Storage API.")}</FlowStep>
       </div></li>
-      <li><ArrowDown size={16} aria-hidden="true"/>
+      <li><CleanupBeam path="right" step={4}/>
         <FlowStep icon={ClipboardList} title={t("Cleanup receipts","Biên nhận dọn tệp")}>
           {t("Completed removals in Cleanup History. Execution records in Cleanup Runs.","Tệp đã xóa trong Lịch sử dọn tệp. Nhật ký thực thi trong Các lượt dọn tệp.")}</FlowStep>
       </li>

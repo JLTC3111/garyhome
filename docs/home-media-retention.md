@@ -9,7 +9,7 @@ The protected Gary Home Owner can open **Properties → Storage & Media Manageme
    - `supabase/migrations/20261202140509_home_media_orphan_review_interface.sql`
    - `supabase/migrations/20261202143305_home_media_management_policies.sql`
 
-2. Check the existing `gary-home-media-expiry` Cron job and the `media-orphan-cleanup` worker. The job runs at minute 7 UTC in production. The policy migration preserves the current 48-hour behavior and the existing 96-hour setting. It reuses the active job, worker and credentials. The worker checks the switches before issuing a scheduled delete. A Storage request already authorized when a policy is paused may finish.
+2. Check the existing `gary-home-media-expiry` Cron job and the `media-orphan-cleanup` worker. In production the job runs every six hours since December 28, 2026: at 00:30, 06:30, 12:30 and 18:30 UTC, which is 07:30, 13:30, 19:30 and 01:30 in Vietnam. The policy migration preserves the current 48-hour behavior and the existing 96-hour setting. It reuses the active job, worker and credentials. The worker checks the switches before issuing a scheduled delete. A Storage request already authorized when a policy is paused may finish.
 
    ```sql
    select schedule, active, current_setting('cron.timezone', true) as time_zone
@@ -149,7 +149,7 @@ The first migration sets `listing_inactivity_enabled` to `false`. To return to p
   -c "update private.home_media_control set listing_inactivity_enabled=false where singleton;"
 ```
 
-Preview mode pauses scheduled removals under the 96-hour policy only. The worker still observes listing-scoped files each hour and processes the existing 48-hour File Trash workflow according to `permanent_enabled`. That gate was enabled and the existing `gary-home-media-expiry` job was active at minute 7 UTC on November 27. The updated Edge worker and staff interface are required for manual removal of unused media. Manual removal uses the existing permanent-removal gate and Owner confirmation during both preview and automatic operation.
+Preview mode pauses scheduled removals under the 96-hour policy only. The worker still observes listing-scoped files on every run and processes the existing 48-hour File Trash workflow according to `permanent_enabled`. That gate was enabled and the existing `gary-home-media-expiry` job was active at minute 7 UTC on November 27. The updated Edge worker and staff interface are required for manual removal of unused media. Manual removal uses the existing permanent-removal gate and Owner confirmation during both preview and automatic operation.
 
 ### Correct the Inventory Files timeout
 
@@ -198,7 +198,7 @@ Open **Inventory Files** or **Retention preview** and select **Verify unused fil
    ```
 
 3. Release the reviewed Home app through the [existing Vercel deployment](vercel-deployment.md). This ships the staff verification updates, PNG optimizer fix, and Realtime restore fix together. Keep `listing_inactivity_enabled=false` during acceptance checks so the existing 48-hour File Trash worker continues while the 96-hour policy is in preview.
-4. Open **Check cleanup worker** and **Verify unused files** as the Owner. Progress should advance in batches of at most 32. Check that the finished pass records a last successful time and exposes verified files for selection. On the next existing hourly dispatch at minute 7 UTC, check logs for both `home_media_claim` and `home_media_observe_hourly`. A partial hourly pass resumes on its next dispatch or through the Owner action.
+4. Open **Check cleanup worker** and **Verify unused files** as the Owner. Progress should advance in batches of at most 32, or 600 after [this update](#read-only-changed-content). Check that the finished pass records a last successful time and exposes verified files for selection. On the next existing hourly dispatch at minute 7 UTC, check logs for both `home_media_claim` and `home_media_observe_hourly`. A partial hourly pass resumes on its next dispatch or through the Owner action.
 
    ```sql
    select private.home_media_observation_progress();
@@ -233,9 +233,39 @@ Open **Inventory Files** or **Retention preview** and select **Verify unused fil
 
 The file list refreshes after each completed verification batch. Previously verified files and their selections stay available while their retained tickets remain valid. Navigation, search and selection stay usable during verification. A requested permanent removal waits for the current verification write to settle, rechecks live eligibility and runs before verification continues. This panel change uses the existing cycle migration and worker.
 
+### Read only changed content
+
+`20261228091935_home_media_read_changed_content.sql` takes away most of the work behind the `observation_timeout` that stopped most hourly passes in December 2026. The check needs one list of everything Home, Teaching Jobs and Visa content mentions. Any edit on the three sites made that list outdated, and rebuilding it from all content took longer than the eight-second limit. A failed run saved nothing, so the next one started over.
+
+- `private.home_media_reference_memory` keeps what each document mentions, stored under a fingerprint of its content. A pass reads only documents it has no entry for. Deleting the entries is safe, but the next passes then have to read everything again.
+- The fingerprint includes the definitions of all `private.home_media_*` functions, `home_photo_key` and `home_listing_storage_links`. Changing one of them discards the remembered entries and the saved list. If a function that reads references gets a different kind of name, add it to `private.home_media_reference_rules()`.
+- One call reads new content for about three seconds. If some is left, for example after adding a column to `properties`, the call returns `running` with the same `checked` count, and the next one continues. No file is checked until all content has been read.
+- One call checks up to 600 files instead of 32. The worker, the schedule and the rules for keeping or removing a file are unchanged.
+- The update reads all content once, which takes longer than eight seconds. Apply it with `psql` or `supabase db query --file`, not through the API.
+- Applied to production on December 28, 2026 at 16:29 Vietnam time. The new list matched a full read of the live content in the same transaction.
+
+That alone was not enough. The first run with it, on December 28 at 17:07 Vietnam time, read the content and saved the list, but ran out of time while checking files. The R2 cleanup scanned its files in the same seconds, and each took about three times as long as alone. Since December 28 at 17:38 the worker does one thing after another: the Supabase cleanup, then this check, then R2. That applies to the scheduled run and to the cleanup button in Studio. The worker is deployed with `supabase functions deploy`; a push of the site does not include it.
+
+It also closes one leftover record. Its video was deleted from Storage outside the cleanup, which only closes removals it started itself, so every run counted it as overdue.
+
+```sql
+select private.home_media_observation_progress();
+select count(*) from private.home_media_reference_memory;
+```
+
+### Change how often the cleanup runs
+
+The job ran every hour until December 28, 2026 and runs every six hours since then. While a run works through its steps, saves and uploads on Home, Teaching Jobs and Visa wait for short moments, so fewer runs mean fewer of those. New photos go to R2 and older listings rarely change, so few files are due on a normal day. The job starts at minute 30, away from the Teaching Jobs cleanups at minutes 7, 17, 22, 37 and 52.
+
+`20261228100631_home_media_cleanup_every_few_hours.sql` lets Studio show the next run for schedules such as `30 */6 * * *`. The number after `*/` has to divide 24 evenly. For any other schedule, Studio shows the expression without a next run.
+
+```sql
+select cron.alter_job(jobid,schedule:='30 */6 * * *') from cron.job where jobname='gary-home-media-expiry';
+```
+
 ### Inspect counts and verify the exclusions
 
-Sign in as the protected Home Owner and open **Properties → Storage & Media Management → Retention preview**. After the next hourly observation, reopen the preview to see the remaining time and cleanup date. Historical files start their 96 hours at the first verified unused observation. A new saved reference or recovery checkpoint resets that clock. The **Select all eligible files** action uses the current search. An eligible file can be removed individually or with the batch toolbar. A final live check applies before each permanent removal, and successful removals appear in **Cleanup History**.
+Sign in as the protected Home Owner and open **Properties → Storage & Media Management → Retention preview**. After the next scheduled run, reopen the preview to see the remaining time and cleanup date. Historical files start their 96 hours at the first verified unused observation. A new saved reference or recovery checkpoint resets that clock. The **Select all eligible files** action uses the current search. An eligible file can be removed individually or with the batch toolbar. A final live check applies before each permanent removal, and successful removals appear in **Cleanup History**.
 
 **Inventory Files** shows live Storage rows, saved listing codes and titles, and the result of the exact saved-reference check. Verified unused files appear first. Search by listing code, title, or filename and use the same single-file or batch deletion controls. Open **Preview file** to fetch the exact image or video from Storage. Closing the preview releases the media element.
 
@@ -335,7 +365,7 @@ Review any device that remains offline before starting manual deletion or enabli
 
 ### Enable scheduled 96-hour removal
 
-After reviewing the preview and the recovery copies, enable the 96-hour scheduler gate. The existing hourly job handles verified files at or after their 96-hour deadline directly.
+After reviewing the preview and the recovery copies, enable the 96-hour scheduler gate. The scheduled job handles verified files at or after their 96-hour deadline directly.
 
 ```sh
 /opt/homebrew/opt/libpq/bin/psql -X -w -d 'service=gary-home-media sslmode=verify-full' -v ON_ERROR_STOP=1 \
@@ -417,7 +447,7 @@ node scripts/recover-home-draft-gallery.mjs --apply
 
 Require `GH645Restored: true` and `GH645IdentitiesVerified: 14`. `GH56Protected: 2` confirms the ordinary historical route protects both saved draft paths while their objects are present. The bulk command below includes the Owner’s separate GH-56 deletion decision.
 
-### Configure the hourly scheduler from the authenticated local terminal
+### Configure the scheduler from the authenticated local terminal
 
 The same high-entropy value belongs in the Edge secret `HOME_MEDIA_CRON_SECRET` and in project Vault as `gary_home_media_cron_secret`. The existing function is already deployed. Run the command from Gary Home with an authenticated Supabase CLI v3 session. The local `supabase/config.toml` uses `[local_smtp]`, as required by CLI v3. Confirm the operation if prompted for the production project. The command copies the value to the clipboard only after the Edge secret is saved. [CLI v3 upgrade guide](https://supabase.com/docs/guides/local-development/cli/migrating-to-v3) · [Vault](https://supabase.com/docs/guides/database/vault) · [Edge Function secrets](https://supabase.com/docs/guides/functions/secrets)
 
@@ -441,7 +471,7 @@ In Supabase project `duyiihsmaqfgwezmsnjs`, open **Vault**, save the clipboard v
 printf '' | pbcopy
 ```
 
-Use **Check cleanup worker** under the protected Owner session. It should confirm Worker access and report a configured Cron credential. The production permanent cleanup gate is already enabled. From `gary_home_website`, use the installed Homebrew `psql` executable directly. This command enables the scheduler extensions, then runs the operational script at the same connection. The script checks the gate and Vault credential and sets the job for minute 7 of each hour. [Install Supabase Cron](https://supabase.com/docs/guides/cron/install) · [Enable pg_net](https://supabase.com/docs/guides/database/extensions/pg_net) · [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
+Use **Check cleanup worker** under the protected Owner session. It should confirm Worker access and report a configured Cron credential. The production permanent cleanup gate is already enabled. From `gary_home_website`, use the installed Homebrew `psql` executable directly. This command enables the scheduler extensions, then runs the operational script at the same connection. The script checks the gate and Vault credential and sets the job for minute 30 of every sixth hour. [Install Supabase Cron](https://supabase.com/docs/guides/cron/install) · [Enable pg_net](https://supabase.com/docs/guides/database/extensions/pg_net) · [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
 
 ```sh
 /opt/homebrew/opt/libpq/bin/psql -X -w -d 'service=gary-home-media sslmode=verify-full' -v ON_ERROR_STOP=1 -f - -f supabase/ops/schedule-home-media-cleanup.sql <<'SQL'
@@ -570,7 +600,7 @@ These steps describe the earlier migration cutover. The live cleanup activation 
 
    The function configuration delegates authentication to the handler. Set the dedicated `HOME_MEDIA_CRON_SECRET` in the Edge secret manager and the same value in Supabase Vault as `gary_home_media_cron_secret`. [Edge Function authentication](https://supabase.com/docs/guides/functions/auth) · [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
 4. Keep removal paused while checking the Owner panel and direct Admin denials. Remove and restore a test photo or video and confirm the saved property fields. Test a recovered draft, an early-delete preview and an interrupted cleanup in the approved test environment. Review the historical intake results and unresolved holds.
-5. Once activation is approved, enable permanent operations through the database operator connection and run `supabase/ops/schedule-home-media-cleanup.sql` manually to install the hourly schedule.
+5. Once activation is approved, enable permanent operations through the database operator connection and run `supabase/ops/schedule-home-media-cleanup.sql` manually to install the schedule.
 
    ```sql
    update private.home_media_control set permanent_enabled=true where singleton;

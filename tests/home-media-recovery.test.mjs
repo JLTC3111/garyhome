@@ -347,6 +347,16 @@ test('saved photo recovery and reversible holds use the authenticated database p
     assert.deepEqual(policy.referenced,{enabled:false,retentionHours:96});
     assert.equal(new Date(policy.nextRunAt).getUTCMinutes(),7);
     assert.ok(Date.parse(policy.nextRunAt)>Date.parse(policy.checkedAt));
+    for(const [schedule,hours] of [['7 */6 * * *',6],['59 */12 * * *',12],['0 */1 * * *',1],['7 */5 * * *'],['7 1 * * *'],['7 * * * *',1]]){
+      await as();await db.query("update cron.job set schedule=$1 where jobname='gary-home-media-expiry'",[schedule]);
+      await as('authenticated',owner);
+      const {nextRunAt,checkedAt,...shown}=(await overview()).cleanupPolicies;
+      assert.equal(shown.schedule,schedule);
+      if(!hours){assert.equal(nextRunAt,null,schedule);continue;}
+      const next=new Date(nextRunAt),wait=next-Date.parse(checkedAt);
+      assert.deepEqual([next.getUTCHours()%hours,next.getUTCMinutes()],[0,Number(schedule.split(' ')[0])],schedule);
+      assert.ok(wait>0&&wait<=hours*3_600_000,schedule);
+    }
     await assert.rejects(()=>update('referenced',true),problem('22023'));
 
     await as('service_role');

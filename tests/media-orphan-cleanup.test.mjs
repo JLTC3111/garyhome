@@ -118,6 +118,20 @@ test('the scheduler caps the number of pending observation batches per run',asyn
  assert.deepEqual(calls,['home_media_claim','home_media_observe_hourly',...Array(31).fill('home_media_observe_hourly_step')]);
 });
 
+test('the scheduler starts new observation batches for 20 seconds and then moves on to R2',async t=>{
+ t.mock.timers.enable({apis:['Date']});
+ const calls=[];
+ const handler=createMediaCleanup({...configuration,r2:{bucket:'fixture',publicOrigin:'https://media.example',storage:{}},fetcher:async url=>{
+  const action=new URL(url).pathname.split('/').at(-1);calls.push(action);
+  if(action==='home_media_claim')return Response.json({status:'disabled'});
+  if(action==='home_r2_cleanup_targets')return Response.json({keys:[],pending:0});
+  t.mock.timers.tick(3_000);
+  return Response.json({status:'running',cycle:4,checked:600*(calls.length-1)});
+ }});
+ assert.deepEqual(await (await invoke(handler,cron)).json(),{status:'disabled',observation:{status:'running',cycle:4,checked:4200},r2Cleanup:{removed:0,pending:0}});
+ assert.deepEqual(calls,['home_media_claim','home_media_observe_hourly',...Array(6).fill('home_media_observe_hourly_step'),'home_r2_cleanup_targets']);
+});
+
 test('the scheduler ends its continuation when the Owner has completed the cycle',async()=>{
  const calls=[];
  const handler=createMediaCleanup({...configuration,fetcher:async url=>{

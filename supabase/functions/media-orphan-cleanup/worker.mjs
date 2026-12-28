@@ -149,8 +149,9 @@ export function createMediaCleanup({url,publishable,service,cronSecret,r2,fetche
     let progress;
     const started=Date.now();
     try {
-      // Leave room for the existing eight-second deadline on the last request.
-      for(let batch=0;batch<32&&!signal.aborted&&Date.now()-started<8_000;batch++) {
+      // 20 seconds are enough to check every file in one run. The last request can take
+      // eight more, and R2 still gets its turn after that.
+      for(let batch=0;batch<32&&!signal.aborted&&Date.now()-started<20_000;batch++) {
         const prior=progress;
         progress=prior?await internal('observe_hourly_step',{p_cycle:prior.cycle,p_checked:prior.checked}):
           await internal('observe_hourly',{});

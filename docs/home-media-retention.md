@@ -9,7 +9,7 @@ The protected Gary Home Owner can open **Properties → Storage & Media Manageme
    - `supabase/migrations/20261202140509_home_media_orphan_review_interface.sql`
    - `supabase/migrations/20261202143305_home_media_management_policies.sql`
 
-2. Check the existing `gary-home-media-expiry` Cron job and the `media-orphan-cleanup` worker. In production the job runs every six hours since December 28, 2026: at 00:30, 06:30, 12:30 and 18:30 UTC, which is 07:30, 13:30, 19:30 and 01:30 in Vietnam. The policy migration preserves the current 48-hour behavior and the existing 96-hour setting. It reuses the active job, worker and credentials. The worker checks the switches before issuing a scheduled delete. A Storage request already authorized when a policy is paused may finish.
+2. Check the existing `gary-home-media-expiry` Cron job and the `media-orphan-cleanup` worker. In production the job runs twice a day since December 28, 2026: at 00:30 and 12:30 UTC, which is 07:30 and 19:30 in Vietnam. The policy migration preserves the current 48-hour behavior and the existing 96-hour setting. It reuses the active job, worker and credentials. The worker checks the switches before issuing a scheduled delete. A Storage request already authorized when a policy is paused may finish.
 
    ```sql
    select schedule, active, current_setting('cron.timezone', true) as time_zone
@@ -240,11 +240,11 @@ The file list refreshes after each completed verification batch. Previously veri
 - `private.home_media_reference_memory` keeps what each document mentions, stored under a fingerprint of its content. A pass reads only documents it has no entry for. Deleting the entries is safe, but the next passes then have to read everything again.
 - The fingerprint includes the definitions of all `private.home_media_*` functions, `home_photo_key` and `home_listing_storage_links`. Changing one of them discards the remembered entries and the saved list. If a function that reads references gets a different kind of name, add it to `private.home_media_reference_rules()`.
 - One call reads new content for about three seconds. If some is left, for example after adding a column to `properties`, the call returns `running` with the same `checked` count, and the next one continues. No file is checked until all content has been read.
-- One call checks up to 600 files instead of 32. The worker, the schedule and the rules for keeping or removing a file are unchanged.
+- One call checks up to 600 files instead of 32, and the worker starts new calls for 20 seconds instead of 8. The rules for keeping or removing a file are unchanged.
 - The update reads all content once, which takes longer than eight seconds. Apply it with `psql` or `supabase db query --file`, not through the API.
 - Applied to production on December 28, 2026 at 16:29 Vietnam time. The new list matched a full read of the live content in the same transaction.
 
-That alone was not enough. The first run with it, on December 28 at 17:07 Vietnam time, read the content and saved the list, but ran out of time while checking files. The R2 cleanup scanned its files in the same seconds, and each took about three times as long as alone. Since December 28 at 17:38 the worker does one thing after another: the Supabase cleanup, then this check, then R2. That applies to the scheduled run and to the cleanup button in Studio. The worker is deployed with `supabase functions deploy`; a push of the site does not include it.
+That alone was not enough. The first run with it, on December 28 at 17:07 Vietnam time, read the content and saved the list, but ran out of time while checking files. The R2 cleanup scanned its files in the same seconds, and each took about three times as long as alone. Since December 28 at 17:38 the worker does one thing after another: the Supabase cleanup, then this check, then R2. That applies to the scheduled run and to the cleanup button in Studio. The first run in this order, at 19:30, checked 3,000 of 4,605 files without a timeout. No content had been edited before it, so a run after an edit still has to confirm the fix. The worker is deployed with `supabase functions deploy`; a push of the site does not include it.
 
 It also closes one leftover record. Its video was deleted from Storage outside the cleanup, which only closes removals it started itself, so every run counted it as overdue.
 
@@ -255,12 +255,12 @@ select count(*) from private.home_media_reference_memory;
 
 ### Change how often the cleanup runs
 
-The job ran every hour until December 28, 2026 and runs every six hours since then. While a run works through its steps, saves and uploads on Home, Teaching Jobs and Visa wait for short moments, so fewer runs mean fewer of those. New photos go to R2 and older listings rarely change, so few files are due on a normal day. The job starts at minute 30, away from the Teaching Jobs cleanups at minutes 7, 17, 22, 37 and 52.
+The job ran every hour until December 28, 2026 and runs twice a day since then. While a run works through its steps, saves and uploads on Home, Teaching Jobs and Visa wait for short moments, so fewer runs mean fewer of those. New photos go to R2 and older listings rarely change, so few files are due on a normal day. The job starts at minute 30, away from the Teaching Jobs cleanups at minutes 7, 17, 22, 37 and 52.
 
-`20261228100631_home_media_cleanup_every_few_hours.sql` lets Studio show the next run for schedules such as `30 */6 * * *`. The number after `*/` has to divide 24 evenly. For any other schedule, Studio shows the expression without a next run.
+`20261228100631_home_media_cleanup_every_few_hours.sql` lets Studio show the next run for schedules such as `30 */12 * * *`. The number after `*/` has to divide 24 evenly. For any other schedule, Studio shows the expression without a next run.
 
 ```sql
-select cron.alter_job(jobid,schedule:='30 */6 * * *') from cron.job where jobname='gary-home-media-expiry';
+select cron.alter_job(jobid,schedule:='30 */12 * * *') from cron.job where jobname='gary-home-media-expiry';
 ```
 
 ### Inspect counts and verify the exclusions
@@ -471,7 +471,7 @@ In Supabase project `duyiihsmaqfgwezmsnjs`, open **Vault**, save the clipboard v
 printf '' | pbcopy
 ```
 
-Use **Check cleanup worker** under the protected Owner session. It should confirm Worker access and report a configured Cron credential. The production permanent cleanup gate is already enabled. From `gary_home_website`, use the installed Homebrew `psql` executable directly. This command enables the scheduler extensions, then runs the operational script at the same connection. The script checks the gate and Vault credential and sets the job for minute 30 of every sixth hour. [Install Supabase Cron](https://supabase.com/docs/guides/cron/install) · [Enable pg_net](https://supabase.com/docs/guides/database/extensions/pg_net) · [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
+Use **Check cleanup worker** under the protected Owner session. It should confirm Worker access and report a configured Cron credential. The production permanent cleanup gate is already enabled. From `gary_home_website`, use the installed Homebrew `psql` executable directly. This command enables the scheduler extensions, then runs the operational script at the same connection. The script checks the gate and Vault credential and sets the job for 00:30 and 12:30 UTC. [Install Supabase Cron](https://supabase.com/docs/guides/cron/install) · [Enable pg_net](https://supabase.com/docs/guides/database/extensions/pg_net) · [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
 
 ```sh
 /opt/homebrew/opt/libpq/bin/psql -X -w -d 'service=gary-home-media sslmode=verify-full' -v ON_ERROR_STOP=1 -f - -f supabase/ops/schedule-home-media-cleanup.sql <<'SQL'

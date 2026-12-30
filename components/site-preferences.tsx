@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { isHomeTheme, isHomeThemePath } from "@/lib/public-theme";
 import { HOME_FESTIVE_LIGHTS_ENABLED } from "@/lib/home-festive-lights";
 import { unlocalizedPath } from "@/lib/localized-routes";
+import { closeOnEscape, followMouse, openAfterRest } from "@/lib/studio-hover";
 import { useHomeAppearance } from "./public-theme-provider";
 import { useSite } from "./site-context";
 import { CurrencySwitcher } from "./currency-switcher";
@@ -37,7 +38,7 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
   const open = visibility === "open";
   const id = useId();
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
-  const fromHover = useRef(false), closeTimer = useRef<number | undefined>(undefined);
+  const fromHover = useRef(false), hoverTimer = useRef<number | undefined>(undefined);
   const appearance = t("Appearance", "Giao diện");
   const label = notifications ? t("Language, appearance and notifications", "Ngôn ngữ, giao diện và thông báo")
     : studio ? t("Language and appearance", "Ngôn ngữ và giao diện") : showTheme ? t("Language, currency and appearance", "Ngôn ngữ, tiền tệ và giao diện") : t("Language and currency", "Ngôn ngữ và tiền tệ");
@@ -51,25 +52,31 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
     dismissNotifications?.();
   }, [dismissNotifications]);
   const close = () => dismiss(true);
-  const mouseHover = (event: ReactPointerEvent<HTMLDivElement>) => hover && event.pointerType === "mouse" && !window.matchMedia(compactHeaderQuery).matches;
-  function enter(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!mouseHover(event)) return;
-    window.clearTimeout(closeTimer.current);
+  // Only the public site has a compact header. The staff portal keeps the same one at every width.
+  const mouseHover = (event: ReactPointerEvent<HTMLDivElement>) => hover && event.pointerType === "mouse" && (studio || !window.matchMedia(compactHeaderQuery).matches);
+  function openFromHover() {
     if (!open) fromHover.current = true;
     onOpen?.();
     setVisibility("open");
+  }
+  function enter(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!mouseHover(event)) return;
+    window.clearTimeout(hoverTimer.current);
+    if (!studio) openFromHover();
+    else if (!open) openAfterRest(event, hoverTimer, root, openFromHover);
   }
   function leave(event: ReactPointerEvent<HTMLDivElement>) {
     if (!mouseHover(event)) return;
     const next = event.relatedTarget, { clientX: x, clientY: y } = event;
     if (next instanceof Node && root.current?.contains(next)) return;
-    window.clearTimeout(closeTimer.current);
+    window.clearTimeout(hoverTimer.current);
     // While the page fades to another theme, the browser reports that the mouse left even if it is still here.
     const here = [trigger.current, panel.current].some(part => {
       const box = part?.getBoundingClientRect();
       return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
     });
-    closeTimer.current = window.setTimeout(() => dismiss(), here ? 600 : 120);
+    // In the staff portal, a choice made in the menu does not lose the keyboard focus when the menu closes.
+    hoverTimer.current = window.setTimeout(() => dismiss(studio && !!panel.current?.contains(document.activeElement)), here ? 600 : 120);
   }
 
   useLayoutEffect(() => {
@@ -78,10 +85,12 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
   useLayoutEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
   useLayoutEffect(() => {
     if (!suspended) return;
-    window.clearTimeout(closeTimer.current);
+    window.clearTimeout(hoverTimer.current);
     if (open) dismiss();
   }, [dismiss, open, suspended]);
-  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  useEffect(() => studio && hover ? followMouse() : undefined, [hover, studio]);
+  useEffect(() => studio && open ? closeOnEscape(root, dismiss) : undefined, [dismiss, open, studio]);
 
   useEffect(() => {
     if (!open) { fromHover.current = false; return; }
@@ -91,7 +100,7 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
     return () => document.removeEventListener("pointerdown", outside);
   }, [dismiss, open]);
 
-  return <div className={`${studio ? "site-preferences studio-preferences" : "site-preferences"}${hover ? " is-hoverable" : ""}`} ref={root} onPointerEnter={enter} onPointerLeave={leave} onBlur={event => {
+  return <div className={`${studio ? "site-preferences studio-preferences" : "site-preferences"}${hover && !studio ? " is-hoverable" : ""}`} ref={root} onPointerEnter={enter} onPointerLeave={leave} onBlur={event => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismiss();
   }} onKeyDown={event => {
     if (!open || event.key !== "Escape") return;
@@ -99,7 +108,12 @@ export function SitePreferences({ onOpen, onOpenChange, hover = false, suspended
     event.stopPropagation();
     close();
   }}>
-    <button ref={trigger} type="button" className="site-preferences-trigger" title={summary} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={summary} onClick={() => {
+    <button ref={trigger} type="button" className="site-preferences-trigger" title={studio && hover ? undefined : summary} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={summary} onClick={() => {
+      if (studio) {
+        window.clearTimeout(hoverTimer.current);
+        // Hovering has already opened it. The click must not close it again.
+        if (open && fromHover.current) { fromHover.current = false; return; }
+      }
       if (open) dismiss();
       else { onOpen?.(); setVisibility("open"); }
     }}>

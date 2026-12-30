@@ -13730,3 +13730,126 @@ $$;
 analyze private.home_media_reference_memory;
 
 commit;
+
+-- Migration: 20261230140000_home_connect_reviews.sql
+begin;
+
+-- Housing comments sent on Connect join the same staff list. Connect needs no email address, one word is
+-- enough there, and its customers are not asked about publication: staff decide.
+alter table public.feedback_submissions
+ add column source text not null default 'home' check(source in ('home','connect')),
+ -- Who helped the customer, as they wrote it on Connect. Only staff see this.
+ add column representative text not null default '' check(char_length(representative)<=150),
+ drop constraint feedback_submissions_name_check,
+ drop constraint feedback_submissions_email_check,
+ drop constraint feedback_submissions_message_check,
+ add constraint feedback_submissions_name_check check(case when source='connect' then char_length(name)<=120 else char_length(btrim(name)) between 2 and 120 or kind<>'review' and name='' end),
+ add constraint feedback_submissions_email_check check(char_length(email) between 3 and 254 and email like '%@%' or (source='connect' or kind<>'review') and email=''),
+ add constraint feedback_submissions_message_check check(char_length(btrim(message)) between case when source='connect' then 1 else 10 end and 4000);
+
+-- Connect already counts the stars of its own reviews, so the public average must be able to skip them here.
+alter table public.feedback_public add column source text not null default 'home' check(source in ('home','connect'));
+
+alter policy feedback_public_insert on public.feedback_public with check(
+ (select private.is_editor()) and exists(select 1 from public.feedback_submissions s where s.id=feedback_public.id and s.status='approved' and (s.publish_consent or s.source='connect') and s.source=feedback_public.source and s.name=feedback_public.name and s.rating=feedback_public.rating and s.message=feedback_public.message and s.property_id is not distinct from feedback_public.property_id)
+);
+alter policy feedback_public_update on public.feedback_public with check(
+ (select private.is_editor()) and exists(select 1 from public.feedback_submissions s where s.id=feedback_public.id and s.status='approved' and (s.publish_consent or s.source='connect') and s.source=feedback_public.source and s.name=feedback_public.name and s.rating=feedback_public.rating and s.message=feedback_public.message and s.property_id is not distinct from feedback_public.property_id)
+);
+
+-- Reviews sent on Gary Home still need the customer's permission. Who may call this stays as it is.
+create or replace function public.moderate_feedback(submission_id uuid, decision text, reply text default '') returns void
+language plpgsql security invoker set search_path='' as $$
+declare s public.feedback_submissions;
+begin
+ if not coalesce(private.is_editor(),false) then raise exception 'Staff access required' using errcode='42501'; end if;
+ if decision not in ('approved','declined') or char_length(reply)>2000 then raise exception 'Invalid review decision' using errcode='23514'; end if;
+ select * into s from public.feedback_submissions where id=submission_id for update;
+ if not found then raise exception 'Submission no longer exists' using errcode='P0002'; end if;
+ if decision='approved' and not s.publish_consent and s.source<>'connect' then raise exception 'Publication permission was not given' using errcode='23514'; end if;
+ update public.feedback_submissions set status=decision where id=submission_id;
+ delete from public.feedback_public where id=submission_id;
+ if decision='approved' then
+  insert into public.feedback_public(id,source,name,rating,message,property_id,staff_reply) values(s.id,s.source,s.name,s.rating,s.message,s.property_id,btrim(coalesce(reply,'')));
+ end if;
+end;
+$$;
+
+notify pgrst,'reload schema';
+commit;
+
+-- Migration: 20261230160000_home_help_requests.sql
+begin;
+
+-- Customers on Connect who ask for help, or who leave feedback and want a reply. Connect adds the rows
+-- with the database owner's role. Staff can read them and change only the status and their own note.
+create table public.help_requests (
+ id uuid primary key,
+ -- The number the customer keeps.
+ reference text not null,
+ kind text not null check(kind in ('help','reply')),
+ name text not null,
+ email text not null,
+ phone text not null,
+ message text not null,
+ -- Only known when the customer also left feedback.
+ services jsonb not null default '[]' check(jsonb_typeof(services)='array'),
+ representative text not null default '',
+ rating integer check(rating between 1 and 5),
+ status text not null default 'new' check(status in ('new','in_progress','done')),
+ staff_note text not null default '' check(char_length(staff_note)<=4000),
+ updated_by_name text not null default '',
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now()
+);
+create index help_requests_created_at_idx on public.help_requests(created_at desc);
+alter table public.help_requests enable row level security;
+revoke all on public.help_requests from public,anon,authenticated;
+grant select,update(status,staff_note) on public.help_requests to authenticated;
+create policy help_requests_staff_read on public.help_requests for select to authenticated using((select private.is_editor()));
+create policy help_requests_staff_update on public.help_requests for update to authenticated using((select private.is_editor())) with check((select private.is_editor()));
+
+create function private.note_help_request_change() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ new.updated_at:=now();
+ new.updated_by_name:=coalesce((select display_name from public.team_members where user_id=auth.uid()),'');
+ return new;
+end;
+$$;
+revoke all on function private.note_help_request_change() from public,anon,authenticated;
+create trigger note_help_request_change before update on public.help_requests for each row execute function private.note_help_request_change();
+
+-- Staff notices for these requests.
+alter table public.studio_notifications
+ drop constraint studio_notifications_category_check,
+ add constraint studio_notifications_category_check check(category in ('team','profile','enquiry','feedback','commission','landlord','help'));
+alter policy studio_notifications_staff_read on public.studio_notifications using(
+ (select private.is_editor()) and (
+ category in ('enquiry','feedback','landlord','help') or category='commission' and (select private.can_order_properties()) or
+ category in ('team','profile') and ((select private.staff_role())='owner' or actor_user_id=(select auth.uid()) or target_user_id=(select auth.uid()) or (select private.staff_rank(private.staff_role()))>=2 and private.staff_rank(target_role)<(select private.staff_rank(private.staff_role())))
+ ));
+
+-- Unchanged except for the new source.
+create or replace function private.log_submission_activity() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare event_category text; event_action text;
+begin
+ event_category:=case tg_table_name when 'enquiries' then 'enquiry' when 'feedback_submissions' then 'feedback' when 'property_assistance' then 'commission' when 'help_requests' then 'help' else null end;
+ if event_category is null then raise exception 'Unsupported activity source'; end if;
+ if tg_op='INSERT' then
+  event_action:=case when event_category='enquiry' and to_jsonb(new)->>'live_chat'='true'
+   then 'enquiry.chat_started' else event_category||'.received' end;
+ else
+  if old.status is not distinct from new.status then return new; end if;
+  if event_category='enquiry' and current_setting('gary_home.automatic_status',true)='on' then return new; end if;
+  event_action:=event_category||'.status_changed';
+ end if;
+ perform private.append_studio_event(event_category,event_action,null,'',null,jsonb_build_object('record_id',new.id,'status',new.status));
+ return new;
+end;
+$$;
+create trigger notify_help_request after insert or update of status on public.help_requests for each row execute function private.log_submission_activity();
+
+notify pgrst,'reload schema';
+commit;

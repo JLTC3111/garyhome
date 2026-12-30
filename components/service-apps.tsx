@@ -1,8 +1,9 @@
 "use client";
 import Link from "./localized-link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useSite } from "./site-context";
 import { LOCAL_STAFF_HOST } from "@/lib/site-origin";
+import { closeOnEscape, followMouse, HOVER_CLOSE_DELAY, openAfterRest } from "@/lib/studio-hover";
 import { GaryAppsDirectory, GaryAppsMenu } from "@/shared/gary-apps/gary-apps";
 import { connectGaryApps, type GaryRuntimeProps } from "@/shared/gary-apps/client.js";
 
@@ -43,4 +44,44 @@ export function ServiceAppsSection({ className = "" }: { className?: string }) {
 export function ServiceAppsMenu({ className = "", onFollow, onOpen, onOpenChange, hover = false, suspended = false }: { className?: string; onFollow?: () => void; onOpen?: () => void; onOpenChange?: (open: boolean) => void; hover?: boolean; suspended?: boolean }) {
   const { language } = useSite();
   return <SharedGaryApps kind="menu" language={language} currentApp="home" className={className} onFollow={onFollow} onOpen={onOpen} onOpenChange={onOpenChange} hover={hover} suspended={suspended}/>;
+}
+
+/** The menu in the staff portal's top bar. The shared menu can open on hover too, but it opens at once and
+ *  the next click closes it again. */
+export function StudioAppsMenu() {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null), timer = useRef<number | undefined>(undefined), fromHover = useRef(false);
+  const changed = useCallback((next: boolean) => { if (!next) fromHover.current = false; setOpen(next); }, []);
+  const show = useCallback((next: boolean) => {
+    const menu = root.current?.querySelector("details");
+    if (!menu || menu.open === next) return;
+    fromHover.current = next;
+    // The shared menu follows its own <details>, so this works with every release of it.
+    menu.open = next;
+  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(followMouse, []);
+  useEffect(() => open ? closeOnEscape(root, () => show(false)) : undefined, [open, show]);
+  function enter(event: ReactPointerEvent) {
+    if (event.pointerType !== "mouse") return;
+    window.clearTimeout(timer.current);
+    if (!open) openAfterRest(event, timer, root, () => show(true));
+  }
+  function leave(event: ReactPointerEvent) {
+    if (event.pointerType !== "mouse") return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => show(false), HOVER_CLOSE_DELAY);
+  }
+  function click(event: ReactMouseEvent) {
+    if (!(event.target as Element).closest("summary")) return;
+    window.clearTimeout(timer.current);
+    if (!fromHover.current) return;
+    // Hovering has already opened it. The click must not close it again.
+    fromHover.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  return <div ref={root} style={{ display: "contents" }} onPointerEnter={enter} onPointerLeave={leave} onClickCapture={click}>
+    <ServiceAppsMenu className="gary-apps-menu--studio" onOpenChange={changed}/>
+  </div>;
 }

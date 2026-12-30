@@ -1,41 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Lightbulb, LightbulbOff } from "lucide-react";
 import { useSite } from "./site-context";
 import { useMotionPreference } from "./use-motion-preference";
 import { useHomeAppearance } from "./public-theme-provider";
-import { mountFernFrost } from "./home-fern-frost";
 import { mountPhoto } from "./home-seasonal-renderer";
 import { NeonLogo } from "./neon-logo";
 
 const observable = () => typeof IntersectionObserver !== "undefined" && typeof ResizeObserver !== "undefined";
-
-export function HomeFernFrost() {
-  const { resolved } = useHomeAppearance();
-  const top = useRef<HTMLCanvasElement>(null);
-  const bottom = useRef<HTMLCanvasElement>(null);
-  const renderer = useRef<ReturnType<typeof mountFernFrost>>(undefined);
-  useEffect(() => {
-    if (!bottom.current) return;
-    const frost = mountFernFrost(top.current, bottom.current, "light");
-    renderer.current = frost;
-    return () => {
-      renderer.current = undefined;
-      frost.destroy();
-    };
-  }, []);
-  useEffect(() => { renderer.current?.theme(resolved); }, [resolved]);
-  return <>
-    <canvas ref={top} className="home-fern-frost" data-edge="upper" aria-hidden="true"/>
-    {/* Escape the sticky header's backdrop filter and stacking context. */}
-    {createPortal(
-      <canvas ref={bottom} className="home-fern-frost" data-edge="lower" aria-hidden="true"/>,
-      document.body,
-    )}
-  </>;
-}
 
 export function HomePhotoSnow() {
   const reduced = useMotionPreference();

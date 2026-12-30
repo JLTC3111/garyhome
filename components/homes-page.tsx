@@ -13,7 +13,7 @@ import { applyPropertyOrder } from "@/lib/property-order";
 import { SearchForm } from "./search-form";
 import { SelectField } from "./select-field";
 import Counter from "./react-bits/counter";
-import { budgetForCurrency,filterProperties,propertySearchTerms,readFilters } from "@/lib/property-search";
+import { budgetForCurrency,filterProperties,readFilters,readKeywords } from "@/lib/property-search";
 import { amenityLabel, typeLabel } from "@/lib/rentals";
 // Each card is about 4 KB of HTML, so show a page of them at a time. Search and
 // filters still cover every listing. The count is kept for Back within this visit.
@@ -26,7 +26,7 @@ export function HomesPage({savedOnly=false}:{savedOnly?:boolean}){
  const listKey=(savedOnly?"saved?":"homes?")+params.toString(),[shown,setShown]=useState(()=>remembered),limit=shown.key===listKey?shown.count:PAGE;
  function showMore(){remembered={key:listKey,count:limit+PAGE};setShown(remembered);}
  const base=savedOnly?"/saved":localizedPath("/homes",language);
- const keywordTerms=propertySearchTerms(filters.q||"");
+ const keywordTerms=readKeywords(filters.q||"",content);
  function change(key:string,value:string){const query=new URLSearchParams(params.toString());query.delete(key);if(value)query.set(key,value);router.replace(`${base}?${query.toString()}`,{scroll:false});}
  const budget=budgetForCurrency(filters,currency,exchangeRate);
  function label(key:string,value:string){

@@ -1,12 +1,12 @@
 "use client";
 import { FormValidationMessages } from "./form-validation";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { usePathname, useRouter } from "next/navigation";
 import { SwipeToast, type ToastTone } from "./swipe-toast";
 import { forgetAvailability } from "@/lib/staff-availability";
 import { emailLinkIssue, emailTokenLink, passwordLinkEvidence, staffPasswordReminderRemaining, staffPasswordReminderDismissalKey, type PasswordLink, type EmailLinkIssue, type EmailTokenLink } from "@/lib/password-actions";
-import type { Content, Enquiry, ExchangeRate, Language, PriceCurrency } from "@/lib/types";
+import type { Content, Enquiry, ExchangeRate, Language, PriceCurrency, PropertyOrders, PropertyOrderScope } from "@/lib/types";
 import { LANGUAGE_COOKIE, languageValue, persistLanguage, readLanguagePreference } from "@/lib/language";
 import { localizedPath, localizedRoute, isPublicPagePath } from "@/lib/localized-routes";
 import { CURRENCY_COOKIE, currencyValue, persistCurrency, usableExchangeRate } from "@/lib/currency";
@@ -41,6 +41,7 @@ type SiteContext = {
   publicOrigin: string; publicPath?: string;
   portalOrigins: typeof HOME_PORTAL_ORIGINS;
   content: Content; setContent: (content: Update<Content>) => void;
+  setPropertyOrder: (scope: PropertyOrderScope, ids: string[]) => void;
   language: Language; setLanguage: (l: Language) => void; t: (en: string, vi: string) => string;
   currency: PriceCurrency; setCurrency: (currency: PriceCurrency) => void; exchangeRate: ExchangeRate | null;
   saved: string[]; toggleSaved: (id: string) => Promise<boolean | null>;
@@ -80,6 +81,11 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   const pendingEmail=useRef<EmailTokenLink|null>(null),verificationFlight=useRef(false);
   const [publicContent, updateContent] = useState(initial.content);
   const [studioContent, updateStudioContent] = useState<Content | null>(null);
+  // Card orders that staff saved or loaded from the database in this visit. A page can come from an older copy.
+  const [savedOrders, setSavedOrders] = useState<PropertyOrders>({});
+  const setPropertyOrder = useCallback((scope: PropertyOrderScope, ids: string[]) => setSavedOrders(previous => ({ ...previous, [scope]: ids })), []);
+  const orderedContent = useMemo(() => Object.keys(savedOrders).length
+    ? { ...publicContent, propertyOrders: { ...publicContent.propertyOrders, ...savedOrders } } : publicContent, [publicContent, savedOrders]);
   const [backendError, setBackendError] = useState(initial.error);
   const [contentRecovering, setContentRecovering] = useState(false);
   const [language, updateLanguage] = useState<Language>(initialLanguage);
@@ -147,7 +153,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
   // Counts chosen sign-outs, so private drafts can outlive only an unexpected one.
   const [signOuts, setSignOuts] = useState(0);
   const [demo, setDemo] = useState(false);
-  const content = studioRoute && editor && !demo && studioContent ? studioContent : publicContent;
+  const content = studioRoute && editor && !demo && studioContent ? studioContent : orderedContent;
   const [studioDataReady, setStudioDataReady] = useState(false);
   const [enquiries, updateEnquiries] = useState<Enquiry[]>([]);
   const [toasts, setToasts] = useState<{ id: number; message: string; tone: ToastTone; action?:{label:string;run:()=>void} }[]>([]);
@@ -179,6 +185,8 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     updateStudioContent(null);
     updateEnquiries([]);
     setStudioDataReady(false);
+    // Pages after Studio are read from the database, with the order it has then.
+    setSavedOrders({});
   }, []);
   useLayoutEffect(() => {
     if (studioRouteRef.current === studioRoute) return;
@@ -743,7 +751,7 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     }
   }
 
-  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,staffPasswordReminderAvailable,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, signOuts, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, refreshEnquiryInbox, notice }}>
+  return <Context.Provider value={{ publicOrigin: initial.publicOrigin || HOME_PORTAL_ORIGINS.public, portalOrigins: initial.portalOrigins ?? HOME_PORTAL_ORIGINS, publicPath: pathname && localizedRoute(pathname) ? pathname : initial.publicPath, content, setContent, setPropertyOrder, currency, setCurrency, exchangeRate, language, setLanguage, t: (en, vi) => language === "vi" ? vi : en, saved, toggleSaved, savedReady: !user || savedAccount === user.id, savedError:savedError||(guestImportError?(language==="vi"?"Chưa thể đồng bộ nhà yêu thích trên trình duyệt. Danh sách vẫn được giữ trên thiết bị; hãy thử Đồng bộ trong tài khoản.":"Browser favourites could not be synced. They remain on this device; retry Sync from your account."):""), pendingSaved, importSaved, retrySavedHomes, compare, toggleCompare, configured: initial.configured, seedPreview: initial.seedPreview !== false, backendError, client, publicClient, ready, user, editor, staffRole, staffProfile:ownStaffProfile,staffPhoto,refreshStaffProfile,confirmStaffPhoto,confirmStaffPasswordChange,staffPasswordReminderPending,staffPasswordReminderAvailable,showStaffPasswordReminder,passwordLink,passwordLinkIssue,emailVerification,verifyEmailLink, sessionPhase, sessionResolved, sessionExpired, signOuts, staffAccessRevoked, reconnect, revalidateSession, signOutSession, editorTask, accountTask, demo, enterDemo, exitDemo, studioDataReady:studioRoute&&studioDataReady, enquiries:studioRoute?enquiries:[], setEnquiries, refresh, refreshEnquiryInbox, notice }}>
     {initial.configured && sessionResolved && user && (sessionPhase === "offline" || sessionPhase === "error") &&
       <div className="session-banner" role="status">{studioText(sessionMessage, language)} <button type="button" onClick={() => void reconnect()}>{studioText("Reconnect", language)}</button></div>}
     {demo && <div className="preview-banner">{studioText("CMS preview · changes and enquiries stay in this browser", language)} <button onClick={exitDemo}>{studioText("Exit preview", language)}</button></div>}

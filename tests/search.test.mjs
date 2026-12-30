@@ -1,9 +1,51 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetForCurrency, filterProperties, readFilters } from '../lib/property-search.ts';
+import { budgetForCurrency, filterProperties, propertyMatchExcerpt, readFilters, readKeywords } from '../lib/property-search.ts';
 import { propertyTitle, listingCode, amenityLabel } from '../lib/rentals.ts';
 const home={id:'one',title_en:'A home in Tay Ho',title_vi:'Căn hộ Tây Hồ',address:'Tô Ngọc Vân',district_slug:'tay-ho',property_type:'Apartment',amenities:['Balcony'],status:'published',availability:'on_request',listing_type:'rent',price:600,bedrooms:2,featured:false,sort_order:0,created_at:'2026-10-21'};
 test('Vietnamese search works with and without diacritics',()=>{for(const q of ['tay ho','TÂY HỒ','to ngoc van'])assert.equal(filterProperties([home],{q}).length,1);});
+const street={...home,id:'street',title_en:'Lake flat',title_vi:'Căn hộ ven hồ',address:'Phố Vũ Miên, Tây Hồ, Hà Nội'};
+const elsewhere={...street,id:'elsewhere',address:'Ô Đồng Lầm, Đống Đa, Hà Nội',description_en:'A quiet area, 20 minutes from Hanoi centre',
+ description_vi:'Khu vực yên tĩnh, vừa dọn vào ở. Dịch vụ miễn phí, gần chợ.'};
+test('a street name finds the homes on that street, not its words in other sentences',()=>{
+ const homes=[street,{...street,id:'english',address:'Vu Mien'},elsewhere],options={neighbourhoods:[{slug:'tay-ho',name:'Tây Hồ'}]};
+ const ids=q=>filterProperties(homes,{q},options).map(p=>p.id).sort();
+ for(const q of ['Vu Mien','VU MIEN','Vũ Miên','vu m','vũ miê','phố Vũ Miên','duong vu mien','Vu Mien Street','Vu Mien, Tay Ho','vu mien balcony'])
+  assert.deepEqual(ids(q),['english','street'],q);
+ for(const q of ['khu vuc','dịch vụ','mien phi','miễn phí'])assert.deepEqual(ids(q),['elsewhere'],q);
+ // "Hanoi" is also Hà Nội.
+ homes.push({...street,id:'one-word',address:'West Lake, Hanoi'});
+ assert.deepEqual(ids('hà nội'),['elsewhere','one-word','street']);
+ // Part of a name is an ordinary word: "ở Đống Đa" is not the start of Ô Đồng Lầm.
+ assert.deepEqual(readKeywords('ở Đống Đa',{properties:homes,neighbourhoods:[]}),['ở','đống đa']);
+ assert.deepEqual(ids('ở Đống Đa'),['elsewhere']);
+});
+test('one unusual address does not narrow common searches',()=>{
+ const homes=[street,{...elsewhere,description_vi:'Căn hộ trong khu đô thị, chung cư mới'},{...street,id:'odd',address:'Khu Đô Thị Ciputra'},{...street,id:'odder',address:'Chung Cư Vu Mien Tay Ho'},{...street,id:'long',address:'An Dương Vương'},{...street,id:'short',address:'An Dương'}];
+ const terms=q=>readKeywords(q,{properties:homes,neighbourhoods:[{name:'Tây Hồ'}]});
+ assert.deepEqual(terms('vu mien tay ho'),['vu mien','tay ho']);
+ assert.deepEqual(terms('an duong vuong tay ho'),['an duong vuong','tay ho']);
+ assert.deepEqual(terms('an duong 2 phong ngu'),['an duong','2','phong','ngu']);
+ const ids=q=>filterProperties(homes,{q}).map(p=>p.id).sort();
+ assert.deepEqual(ids('khu do thi'),['elsewhere','odd']);
+ assert.deepEqual(ids('chung cu'),['elsewhere','odder']);
+ assert.deepEqual(ids('vu mien'),['odder','street']);
+ assert.deepEqual(ids('an duong vuong'),['long']);
+});
+test('typed accents count, and a word or number is not found inside another',()=>{
+ const homes=[{...home,id:'plain',description_vi:'Cho thuê trong khu vực yên tĩnh, có điều hòa',description_en:'86m² flat with Wi-Fi, 20 minutes from the centre'},elsewhere,{...home,id:'rooms',description_en:'A 2-Bedroom flat'}];
+ const ids=q=>filterProperties(homes,{q}).map(p=>p.id);
+ for(const q of ['điều hoà','dieu hoa','wifi','wi-fi','86m2','86m²'])assert.deepEqual(ids(q),['plain'],q);
+ for(const q of ['chợ','vụ','vu'])assert.deepEqual(ids(q),['elsewhere'],q);
+ for(const q of ['bed','2 bed'])assert.deepEqual(ids(q),['rooms'],q);
+ // Nothing has the last word yet, so it may be half typed.
+ for(const q of ['khu vự','điê'])assert.ok(ids(q).includes('plain'),q);
+ assert.deepEqual(ids('sauna'),[]);
+});
+test('the excerpt shows the word that was searched, not a longer word before it',()=>{
+ assert.equal(propertyMatchExcerpt(elsewhere,['vụ'],'Căn hộ','Tây Hồ','vi'),'… dọn vào ở. Dịch vụ miễn phí, gần chợ.');
+ assert.equal(propertyMatchExcerpt(street,['vu mien'],'Căn hộ','Tây Hồ','vi'),'');
+});
 test('shared keyword URLs search both languages and combine with recorded facilities, location and room filters',()=>{
  const match={...home,description_en:'A reading nook',description_vi:'Gần đường đê',location_vi:'Khu ven hồ',bathrooms:2};
  const query=new URLSearchParams({q:'READING GAN DUONG DE balcony ban cong khu ven ho quang an',district:'tay-ho',type:'Apartment',beds:'2',baths:'2',amenity:'Balcony'});

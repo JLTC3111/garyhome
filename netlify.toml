@@ -15,7 +15,7 @@
 # To replace a file in any other folder, give it a new name. Under the same name, a
 # returning visitor can keep the old one for up to a week.
 #
-# Do not add a cache time for /shared/gary-apps/v1: manifest.json keeps its name between releases.
+# Keep the cache time for /shared/gary-apps/v1 at 0: manifest.json keeps its name between releases.
 
 [[headers]]
   for = "/images/optimized/*"
@@ -111,5 +111,6 @@
 [[headers]]
   for = "/shared/gary-apps/v1/*"
   [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
     Access-Control-Allow-Origin = "*"
     X-Content-Type-Options = "nosniff"

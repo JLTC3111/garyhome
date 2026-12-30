@@ -14,7 +14,8 @@ test('only site photos move to the image domain, and r2.dev is refused',()=>{
  assert.equal(assetUrl('/images/a.jpg'),'/images/a.jpg','off by default');
  assert.equal(assetUrl('/images/a.jpg',base),base+'/images/a.jpg');
  assert.equal(assetUrl('/vinhomes_affiliation/b/c.webp',base),base+'/vinhomes_affiliation/b/c.webp');
- for(const path of ['/images/seasonal/fern-frost.webp','/svg/Zalo.svg','/shared/gary-apps/v1/a.js','/favicon.png','https://x.supabase.co/images/a.jpg','data:image/png;base64,AA'])assert.equal(assetUrl(path,base),path);
+ assert.equal(assetUrl('/images/seasonal/fern-frost-960.webp',base),base+'/images/seasonal/fern-frost-960.webp');
+ for(const path of ['/images/seasonal/merry-xmas-lettering.webp','/svg/Zalo.svg','/shared/gary-apps/v1/a.js','/favicon.png','https://x.supabase.co/images/a.jpg','data:image/png;base64,AA'])assert.equal(assetUrl(path,base),path);
  assert.equal(assetSrcSet('/images/a.webp 480w, /images/b.webp 960w',base),`${base}/images/a.webp 480w, ${base}/images/b.webp 960w`);
  assert.equal(readAssetOrigin(base+'/'),base);assert.equal(readAssetOrigin(''),'');
  for(const value of ['https://pub-1.r2.dev','http://media.example.com',base+'/photos'])assert.throws(()=>readAssetOrigin(value));

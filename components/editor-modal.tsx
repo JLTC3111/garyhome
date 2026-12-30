@@ -78,7 +78,7 @@ export function EditorModal({ title, subtitle, close, children, workspaceKey = "
   }, [listingDrawer]);
   const requestClose = () => { if (!closeDisabled && !exiting) close(); };
   const secondaryActions = <>{["offline", "error"].includes(sessionPhase) && <button type="button" className="icon-button listing-reconnect" aria-label={text("Reconnect")} title={text("Reconnect")} onClick={() => void reconnect()}><RefreshCw size={17}/>{listingDrawer && <span className="listing-tool-label">{text("Reconnect")}</span>}</button>}
-    <SitePreferences studio triggerText={listingDrawer ? t("Preferences", "Tùy chọn") : undefined}/></>;
+    <SitePreferences studio hover triggerText={listingDrawer ? t("Preferences", "Tùy chọn") : undefined}/></>;
   return <div className="editor-overlay" ref={overlay} data-listing-drawer={listingDrawer || undefined} data-listing-entered={listingDrawer && entered || undefined} data-ui-exiting={exiting || undefined} onClick={event => { if (event.currentTarget === event.target) requestClose(); }}>
     <div ref={dock} inert={exiting} className="editor-dock editor-dock--resizable" role="dialog" aria-modal="true" aria-labelledby={titleId}
       onKeyDown={event => {

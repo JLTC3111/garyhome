@@ -14,7 +14,7 @@
   outline-offset:3px;
 }
 .admin-table--listings .listing-column-label{display:inline-flex;align-items:center;gap:4px;max-width:100%;vertical-align:middle}
-.admin-table--listings .listing-column-filter{position:relative;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;margin:0;padding:0;border-radius:3px;color:inherit;line-height:1;flex:none}
+.admin-table--listings .listing-column-filter{position:relative;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin:0;padding:0;border-radius:3px;color:inherit;line-height:1;flex:none}
 .admin-table--listings .listing-column-filter::after{content:"";position:absolute;inset:-8px -6px}
 .admin-table--listings .listing-column-filter:focus-visible{outline:2px solid var(--studio-focus,var(--olive));outline-offset:1px}
 .admin-table--listings .listing-column-filter:hover,.admin-table--listings .listing-column-filter[data-state="open"]{background:color-mix(in srgb,currentColor 14%,transparent)}
@@ -24,18 +24,25 @@
 .listing-column-popover legend{padding:4px 8px 2px;font-size:11px;letter-spacing:.04em;color:var(--muted)}
 .listing-column-popover label{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:6px;cursor:pointer}
 .listing-column-popover label:hover{background:var(--warm)}
-.listing-column-popover input[type="radio"]{width:14px;height:14px;margin:0;accent-color:var(--green);flex:none}
+.listing-column-popover label:has(:disabled){color:var(--muted);background:transparent;cursor:not-allowed}
+.listing-column-popover input:is([type="radio"],[type="checkbox"]){width:14px;height:14px;margin:0;accent-color:var(--green);flex:none}
 .listing-column-popover p{margin:0 8px 6px;font-size:11px;line-height:1.4;color:var(--muted)}
 .listing-price-range{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:2px 8px 6px}
+.listing-date-range{grid-template-columns:1fr}
 .listing-price-range label{display:grid;align-items:stretch;gap:4px;min-height:0;padding:0;font-size:11px;color:var(--muted)}
 .listing-price-range label:hover{background:transparent}
-.listing-price-range input{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px}
+:is(.listing-price-range,.listing-poster-search) input{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px}
+.listing-column-popover .listing-poster-search{color:var(--muted)}
+.listing-column-popover .listing-poster-search:hover{background:transparent}
+.listing-poster-search svg{flex:none}
+.listing-poster-search input{appearance:none}
+.listing-poster-search input::placeholder{color:var(--muted);opacity:1}
 .listing-column-popover .listing-filter-reset{display:flex;align-items:center;justify-content:center;width:100%;min-height:34px;margin-top:4px;padding:8px;border-top:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:12px}
 .listing-column-popover .listing-filter-reset:hover{color:var(--ink);background:var(--warm)}
 .listing-column-popover :is(button,input,label):focus-visible{outline:2px solid var(--studio-focus,var(--olive));outline-offset:2px}
 @media(max-width:680px){
   .listing-column-popover label,.listing-column-popover .listing-filter-reset{min-height:44px}
-  .listing-price-range input{min-height:44px;font-size:16px}
+  :is(.listing-price-range,.listing-poster-search) input{min-height:44px;font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){.listing-column-popover[data-slot="popover-content"]{animation:none;transition:none}}
 .storage-media {

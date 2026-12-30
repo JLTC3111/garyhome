@@ -280,6 +280,15 @@ test('staff availability starts only on connection and releases the same tab lea
  await act(async()=>status('SUBSCRIBED'));assert.equal(writes.length,1);assert.equal(writes[0].name,'set_home_chat_presence');assert.equal(writes[0].args.p_available,true);
  await act(async()=>button().props.onClick());assert.equal(writes.length,2);assert.equal(writes[1].args.p_session,writes[0].args.p_session);assert.equal(writes[1].args.p_available,false);
 });
+test('the away switch is an empty track whose grey circle stands out in both themes',()=>{
+ const css=fs.readFileSync(root+'/app/staff-inbox.css','utf8'),night=fs.readFileSync(root+'/app/public-theme.css','utf8').match(/--home-background:(#\w{6})/)[1];
+ const light=channels=>channels.map(value=>value/255).map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4).reduce((sum,value,index)=>sum+value*[0.2126,0.7152,0.0722][index],0);
+ const channels=hex=>[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)),contrast=(a,b)=>{const [low,high]=[a,b].map(hex=>light(channels(hex))).sort((x,y)=>x-y);return (high+0.05)/(low+0.05);};
+ const rules=[...css.matchAll(/^(.*)\.staff-availability\[data-state=off\] \.staff-availability-track\{--knob:(#\w{6});background:([^;}]+)/gm)].map(([,theme,circle,track])=>({theme:theme.trim(),circle,track:{'#fff':'#ffffff','var(--paper)':night}[track]}));
+ assert.deepEqual(rules.map(rule=>[rule.theme,rule.track]),[['','#ffffff'],['html[data-home-theme="dark"]',night]]);
+ for(const {circle,track} of rules){assert.ok(contrast(circle,track)>=3,circle+' on '+track);assert.ok(Math.max(...channels(circle))-Math.min(...channels(circle))<=8,circle+' is grey');}
+ assert.match(css,/\.staff-availability-track::after\{[^}]*background:var\(--knob,/);assert.match(css,/data-state=off\][^}]*box-shadow:inset 0 0 0 1px var\(--studio-control-border\)/,'a white track needs an outline');
+});
 test('the availability switch shows each state, retries, and survives a refresh but not going away',async t=>{
  const h=await harness(t),writes=[],stored=new Map();let status,failing=false;
  h.browser.sessionStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)};

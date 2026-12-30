@@ -25,6 +25,10 @@ Sign in with an assigned **Owner**, **Administrator** or **Manager** account, th
 
 With no saved custom order, posts appear newest first. **Reset to newest first** clears the page's custom order. New/unarranged posts follow newest-first order after explicitly arranged cards. Publication time is recorded by Postgres when a listing is published; ordinary edits cannot forge that timestamp. Existing listings retain their original creation date as the initial publication time.
 
+**Arrange cards** reads the saved order from the database when it opens, because the page around it can come from an older copy that the site shares between visitors. If the saved order changes before the save, the arrangement stays open: save again to replace the newer order, or load it. A refresh is never needed. At most 500 places are saved, and homes after those follow newest first.
+
+Visitors get the shared copy, so they can see the previous order for about 10 minutes after a save. The first visit after a quiet spell can also get an older copy.
+
 Owners and administrators can assign the new Manager role through Studio → Team access. Managers have the existing content workspace permissions plus ordering, and cannot manage staff accounts. Ordinary Staff and customer accounts cannot save orders, including through direct API calls. Company-domain, email-confirmation and bootstrap-owner checks remain in place.
 
 The ordering migration is [20261023125023_card_ordering_manager_access.sql](../supabase/migrations/20261023125023_card_ordering_manager_access.sql). `property_display_orders` has public reads and role-restricted writes with RLS. Its invoker RPC validates current public rental IDs, rejects duplicates and detects stale concurrent saves. No privileged public definer function was introduced. The two ordering scopes are independent. Data setup and runtime reads require no new environment value.

@@ -185,6 +185,8 @@
   .listing-editor-tools-panel :is(summary,button):focus-visible{outline:2px solid var(--studio-focus,var(--olive));outline-offset:-2px}
   .listing-editor-tools-panel :is(summary,.listing-reconnect,.site-preferences-trigger):hover{background:var(--studio-quiet-hover,var(--warm))}
   .listing-title-value{display:block;margin-bottom:6px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:16px/1.4 var(--sans)}
+  /* The menu opens right under its button here. The strip that joins them would only add empty scrolling. */
+  [data-listing-drawer] .listing-editor-tools-panel .studio-preferences::after{display:none}
   .listing-editor-tools-panel .site-preferences-panel{position:static;width:100%;max-height:none;padding:10px;overflow:visible;box-shadow:none}
   .listing-editor-tools-panel .site-preferences-heading>.icon-button{width:44px;height:44px}
   [data-listing-drawer] .editor-scroll-body{overflow-x:hidden;scroll-padding-block:12px calc(64px + env(safe-area-inset-bottom,0px));scrollbar-gutter:auto}

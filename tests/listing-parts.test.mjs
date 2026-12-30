@@ -260,8 +260,11 @@ test('moving between pages reuses downloaded listings, then renews them from the
  brokenTable='';await go('/vi/homes');assert.equal(current.backendError,false);
  const home=await go('/vi');assert.deepEqual([...new Set(home.read)],['site_activities'],'the home page adds only its activities');assert.equal(current.content.activities.length,1);
  for(const next of ['/vi/saved','/vi/neighbourhoods','/vi/homes','/vi'])assert.deepEqual(await go(next),{immediately:20,read:[],site:[]},next);
+ // The copies above were made before staff saved this card order.
+ await act(async()=>current.setPropertyOrder('home',['home-5']));const order=()=>current.content.propertyOrders.home;
+ for(const next of ['/vi/homes','/vi']){await go(next);assert.deepEqual(order(),['home-5'],next);}
  advance(5*60_000+1);
- const renewed=await go('/vi/homes');assert.deepEqual([renewed.site,renewed.read],[['/api/content/homes'],[]]);
+ const renewed=await go('/vi/homes');assert.deepEqual([renewed.site,renewed.read],[['/api/content/homes'],[]]);assert.deepEqual(order(),['home-5'],'an older copy from the site does not bring the old order back');
  assert.equal(current.content.properties.length,20);assert.equal(current.content.properties.at(-1).photo_count,3,'later cards still start with their cover');
 
  // Supabase remains the way out when the site cannot answer.
@@ -279,6 +282,7 @@ test('moving between pages reuses downloaded listings, then renews them from the
  assert.equal(current.backendError,false,'the site alone is enough');
  brokenTable='';await go('/admin');
  const edited=await go('/vi/homes');assert.ok(edited.read.includes('home_public_properties'),'edits made in Studio appear on the next public page');assert.deepEqual(edited.site,[]);
+ assert.deepEqual(order(),['home-19','home-18'],'pages after Studio come from the database, with the order it has now');
  assert.equal(current.content.properties.length,20);
 });
 
@@ -309,12 +313,14 @@ test('browser cache rules cover real folders once and leave unversioned shared f
  const config=fs.readFileSync(path.join(root,'netlify.toml'),'utf8');
  const all=[...config.matchAll(/^\[\[headers\]\]\n {2}for = "(\/[^"]+?)(\*?)"\n {2}\[headers\.values\]\n {4}Cache-Control = "([^"]+)"$/gm)].map(match=>({folder:match[1],whole:match[2]==='*',value:match[3]}));
  assert.equal(all.length,config.split('[[headers]]').length-1);
- const rules=all.filter(rule=>rule.whole),icons=all.filter(rule=>!rule.whole);
+ // The shared menu's manifest.json keeps its name between releases, so browsers check it every time.
+ const menu='/shared/gary-apps/v1/';assert.deepEqual(all.filter(rule=>rule.folder===menu).map(rule=>rule.value),['public, max-age=0, must-revalidate']);
+ const rules=all.filter(rule=>rule.whole&&rule.folder!==menu),icons=all.filter(rule=>!rule.whole);
  assert.deepEqual(icons.map(rule=>rule.folder).sort(),['/apple-touch-icon.png','/favicon-192.png','/favicon.ico','/favicon.png','/favicon.svg']);
  for(const {folder,value} of icons){assert.ok(fs.statSync(path.join(root,'public',folder)).isFile(),folder);assert.equal(value,'public, max-age=604800, stale-while-revalidate=2592000');}
- // One exception: the secret scanner skips the public Supabase URL, and nothing else.
- const scan='[build.environment]\n  SECRETS_SCAN_OMIT_KEYS = "INTAKE_EMAIL_SUPABASE_URL"\n\n';
- assert.equal(config.split(scan).length,2);assert.doesNotMatch(config.replace(scan,''),/^\[(?!\[headers\]\])|^\s*SECRETS_SCAN/m,'this file otherwise sets headers only');
+ // Two exceptions: the secret scanner skips the public Supabase URL and nothing else, and the older listing photos have their own address.
+ const build=/^\[build\.environment\]\n {2}SECRETS_SCAN_OMIT_KEYS = "INTAKE_EMAIL_SUPABASE_URL"\n {2}NEXT_PUBLIC_SUPABASE_PHOTO_ORIGIN = "https:\/\/[^"]+"\n\n/m;
+ assert.match(config,build);assert.doesNotMatch(config.replace(build,''),/^\[(?!\[headers\]\])|^\s*SECRETS_SCAN/m,'this file otherwise sets headers only');
  for(const {folder,value} of rules){
   assert.ok(fs.statSync(path.join(root,'public',folder)).isDirectory(),folder);
   assert.equal(value,folder==='/images/optimized/'?'public, max-age=31536000, immutable':'public, max-age=604800, stale-while-revalidate=2592000');

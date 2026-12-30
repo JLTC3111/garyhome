@@ -1,6 +1,9 @@
 .studio-preferences .site-preferences-panel { right: 0; }
 .editor-drawer .editor-toolbar { position: relative; }
 .editor-toolbar .studio-preferences { position: static; }
+/* Joins an open menu to its icon, so the mouse can cross the gap without closing it. */
+.gary-apps-menu--studio[open]::after,
+.studio-preferences:has(> [aria-expanded="true"])::after { content: ""; position: absolute; inset: 100% 0 auto; height: 16px; }
 
 @media (max-width: 400px) {
   .studio-preferences .home-theme-options .rubber-segment__item { flex-direction: column; }

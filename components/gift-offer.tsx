@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, X } from "lucide-react";
 import { GiftBox } from "./gift-box";
 import Link from "./localized-link";
@@ -14,10 +14,25 @@ const GiftFoldout = dynamic(() => import("./gift-foldout").catch(() => ({ defaul
 const OFFER_LAST_DAY = "2027-01-30";
 const OFFER_ENDS = Date.parse(`${OFFER_LAST_DAY}T23:59:59.999+07:00`);
 
-/** The gift anchored to the bottom-left corner of every public page. It is one of the Xmas effects: it stays as long as they do, and their switch removes it. */
+/** Turns true once the page has loaded and the browser has a quiet moment, or after 8 seconds at the latest. */
+function useQuietPage() {
+  const [quiet, setQuiet] = useState(false);
+  useEffect(() => {
+    const done = () => setQuiet(true);
+    // Some browsers have no idle callback, so they get a short pause instead.
+    const wait = () => { if (typeof requestIdleCallback === "function") requestIdleCallback(done, { timeout: 2000 }); else setTimeout(done, 300); };
+    const limit = setTimeout(done, 8000);
+    if (document.readyState === "complete") wait();
+    else window.addEventListener("load", wait, { once: true });
+    return () => { clearTimeout(limit); window.removeEventListener("load", wait); };
+  }, []);
+  return quiet;
+}
+
+/** The gift anchored to the bottom-left corner of every public page. It is one of the Xmas effects: it stays as long as they do, and their switch removes it. Its 3D library is large, so it lets the page finish first. */
 export function GiftOffer() {
-  const { enabled } = useFestiveMotion();
-  return enabled ? <SeasonalGift/> : null;
+  const { enabled } = useFestiveMotion(), quiet = useQuietPage();
+  return enabled && quiet ? <SeasonalGift/> : null;
 }
 
 function SeasonalGift() {

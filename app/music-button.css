@@ -1,0 +1,43 @@
+/* A brushed-metal play button beside the hotline number in the header. The disc is 4px smaller on each side than the area a finger can press, and the margins take that back. For another festive event, change the metal and the icon colour in the first two rules. */
+.music-button{
+  --music-disc:30px;
+  --music-face:conic-gradient(#e9ecea,#e6e9e7 30deg,#bfc6c2 90deg,#fbfcfb 135deg 150deg,#e2e6e4 165deg 195deg,#d6dbd8 225deg,#bfc6c2 270deg,#e6eae8 315deg,#fbfcfb 330deg,#e9ecea);
+  --music-bezel:conic-gradient(#aab3ae,#8f9994 45deg,#a3aca7 90deg,#e6ebe8 135deg,#b0b9b4 180deg,#959f9a 225deg,#a7b0ab 270deg,#eef2f0 315deg,#aab3ae);
+  position:relative;display:grid;flex:none;place-items:center;width:calc(var(--music-disc) + 8px);height:calc(var(--music-disc) + 8px);margin:-4px -4px -4px -10px;padding:0;
+  border:0;border-radius:50%;background:none;color:#24352b;touch-action:manipulation;transition:transform .15s
+}
+html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"] .music-button{
+  --music-face:conic-gradient(#4b464c,#48464b 30deg,#242227 90deg,#837e84 135deg 150deg,#656066 165deg 195deg,#575258 225deg,#242227 270deg,#656066 315deg,#827d83 330deg,#4b464c);
+  --music-bezel:conic-gradient(#656269,#3e3b42 45deg,#57555a 90deg,#d8d8da 135deg,#7e7d82 180deg,#524f56 225deg,#6c6b71 270deg,#fefeff 315deg,#656269);
+  color:#fff
+}
+.music-button::before{content:"";position:absolute;inset:4px;border:1.5px solid transparent;border-radius:50%;background:var(--music-face) padding-box,var(--music-bezel) border-box;box-shadow:0 1px 3px #192d4340}
+.music-button svg{position:relative;width:calc(var(--music-disc)*.54);height:auto}
+/* While the song loads, an arc travels round the edge. */
+.music-button[data-loading]::after{content:"";position:absolute;inset:4px;border:2px solid transparent;border-top-color:currentColor;border-radius:50%;animation:music-loading .9s linear infinite}
+@keyframes music-loading{to{transform:rotate(1turn)}}
+.music-button:active{transform:scale(.94)}
+.music-button:focus-visible{outline:3px solid var(--orange);outline-offset:-4px}
+@media(hover:hover){.music-button:hover{filter:brightness(1.06)}}
+@media(max-width:900px){.music-button{margin-left:-4px}}
+/* The band is tight on phones, so it closes up while the button is there. If it is still too full, the favourites label is cut short instead of running into the number. Visitors who switched Xmas off keep the usual band from the first moment. */
+:root[data-home-xmas-off] span.music-button{display:none}
+@media(max-width:680px){
+ .music-button{--music-disc:28px}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button)>.rental-band-contact{min-width:max-content}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button)>.top-strip-actions{flex-shrink:1}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button) .top-strip-favourites{min-width:0}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button) .favourites-trigger{max-width:100%;padding-inline:0}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button) .favourites-trigger>span{overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:410px){
+ .music-button{--music-disc:26px}
+ :root:not([data-home-xmas-off]) .rental-site-header .top-strip>.container.rental-header-band:has(.music-button){gap:4px}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button)>.rental-band-contact{gap:4px}
+ :root:not([data-home-xmas-off]) .rental-site-header .rental-header-band:has(.music-button) :is(.top-strip-phone,.favourites-trigger){font-size:11px}
+ :root:not([data-home-xmas-off]) .rental-header-band:has(.music-button) .favourites-trigger>svg:first-child{display:none}
+}
+@media(max-width:359px){:root:not([data-home-xmas-off]) .rental-header-band:has(.music-button) .top-strip-phone>svg{display:none}}
+@media(max-width:340px){:root:not([data-home-xmas-off]) .rental-header-band:has(.music-button) .favourites-trigger>svg{display:none}}
+@media(prefers-reduced-motion:reduce){.music-button[data-loading]::after{animation:none}}
+@media print{.music-button{display:none}}

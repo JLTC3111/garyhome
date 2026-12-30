@@ -27,6 +27,8 @@ const SETTLE_SECONDS = 2;
 const LIGHT_SECONDS = 0.5;
 const LAYOUT_SECONDS = 0.34;
 const QUIET_STEPS = 30;
+// A 120 Hz screen draws every second frame. Screens up to 100 Hz draw them all.
+const MIN_FRAME_MS = 9.5;
 const FOV = 30;
 
 const hash = (n: number) => {
@@ -536,6 +538,10 @@ function mountScene({ host, renderer, count, shape, landing, sequence, read, arr
   function loop(now: number) {
     raf = 0;
     if (!canRender()) return;
+    if (last !== null && now - last < MIN_FRAME_MS) {
+      start();
+      return;
+    }
     try {
       if (!arrival.started) {
         arrival.started = true;

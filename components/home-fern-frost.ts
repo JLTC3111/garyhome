@@ -1,3 +1,5 @@
+import { assetUrl } from "../lib/asset-origin.ts";
+
 type Crystal = { x: number; y: number; dx: number; dy: number; width: number };
 type Deposit = {
   tile: number;
@@ -18,11 +20,11 @@ type Band = {
 };
 
 export const fernAtlas = {
-  src: "/images/seasonal/fern-frost.webp",
+  src: "/images/seasonal/fern-frost-960.webp",
   columns: 3,
   rows: 2,
-  tileWidth: 384,
-  tileHeight: 224,
+  tileWidth: 320,
+  tileHeight: 187,
 };
 
 function seededRandom(seed: number) {
@@ -220,7 +222,7 @@ function loadAtlas() {
       resolve(tiles);
     };
     image.onerror = () => resolve(null);
-    image.src = fernAtlas.src;
+    image.src = assetUrl(fernAtlas.src);
   });
 }
 

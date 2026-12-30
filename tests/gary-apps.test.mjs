@@ -8,6 +8,7 @@ import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { renderToString } from 'react-dom/server';
 import ts from 'typescript';
+import * as studioHover from '../lib/studio-hover.ts';
 
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url);
 function loader(){
@@ -58,11 +59,11 @@ test('Netlify lets other sites read the shared menu files, as next.config.ts doe
  const text=file=>fs.readFileSync(root+'/'+file,'utf8');
  const netlify=text('netlify.toml').split('[[headers]]').filter(rule=>rule.includes('for = "/shared/gary-apps/v1/*"')).join('');
  const other=text('next.config.ts').match(/source: "\/shared\/gary-apps\/v1\/:asset\*", headers: \[([^\]]*)\]/)[1];
- for(const header of ['Access-Control-Allow-Origin','X-Content-Type-Options']){
+ for(const header of ['Access-Control-Allow-Origin','Cache-Control','X-Content-Type-Options']){
   const value=other.match(new RegExp(`key: "${header}", value: "([^"]+)"`))[1];
   assert.ok(netlify.includes(`${header} = "${value}"`),header);
  }
- assert.doesNotMatch(netlify,/^\s*Cache-Control/m,'manifest.json keeps its name, so browsers must ask for it again each time');
+ assert.match(netlify,/^\s*Cache-Control = "public, max-age=0, must-revalidate"$/m,'manifest.json keeps its name, so browsers must ask for it again each time');
 });
 
 test('the directory renders useful server HTML with all three sites and local navigation for the current site',()=>{
@@ -119,6 +120,53 @@ test('the apps disclosure supports keyboard navigation, Escape focus restoration
  await h.key('ArrowDown',h.links()[0]);assert.equal(h.focus.at(-1),'https://jobs.garyhome.vn/');await h.key('End',h.links()[1]);assert.equal(h.focus.at(-1),'/en/services#gary-services');
  await h.key('Escape',h.links()[1]);assert.equal(h.renderer.root.findByType('details').props.open,false);assert.equal(h.focus.at(-1),'summary');
  await h.toggle();await act(async()=>h.renderer.root.findAllByType('a')[1].props.onClick());assert.equal(h.follows,1);assert.equal(h.renderer.root.findByType('details').props.open,false);
+});
+
+test('the staff portal apps menu opens when the mouse rests on it, and a click then keeps it open',async t=>{
+ const previous=['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+ t.mock.timers.enable({apis:['setTimeout']});
+ const window=Object.assign(new EventTarget(),{setTimeout,clearTimeout,location:new URL('https://staff.garyhome.vn/admin')});
+ for(const [key,value] of Object.entries({document:new EventTarget(),window,IS_REACT_ACT_ENVIRONMENT:true}))Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
+ const {components}=loader(),loaded={exports:{}},others=[];
+ const js=ts.transpileModule(fs.readFileSync(root+'/components/service-apps.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ vm.runInThisContext('(function(exports,require,module){'+js+'\n})')(loaded.exports,id=>id==='./site-context'?{useSite:()=>({language:'en'})}:id==='./localized-link'?{__esModule:true,default:'a'}
+  :id==='@/lib/site-origin'?{LOCAL_STAFF_HOST:'staff.localhost'}:id==='@/lib/studio-hover'?studioHover:id==='@/shared/gary-apps/gary-apps'?components
+  :id==='@/shared/gary-apps/client.js'?{connectGaryApps:()=>({update(){},unmount(){}})}:require(id),loaded);
+ let renderer;const summary={closest:selector=>selector==='summary'?summary:null},link={closest:()=>null};
+ const shown=()=>renderer.root.findByType('details').props.open;
+ // As in a browser, changing the element's own state tells the menu about it.
+ const details={contains:target=>target===summary||target===link,get open(){return shown();},set open(value){changes.push(value);}},changes=[];
+ const wrapper={querySelector:selector=>selector==='details'?details:null,closest:selector=>selector==='.admin-topbar-actions'?{querySelector:()=>others[0]??null}:null,contains:()=>false};
+ await act(async()=>{renderer=TestRenderer.create(React.createElement(loaded.exports.StudioAppsMenu),{createNodeMock:({type,props})=>type==='details'?details:type==='div'&&props.onClickCapture?wrapper:{}});});
+ t.after(async()=>{await act(async()=>renderer.unmount());for(const [key,old] of previous)if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
+ const portal=renderer.root.findAll(node=>node.type==='div'&&node.props.onClickCapture)[0];
+ const wait=ms=>act(async()=>{t.mock.timers.tick(ms);for(const value of changes.splice(0))renderer.root.findByType('details').props.onToggle({currentTarget:{open:value}});});
+ const mouse=async(action,ms,{type='mouse',at=50}={})=>{await act(async()=>portal.props['onPointer'+action]({pointerType:type,buttons:0,clientX:at,clientY:20}));await wait(ms);};
+ const send=async(type,values)=>{await act(async()=>document.dispatchEvent(Object.assign(new Event(type),values)));await wait(0);};
+ // The portal hears a click first, and can keep it from the shared menu.
+ const click=(target=summary)=>act(async()=>{let stopped=false;const event={target,preventDefault(){},stopPropagation(){stopped=true;}};portal.props.onClickCapture(event);if(!stopped&&target===summary)renderer.root.findByType('summary').props.onClick(event);});
+
+ await mouse('Enter',119);assert.equal(shown(),false);await mouse('Leave',500);assert.equal(shown(),false,'passing over the icon does not open it');
+ await mouse('Enter',500,{type:'touch'});assert.equal(shown(),false);
+ await click();await mouse('Leave',500,{type:'touch'});assert.equal(shown(),true,'lifting a finger does not close it');await click();
+ await mouse('Enter',120);assert.equal(shown(),true);assert.equal(renderer.root.findByType('summary').props['aria-expanded'],true);
+ await click(link);assert.equal(shown(),true);
+ await click();assert.equal(shown(),true,'the click does not close what hovering opened');
+ await click();assert.equal(shown(),false,'the next click does');
+ await mouse('Leave',500);await mouse('Enter',120);await mouse('Leave',119);assert.equal(shown(),true);
+ await mouse('Enter',500);assert.equal(shown(),true,'coming back keeps it open');
+ await mouse('Leave',120);assert.equal(shown(),false);
+
+ await mouse('Enter',0);await click();assert.equal(shown(),true,'a quick click opens it without waiting');
+ await wait(500);await click();assert.equal(shown(),false);
+ await mouse('Leave',500);await mouse('Enter',0);await click();await click();await wait(500);assert.equal(shown(),false,'nor does it open again after a double click');
+ await mouse('Leave',500);await mouse('Enter',120);await send('pointerdown');assert.equal(shown(),false);
+ await click();await click();assert.equal(shown(),false,'a click elsewhere forgets the hover');
+ await mouse('Leave',500);await mouse('Enter',120);await send('keydown',{key:'Escape'});assert.equal(shown(),false);
+ await mouse('Leave',500);await send('pointermove',{clientX:50,clientY:20});await mouse('Enter',500);assert.equal(shown(),false,'the icon can appear under a mouse that is not moving');
+ await mouse('Leave',500);others.push({});await mouse('Enter',120,{at:60});await wait(120);
+ assert.equal(shown(),false,'hovering does not cover notifications opened with a click');
+ await click();assert.equal(shown(),true);await mouse('Leave',120);assert.equal(shown(),false);
 });
 
 test('focus stays inside an open apps menu but tabbing away closes the disclosure',async t=>{

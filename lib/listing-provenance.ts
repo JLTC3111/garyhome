@@ -1,4 +1,11 @@
 export type ListingCreationRecord = { property_id: string; created_at: string; actor_name: string | null };
+export type ListingCreationRecords = Readonly<Record<string, ListingCreationRecord>>;
+
+/** The day in Hanoi, written like the value of a date input. */
+export function listingCreationDay(value: string) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10) : null;
+}
 
 export function listingCreationTime(value: string, language: "en" | "vi") {
   const date = new Date(value);

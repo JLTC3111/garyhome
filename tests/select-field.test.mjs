@@ -42,6 +42,7 @@ function load(file) {
 }
 const { SelectField } = load(path.join(root, 'components/select-field.tsx'));
 const { SearchForm } = load(path.join(root, 'components/search-form.tsx'));
+const { KeywordHighlight } = load(path.join(root, 'components/keyword-highlight.tsx'));
 test('keyword, Listing ID and one primary budget range render in both rental forms',()=>{
  for(const compact of [false,true]){
   const html=renderToString(React.createElement(SearchForm,{compact,initial:{q:'Tây Hồ',id:'GH-000005'}}));
@@ -236,4 +237,12 @@ test('typing shows accent-insensitive highlighted rentals and keeps filters and 
  assert.deepEqual(submitted.searchParams.getAll('amenity'),['Balcony','Elevator']);
  await type('');
  assert.equal(renderer.root.findAllByProps({className:'rental-keyword-results'}).length,0);
+});
+
+test('keyword marks cover a whole street name and leave similar words alone',()=>{
+ const marked=(text,...terms)=>renderToString(React.createElement(KeywordHighlight,{text,terms})).replaceAll('<mark class="rental-keyword-match">','[').replaceAll('</mark>',']');
+ assert.equal(marked('Khu vực Vũ Miên, dịch vụ miễn phí','vu mien'),'Khu vực [Vũ Miên], dịch vụ miễn phí');
+ assert.equal(marked('Khu vực có dịch vụ','vụ'),'Khu vực có dịch [vụ]');
+ assert.equal(marked('2-Bedroom flat, 86m², Wi-Fi','bed','86m2','wifi'),'2-[Bedroom] flat, [86m²], [Wi-Fi]');
+ assert.equal(marked('Lake view'),'Lake view');
 });

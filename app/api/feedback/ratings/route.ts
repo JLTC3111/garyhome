@@ -1,15 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cachedPublicRead, publicSupabase } from "@/lib/server";
-import { ratingTotals } from "@/lib/feedback-ratings";
+import { ratingTotals, type RatingTotals } from "@/lib/feedback-ratings";
 
 const headers = { "Cache-Control": "no-store" };
 
 // Only read public stars. The 6/50 review-card limits must not affect the average.
-async function publishedRatings(db: SupabaseClient, signal: AbortSignal) {
+// Connect counts all its own stars, so its published reviews are left out here.
+async function publishedRatings(db: SupabaseClient, signal: AbortSignal, knowsSource = true): Promise<RatingTotals> {
   let rows = 0, stars = 0, expected: number | null = null;
   do {
-    const { data, count, error } = await db.from("feedback_public")
-      .select("rating", { count: "exact" }).order("id").range(rows, rows + 999).abortSignal(signal);
+    const stored = db.from("feedback_public").select("rating", { count: "exact" });
+    const { data, count, error } = await (knowsSource ? stored.eq("source", "home") : stored)
+      .order("id").range(rows, rows + 999).abortSignal(signal);
+    // 42703: a database without the Connect reviews update has no such column, and no such reviews.
+    if (knowsSource && error?.code === "42703") return publishedRatings(db, signal, false);
     if (error || !data || count === null || (expected !== null && expected !== count)
       || (!data.length && rows < count)) throw new Error("Incomplete ratings");
     expected = count;

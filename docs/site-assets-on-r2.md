@@ -1,6 +1,6 @@
 # Site photos on R2
 
-The photos in `public/images` and `public/vinhomes_affiliation` can be served from an R2 custom domain. This is off until `NEXT_PUBLIC_ASSET_ORIGIN` is set in Netlify. Icons, fonts, seasonal art and the shared app files stay with the site. Keep the photos in `public/`: older links use them, and the site returns to them when the setting is removed.
+The photos in `public/images` and `public/vinhomes_affiliation` can be served from an R2 custom domain. This is off until `NEXT_PUBLIC_ASSET_ORIGIN` is set in Netlify. The homepage frost picture moves with them. Icons, fonts, the Xmas lettering and the shared app files stay with the site. Keep the photos in `public/`: older links use them, and the site returns to them when the setting is removed.
 
 1. Create a new R2 bucket, `gary-home-assets`. Do not reuse a listing-photo bucket, because those have automatic cleanup.
 2. Connect the custom domain in the bucket's settings and wait for **Active**. Leave the `r2.dev` address off.
@@ -10,6 +10,17 @@ The photos in `public/images` and `public/vinhomes_affiliation` can be served fr
 6. When every file matches, set `NEXT_PUBLIC_ASSET_ORIGIN` to that address in Netlify for Production, and deploy again.
 
 After adding or changing a photo, repeat steps 4 and 5 before deploying. Give a changed photo a new file name.
+
+# Music
+
+The song behind the play button is only in R2: `music/mixkit-a-very-happy-christmas-897.mp3` in `gary-home-assets`. Do not add it to `public/`, because Netlify would then serve a copy too. It downloads only when a visitor presses play. The button is one of the Xmas effects: a visitor removes it with their switch, and `NEXT_PUBLIC_HOME_FESTIVE_LIGHTS=0` removes it for everyone after the next deploy. The song comes from Mixkit, whose free music licence covers websites and needs no credit.
+
+To change the song, upload the new file, then put its address in `components/music-button.tsx` and deploy. Browsers keep a song for a year, so never use a name twice. The colours of the button are at the top of `app/music-button.css`.
+
+```
+npx wrangler r2 object put gary-home-assets/music/<name>.mp3 --remote --file <path to the file> \
+  --content-type audio/mpeg --cache-control "public, max-age=31536000, immutable"
+```
 
 # Listing photos on a custom domain
 

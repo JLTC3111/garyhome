@@ -11,9 +11,10 @@ export function readAssetOrigin(value?: string, name = "NEXT_PUBLIC_ASSET_ORIGIN
 }
 const origin = readAssetOrigin(process.env.NEXT_PUBLIC_ASSET_ORIGIN);
 
-// Seasonal art is drawn on a canvas and needs the page's own origin. Icons, fonts and
-// the shared app files also stay with the site.
-const movable = /^\/(?:images\/(?!seasonal\/)|vinhomes_affiliation\/)/;
+// Seasonal art stays with the site, because the Xmas lettering is drawn with WebGL and needs
+// the page's own origin. The frost picture is only painted, so it can move. Icons, fonts and
+// the shared app files also stay.
+const movable = /^\/(?:images\/(?!seasonal\/(?!fern-frost))|vinhomes_affiliation\/)/;
 
 export function assetUrl(path: string, base = origin) {
   return base && movable.test(path) ? base + path : path;

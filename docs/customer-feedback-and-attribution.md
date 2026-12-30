@@ -5,11 +5,37 @@ The Feedback navigation link opens `/feedback`. The Team Activities link has bee
 ## Customer feedback
 
 - Guests and signed-in customers can submit a name, email, 1–5 rating, message and optional property reference.
-- Every submission starts as **Awaiting moderation**. Publication requires the customer's separate optional permission and approval by a staff editor, manager, admin or owner.
+- Every submission starts as **Awaiting moderation**. Publication requires the customer's separate optional permission and approval by a staff editor, manager, admin or owner. Reviews from Connect need only the approval.
 - In **Studio → Customer feedback**, select a submission, optionally add a public Gary Home reply, choose a decision and save.
 - Public reviews contain only the submitted name, rating, message, optional property, staff reply and publication date. Email and account IDs are not in the public table.
 - Signed-in customers can review or withdraw their own feedback in **Customer Portal → Feedback & help** or at the bottom of `/feedback`. Withdrawal also deletes the published copy. Guest submissions do not attach to a future account by matching email; correction/deletion requests go through the team.
 - No sample reviews or ratings are seeded. The public review list is empty until real submissions are approved.
+
+### Reviews from Connect
+
+Written Housing feedback sent on Customer Connect arrives in **Studio → Customer feedback**, marked "From Connect". Both sites use the same database, so a trigger in Connect copies it there: name, stars, comment, the representative, and the email if the customer gave one. Phone numbers and feedback on other services stay in Connect. Requests for help have their own page, described below.
+
+- Connect does not ask for permission to publish. Staff read each comment and decide. Reviews sent on Gary Home still need the customer's permission.
+- A comment without a name is shown as "Gary customer".
+- The copied row is separate. Declining it here does not change the stars Connect counts.
+
+Migration: `supabase/migrations/20261230140000_home_connect_reviews.sql`, then Connect's `20261230150000_customer_connect_home_reviews.sql`. The website also works before they are applied; comments from Connect then simply do not arrive.
+
+### Help requests
+
+**Studio → Customer care → Help requests** lists customers who asked for help on Connect, and customers who left feedback there and want a reply. Any staff editor, manager, admin or owner can read them, set **New**, **In progress** or **Done**, and keep an internal note. The page shows who changed a request last.
+
+- Connect asks only for the message, a name and an email or phone number. It asks who helped and which service only for feedback.
+- A new request creates a staff notice in Studio, and a pop-up for staff who are online. Staff get no email.
+- Staff cannot change what the customer wrote, add requests or delete them.
+- Connect saves the message and this copy together. If the copy fails, the customer is asked to send it again.
+- Opening the page reads the newest 200 requests once. Saving returns only the changed one.
+
+Migration: `supabase/migrations/20261230160000_home_help_requests.sql`, then Connect's `20261230170000_customer_connect_home_requests.sql`. Until the first one is applied, the page says that it could not load. Requests sent before the second one are copied when it is applied.
+
+### Traffic
+
+Visitors share one copy of the published reviews, read again at most every 10 minutes (`SHARED_FEEDBACK_SECONDS`). Netlify and the browser keep the page itself for a few minutes more (`lib/page-cache.ts`), so a new review reaches every visitor within about 15 minutes. A browser reads Supabase itself only when a review is published or removed while the section is open, after 10 minutes on the page, or for an hour in the browser where staff made the change.
 
 ### Bugs and ideas
 
@@ -24,9 +50,9 @@ Migration: `supabase/migrations/20261225120000_home_feedback_bugs_and_ideas.sql`
 
 ### Rating count and average
 
-The homepage feedback tab, Activities, Feedback and Studio show the same totals. Gary Home counts all published reviews, including those beyond the first 6 or 50 cards. Connect contributes each 1–5 star rating submitted for Housing once, including submissions that also selected another service. Help-only requests are excluded. The average is the sum of all stars divided by the combined count. With no ratings, the average is omitted.
+The homepage feedback tab, Activities, Feedback and Studio show the same totals. Gary Home counts all its own published reviews, including those beyond the first 6 or 50 cards. Published reviews from Connect are left out there, because Connect already counts their stars. Connect contributes each 1–5 star rating submitted for Housing once, including submissions that also selected another service. Help-only requests are excluded. The average is the sum of all stars divided by the combined count. With no ratings, the average is omitted.
 
-`GET /api/feedback/ratings` reads public Gary Home stars and requests only the count and star total from `https://connect.garyhome.vn/api/ratings/home`. If Connect is unavailable, the summary labels the published-only result. Connect submissions remain private and do not enter the moderation queue. Release the Connect endpoint first so the combined summary is available when Gary Home is released.
+`GET /api/feedback/ratings` reads public Gary Home stars and requests only the count and star total from `https://connect.garyhome.vn/api/ratings/home`. If Connect is unavailable, the summary labels the published-only result. Release the Connect endpoint first so the combined summary is available when Gary Home is released.
 
 ## Assistance and commission attribution
 

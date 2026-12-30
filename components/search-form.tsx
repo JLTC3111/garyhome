@@ -8,7 +8,7 @@ import { useSearchableListings } from "./use-listing-parts";
 import { SelectField } from "./select-field";
 import { Disclosure } from "./motion-primitives/disclosure";
 import { AMENITIES, amenityLabel, canonicalAmenity, propertyTitle, RENTAL_TYPES, typeLabel } from "@/lib/rentals";
-import { budgetForCurrency, filterProperties, propertyMatchExcerpt, propertySearchTerms, searchFilters, type Filters, type SearchBudget } from "@/lib/property-search";
+import { budgetForCurrency, filterProperties, propertyMatchExcerpt, readKeywords, searchFilters, type Filters, type SearchBudget } from "@/lib/property-search";
 import type { Property } from "@/lib/types";
 import { currencyValue } from "@/lib/currency";
 import { localizedPath } from "@/lib/localized-routes";
@@ -50,7 +50,7 @@ function BudgetField({ budget, onChange }: { budget: SearchBudget; onChange: (ne
 
 function KeywordResults({ results, query, busy, pending, failed, id }: { results: Property[]; query: string; busy: boolean; pending: boolean; failed: boolean; id: string }) {
   const {t,language,content}=useSite();
-  const terms=propertySearchTerms(query);
+  const terms=readKeywords(query,content);
   const limit=4;
   return <section className="rental-keyword-results" id={id} aria-label={t("Keyword matches","Kết quả theo từ khóa")} aria-busy={busy||pending}>
     <p role="status">{pending
@@ -90,8 +90,8 @@ export function SearchForm({ compact = false, initial = {}, action = "/homes", s
   const matches = useMemo(() => {
     if (!editedKeyword || !deferred.q?.trim()) return null;
     const filters = { ...deferred, ...budgetForCurrency(deferred, currency, exchangeRate) };
-    const properties = savedOnly ? listings.filter(property => saved.includes(property.id)) : listings;
-    return filterProperties(properties, filters, { currency, exchangeRate, neighbourhoods: content.neighbourhoods });
+    const found = filterProperties(listings, filters, { currency, exchangeRate, neighbourhoods: content.neighbourhoods });
+    return savedOnly ? found.filter(property => saved.includes(property.id)) : found;
   }, [editedKeyword, deferred, currency, exchangeRate, savedOnly, saved, listings, content.neighbourhoods]);
   const budget = budgetForCurrency(draft, currency, exchangeRate);
   const changeBudget = (next: SearchBudget) => setDraft(previous => ({ ...previous, ...next }));

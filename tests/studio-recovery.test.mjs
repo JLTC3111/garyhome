@@ -288,11 +288,15 @@ async function harness(t, options={}){
     assert.equal(target,toastHost);
     return React.createElement('notification-portal',null,child);
    }};
-   if(id==='react-dom'&&file.endsWith('/components/home-seasonal-effects.tsx'))return {createPortal:(child,target)=>{
+   if(id==='react-dom'&&file.endsWith('/components/home-fern-canvas.tsx'))return {createPortal:(child,target)=>{
     assert.equal(target,page.body);
     return React.createElement('body-portal',null,child);
    }};
    if(options.seasonalSlots&&id==='next/dynamic'&&file.endsWith('/components/home-page.tsx'))return ()=>function SeasonalSlot(props){return React.createElement('seasonal-slot',props);};
+   if(options.openFilters&&id==='./ui/popover'&&file.endsWith('/components/listing-column-filters.tsx')){
+    const open=({children})=>React.createElement(React.Fragment,null,children);
+    return {Popover:open,PopoverTrigger:open,PopoverContent:open};
+   }
    if(id==='next/image')return {__esModule:true,default:props=>React.createElement('img',props)};
    if(id==='next/link')return {__esModule:true,default:({href,children,...props})=>React.createElement('a',{...props,href},children)};
    if(id==='next/navigation')return {usePathname:()=>pathname,useSearchParams:()=>browser.location.searchParams,useRouter:()=>({back(){},push(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);},replace(target){backend.navigation.push(target);browser.location=new URL(target,browser.location);}})};
@@ -761,6 +765,15 @@ test('the staff topbar groups language and appearance under one preference trigg
  const triggers=h.renderer.root.findAllByProps({className:'site-preferences-trigger'});
  assert.equal(triggers.length,1);
  assert.equal(topbar.findByProps({className:'site-preferences-trigger'}),triggers[0]);
+ globalThis.Node=class{};t.after(()=>{delete globalThis.Node;});
+ const preferences=topbar.findByProps({className:'site-preferences studio-preferences'}),mouse=action=>act(async()=>{preferences.props['onPointer'+action]({pointerType:'mouse',relatedTarget:null,clientX:0,clientY:0});await delay(160);});
+ assert.equal(topbar.findAll(node=>node.props['aria-expanded']===true).length,0,'nothing counts as open here while every menu is closed, or hovering would never work');
+ await mouse('Enter');assert.equal(triggers[0].props['aria-expanded'],true);
+ await mouse('Leave');assert.equal(triggers[0].props['aria-expanded'],false);
+ const escape=Object.assign(new Event('keydown',{cancelable:true}),{key:'Escape'});
+ await mouse('Enter');await act(async()=>document.dispatchEvent(escape));assert.deepEqual([triggers[0].props['aria-expanded'],escape.defaultPrevented],[false,true]);
+ const apps=topbar.findByProps({className:'gary-apps-menu gary-apps-menu--studio'});
+ assert.ok(topbar.findAll(node=>node.type==='div'&&node.props.onClickCapture&&node.props.onPointerEnter).some(node=>node.findAll(child=>child===apps).length));
  await act(async()=>triggers[0].props.onClick());
  const panel=topbar.findByProps({role:'dialog'});
  assert.deepEqual(panel.findAllByType('legend').map(node=>node.children.join('')),['Language','Appearance']);
@@ -1588,9 +1601,9 @@ test('Vinhomes retains its entered VND prices and labels the fallback during an 
  await act(async()=>h.site.setCurrency('VND'));assert.equal(h.renderer.root.findAllByProps({className:'price-currency-fallback'}).length,0);assert.deepEqual(prices(),['21,000,000 ₫','29,000,000 ₫','10,500,000 ₫']);
 });
 
-test('homepage frost precedes the hotline and removes both edges on switch-off or navigation',async t=>{
+test('homepage frost precedes the hotline and removes both edges on switch-off or navigation, and the music button follows the switch on every page',async t=>{
  const h=await harness(t,{guest:true,page:'header',path:'/vi',storage:{'gary-home-festive-motion':'off'}});
- const header=()=>h.renderer.root.findByType('header');
+ const header=()=>h.renderer.root.findByType('header'),songs=()=>header().findAllByType('audio'),buttons=()=>header().findAllByProps({className:'music-button'}).map(node=>node.type);
  function check(enabled){
   const rows=header().findAllByType('div',{deep:false}).map(row=>row.props.className);
   assert.deepEqual(rows,enabled?['home-fern-band','top-strip','header-nav']:['top-strip','header-nav']);
@@ -1603,13 +1616,17 @@ test('homepage frost precedes the hotline and removes both edges on switch-off o
   }
  }
  check(false);
+ assert.deepEqual(buttons(),[],'no button and no space');
  for(const value of ['on','off','on']){
   h.stored.set('gary-home-festive-motion',value);
   await act(async()=>h.browser.dispatchEvent(new Event('gary-home:festive-motion')));
   check(value==='on');
+  assert.deepEqual(buttons(),value==='on'?['button']:[]);assert.equal(songs().length,buttons().length);
  }
+ const [song]=songs();
  await h.navigate('/en/homes');
  check(false);
+ assert.deepEqual(buttons(),['button']);assert.equal(songs()[0],song,'the song goes on between pages');
  await h.navigate('/en');
  check(true);
 });
@@ -2651,10 +2668,23 @@ test('Vinhomes enquiries carry the exact apartment reference and still require a
 });
 
 
+test('Studio opens help requests from the menu, and a notice opens its own request',async t=>{
+ const h=await harness(t),request=(id,name)=>({id,reference:'GARY-'+id,kind:'help',name,email:'',phone:'+84 912 345 678',message:'I need a home.',services:[],representative:'',rating:null,status:'new',staff_note:'',updated_by_name:'',created_at:'2026-12-30T03:00:00Z',updated_at:'2026-12-30T03:00:00Z'});
+ const words=node=>typeof node==='string'?node:node.children.map(words).join(''),forms=()=>h.renderer.root.findAllByProps({className:'editor-form submission-review-editor'}).map(words);
+ const menu=()=>act(async()=>{h.renderer.root.findByProps({'aria-label':'Help requests'}).props.onClick();await delay(5);}),reads=()=>h.backend.privateReads.filter(table=>table==='help_requests').length;
+ h.backend.rows.help_requests=[request('r1','Taylor'),request('r2','Robin')];h.backend.notifications=[{id:'n1',created_at:'2026-12-30T03:00:00Z',action:'help.received',category:'help',details:{record_id:'r2'},unread:true}];
+ assert.equal(reads(),0,'nothing is read until the page opens');
+ await menu();assert.equal(reads(),1);assert.equal(h.renderer.root.findByProps({className:'submission-records'}).findAllByType('button').length,2);assert.deepEqual(forms(),[]);
+ await act(async()=>{h.renderer.root.findByProps({className:'icon-button studio-notification-trigger'}).props.onClick();await delay(5);});
+ await act(async()=>{h.renderer.root.findAllByType('button').find(button=>words(button).startsWith('New help request')).props.onClick();await delay(5);});
+ assert.equal(forms().length,1);assert.match(forms()[0],/^Robin/);
+ await act(async()=>{h.renderer.root.findByProps({'aria-label':'Client Database'}).props.onClick();await delay(5);});await menu();assert.deepEqual(forms(),[],'the menu opens the list again');
+});
+
 test('Studio groups listings and galleries under rentals and separates assistance and editorial work',async t=>{
  const h=await harness(t),nav=h.renderer.root.findByProps({className:'branched-menu studio-branched-menu'});
  const children=label=>nav.findByProps({'aria-label':label}).parent.findAllByType('button').map(n=>n.props['data-id']).filter(Boolean);
- assert.deepEqual(children('Rentals & content'),['properties','landlords','neighbourhoods','rental-content']);assert.deepEqual(children('Customer care'),['enquiries','customers','feedback']);assert.deepEqual(children('Assistance & publishing'),['assistance','news','tips']);
+ assert.deepEqual(children('Rentals & content'),['properties','landlords','neighbourhoods','rental-content']);assert.deepEqual(children('Customer care'),['enquiries','requests','customers','feedback']);assert.deepEqual(children('Assistance & publishing'),['assistance','news','tips']);
  assert.equal(nav.findAllByProps({'data-id':'media'}).length,0);
  await act(async()=>nav.findByProps({'aria-label':'Listings'}).props.onClick());const workspace=h.renderer.root.findByProps({'aria-label':'Listing workspace'});await act(async()=>workspace.findAllByType('button')[1].props.onClick());assert.ok(h.renderer.root.findByProps({className:'admin-media-grid'}));assert.equal(nav.findByProps({'aria-label':'Listings'}).props['aria-current'],'page');
  await act(async()=>h.site.setLanguage('vi'));assert.equal(h.renderer.root.findAllByProps({'aria-label':'Hỗ trợ & biên tập'}).length,1);assert.equal(h.renderer.root.findAllByProps({'aria-label':'Thành viên & thư viện'}).length,1);
@@ -3395,6 +3425,138 @@ test('listing management shows localized creation times and verified creator sna
  assert.match(content(table().findByType('thead')),/Ngày tạo/);assert.match(content(table().findByType('thead')),/Người đăng/);
  assert.match(content(table()),/Recorded original poster/);assert.match(content(table()),/Chưa được ghi nhận/);
  assert.ok(table().findAllByType('time').some(node=>node.props.dateTime==='2026-11-10T18:04:00.000Z'));
+});
+
+test('staff filter listings by neighbourhoods, created date and a typed name in both languages',async t=>{
+ const h=await harness(t,{url:'https://garyhome.vn/admin',openFilters:true});
+ const all=h.site.content.properties,[early,late,unnamed]=all;
+ h.backend.rows.property_creation_records=[
+  {property_id:early.id,created_at:'2026-12-09T17:30:00Z',actor_name:'Nguyễn Thùy Linh'},
+  {property_id:late.id,created_at:'2026-12-20T03:00:00Z',actor_name:'Linh Đan'},
+  {property_id:unnamed.id,created_at:'2026-12-20T03:00:00Z',actor_name:null}];
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Overview'}).props.onClick());
+ await act(async()=>{h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick();await delay(5);});
+ const table=()=>h.renderer.root.findByProps({className:'admin-table admin-table--listings'});
+ const rows=()=>table().findByType('tbody').findAllByProps({className:'admin-property-cell'}).map(node=>node.findByType('small').children[0]);
+ const ids=listings=>listings.map(row=>row.listing_code);
+ const button=label=>table().findByProps({className:'listing-column-filter','aria-label':label});
+ // One filter with its controls, found through the button that opens it.
+ const filter=label=>button(label).parent.parent.parent;
+ const field=(label,name)=>filter(label).findAllByType('label').find(node=>node.children.includes(name)).findByType('input');
+ const tick=(label,name)=>act(async()=>field(label,name).props.onChange());
+ const pick=(label,name,value)=>act(async()=>field(label,name).props.onChange({target:{value}}));
+ const type=(label,value)=>act(async()=>filter(label).findByProps({type:'search'}).props.onChange({target:{value}}));
+ const clear=label=>act(async()=>filter(label).findByProps({className:'listing-filter-reset'}).props.onClick());
+ const labels=['Filter neighbourhood','Filter price','Filter status','Filter created at','Filter posted by'];
+ assert.deepEqual(rows(),ids(all));
+ for(const label of labels)assert.equal(button(label).props['data-active'],'false');
+ const icons=labels.map(label=>button(label).findByType('svg').props.className);
+ assert.equal(new Set(icons).size,5,'every filter has its own icon');assert.match(icons[2],/lucide-funnel/);
+
+ const inAreas=(...slugs)=>ids(all.filter(row=>slugs.includes(row.district_slug)));
+ await tick('Filter neighbourhood','Tây Hồ');
+ const areas='Neighbourhood filter, active';
+ assert.ok(rows().length&&rows().length<all.length);assert.deepEqual(rows(),inAreas('tay-ho'));
+ await tick(areas,'Long Biên');assert.deepEqual(rows(),inAreas('tay-ho','long-bien'));
+ for(const name of ['Cầu Giấy','Hoàn Kiếm'])await tick(areas,name);
+ assert.equal(field(areas,'Đống Đa').props.disabled,false);
+ await tick(areas,'Đống Đa');
+ assert.equal(filter(areas).findAllByProps({type:'checkbox',checked:true}).length,5);
+ assert.equal(field(areas,'Ba Đình').props.disabled,true);assert.equal(field(areas,'Tây Hồ').props.disabled,false);
+ await tick(areas,'Ba Đình');assert.deepEqual(rows(),inAreas('tay-ho','long-bien'),'a sixth neighbourhood is not added');
+ await tick(areas,'Tây Hồ');assert.deepEqual(rows(),inAreas('long-bien'));assert.equal(field(areas,'Ba Đình').props.disabled,false);
+ await clear(areas);assert.deepEqual(rows(),ids(all));assert.equal(button('Filter neighbourhood').props['data-active'],'false');
+
+ await type('Filter posted by','linh');assert.deepEqual(rows(),ids([early,late]));
+ const posted='Posted by filter, active';
+ await type(posted,'nguyen');assert.deepEqual(rows(),ids([early]));
+ await type(posted,'nobody');assert.deepEqual(rows(),[]);
+ assert.match(JSON.stringify(h.renderer.toJSON()),/No properties match this search\./);
+ await type(posted,'Linh');
+ await pick('Filter created at','To date','2026-12-10');assert.deepEqual(rows(),ids([early]),'the recorded time is 00:30 on 10 December in Hanoi');
+ await pick('Created at filter, active','From date','2026-12-11');assert.deepEqual(rows(),[]);
+ await pick('Created at filter, active','To date','');assert.deepEqual(rows(),ids([late]));
+
+ await act(async()=>h.site.setLanguage('vi'));
+ assert.deepEqual(rows(),ids([late]));
+ const search=filter('Bộ lọc người đăng đang bật').findByProps({type:'search'});
+ assert.equal(search.props.value,'Linh');assert.equal(search.props['aria-label'],'Tìm theo tên');
+ assert.equal(field('Bộ lọc ngày tạo đang bật','Từ ngày').props.value,'2026-12-11');
+ assert.match(filter('Lọc khu vực').findByType('legend').children.join(''),/tối đa 5/);
+ await clear('Bộ lọc người đăng đang bật');assert.deepEqual(rows(),ids([late,unnamed]));
+});
+
+test('staff sort listings latest or earliest first together with price and the other filters',async t=>{
+ const h=await harness(t,{url:'https://garyhome.vn/admin',openFilters:true});
+ const listing=(id,price,created_at,status='published')=>({...fixture.properties[0],id,slug:id,listing_code:id,price,price_max:null,price_vnd:null,price_vnd_max:null,currency:'USD',price_period:'month',status,created_at});
+ h.backend.rows.properties=[listing('noon',500,'2026-12-10T05:00:00Z'),listing('new',900,'2026-12-20T08:00:00Z'),listing('morning',700,'2026-12-10T02:00:00Z'),listing('newer',500,'2026-12-20T09:00:00Z','draft')];
+ await act(async()=>h.site.refresh());
+ await act(async()=>{h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick();await delay(5);});
+ const table=()=>h.renderer.root.findByProps({className:'admin-table admin-table--listings'});
+ const rows=()=>table().findByType('tbody').findAllByProps({className:'admin-property-cell'}).map(node=>node.findByType('small').children[0]);
+ const option=name=>table().findAllByType('label').find(node=>node.children.includes(name)).findByType('input');
+ const tick=name=>act(async()=>option(name).props.onChange());
+ const text=node=>typeof node==='string'?node:(node.children||[]).map(text).join('');
+ const header=name=>table().findAllByProps({className:'listing-column-label'}).find(node=>text(node).startsWith(name)).parent;
+ const sorted=()=>['Price','Created at'].map(name=>header(name).props['aria-sort']);
+ const notes=()=>table().findAllByType('p').map(text).filter(note=>note.startsWith('Sorted by'));
+ const reset=name=>act(async()=>header(name).findByProps({className:'listing-filter-reset'}).props.onClick());
+ assert.deepEqual(rows(),['noon','new','morning','newer']);assert.deepEqual(sorted(),['none','none']);
+
+ await tick('Latest First');assert.deepEqual(rows(),['newer','new','noon','morning']);assert.deepEqual(sorted(),['none','descending']);
+ assert.equal(header('Created at').findByProps({className:'listing-column-filter'}).props['aria-label'],'Created at filter, active');
+ await tick('Published');assert.deepEqual(rows(),['new','noon','morning']);
+ await act(async()=>option('Max / month').props.onChange({target:{value:'800'}}));assert.deepEqual(rows(),['noon','morning']);
+ await tick('Earliest First');assert.deepEqual(rows(),['morning','noon']);assert.deepEqual(sorted(),['none','ascending']);
+ await tick('All');await reset('Price');assert.deepEqual(rows(),['morning','noon','new','newer']);assert.deepEqual(notes(),[]);
+
+ await tick('Latest First');await tick('Lowest First');
+ assert.deepEqual(rows(),['newer','noon','morning','new'],'price was picked last, so the date orders equal prices');
+ assert.deepEqual(sorted(),['ascending','none']);assert.deepEqual(notes(),Array(2).fill('Sorted by price, then by created date.'));
+ await act(async()=>option('Latest First').props.onClick());
+ assert.deepEqual(rows(),['newer','new','noon','morning'],'another click on the chosen date sort puts it first, and price orders each day');
+ assert.deepEqual(sorted(),['none','descending']);assert.deepEqual(notes(),Array(2).fill('Sorted by created date, then by price.'));
+ await tick('Highest First');assert.deepEqual(rows(),['new','morning','newer','noon']);assert.deepEqual(sorted(),['descending','none']);
+ await reset('Price');assert.deepEqual(rows(),['newer','new','noon','morning']);assert.deepEqual(notes(),[]);
+
+ await act(async()=>h.site.setLanguage('vi'));
+ assert.equal(option('Mới nhất trước').props.checked,true);assert.equal(header('Ngày tạo').props['aria-sort'],'descending');
+ await reset('Ngày tạo');assert.deepEqual(rows(),['noon','new','morning','newer']);
+});
+
+test('a typed name keeps its listings and gives no false empty result while the posting history loads or fails',async t=>{
+ const h=await harness(t,{url:'https://garyhome.vn/admin',openFilters:true}),mine=h.site.content.properties[0];
+ const poster=(row,actor_name)=>({property_id:row.id,created_at:'2026-12-20T03:00:00Z',actor_name});
+ const history=[poster(mine,'Linh')];h.backend.rows.property_creation_records=history;
+ await act(async()=>h.renderer.root.findByProps({'aria-label':'Overview'}).props.onClick());
+ await act(async()=>{h.renderer.root.findByProps({'aria-label':'Listings'}).props.onClick();await delay(5);});
+ const table=()=>h.renderer.root.findByProps({className:'admin-table admin-table--listings'});
+ const rows=()=>table().findByType('tbody').findAllByProps({className:'admin-property-cell'}).map(node=>node.findByType('small').children[0]);
+ const type=value=>act(async()=>table().findByProps({type:'search'}).props.onChange({target:{value}}));
+ const shows=message=>JSON.stringify(h.renderer.toJSON()).includes(message);
+ const empty='No properties match this search.',waiting='Loading who posted each listing…',failed='Posting history unavailable.';
+ // A colleague adds a listing, which makes Studio read the posting history again.
+ const add=async code=>{
+  const row={...mine,id:code,slug:code,listing_code:code};h.backend.rows.properties=[...h.site.content.properties,row];
+  await act(async()=>{await h.site.refresh();await delay(5);});assert.ok(h.site.content.properties.some(item=>item.id===code));return row;
+ };
+ await type('linh');assert.deepEqual(rows(),[mine.listing_code]);
+ await type('trang');assert.deepEqual(rows(),[]);assert.ok(shows(empty)&&!shows(waiting));
+
+ const loading=deferred();h.backend.pending.set('property_creation_records',loading);
+ history.push(poster(await add('by-trang'),'Trang'));
+ assert.deepEqual(rows(),[]);assert.ok(shows(waiting)&&!shows(empty),'nobody knows yet who posted the new listing');
+ await type('linh');assert.deepEqual(rows(),[mine.listing_code]);
+ await act(async()=>{loading.resolve({data:structuredClone(history),error:null});await delay(5);});
+ await type('trang');assert.deepEqual(rows(),['by-trang']);assert.ok(!shows(waiting)&&!shows(failed));
+
+ h.backend.pending.delete('property_creation_records');h.backend.readErrors.set('property_creation_records',{message:'unavailable'});
+ await add('unread');
+ assert.deepEqual(rows(),['by-trang'],'a failed read keeps the names already read');assert.ok(shows(failed));
+ await type('nobody');assert.deepEqual(rows(),[]);assert.ok(shows(failed)&&!shows(empty)&&!shows(waiting));
+ h.backend.readErrors.delete('property_creation_records');h.backend.pending.set('property_creation_records',{get promise(){return Promise.reject(new Error('offline'));}});
+ await add('offline');await type('linh');
+ assert.deepEqual(rows(),[mine.listing_code]);assert.ok(shows('Posting history unavailable. Reconnect and refresh.'));
 });
 
 test('switching language on a legacy listing creates a shareable locale URL and preserves the listing slug',async t=>{

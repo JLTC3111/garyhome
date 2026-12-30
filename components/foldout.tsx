@@ -7,6 +7,8 @@ import * as THREE from "three";
 const FLAP = 26, FOLD = 10, BASE = 6, COLUMNS = FLAP * 2 + FOLD * 2 + BASE + 1;
 const THICKNESS = 0.0034, CREASE = 0.0096, REST = 0.11, WALL = -0.78, HOVER_LIFT = 16 / 180;
 const SHADOW_WIDTH = 216, SHADOW_HEIGHT = 144;
+// The card moves for this long after the last touch, then rests instead of drawing forever.
+const SWAY_SECONDS = 6;
 
 const BLUR_VERTEX = `
 varying vec2 vUv;
@@ -244,15 +246,23 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
     let open = reduce;
     const flaps = [0, 1].map(() => ({ value: open ? 1 : 0, speed: 0, target: open ? 1 : 0, bend: 0, bendSpeed: 0, held: false }));
     const pose = { x: 0, y: 0, distance: 0 }, pointer = { x: 0, y: 0, inside: false, over: -1 };
-    let raf = 0, last = 0, clock = 0, stagger = 0;
+    let raf = 0, last = 0, clock = 0, stagger = 0, awake = 0;
     let drag: { id: number; x: number; y: number; flap: number; reach: number; moved: boolean } | null = null;
 
+    // With reduced motion every change needs a single frame.
+    const wake = () => {
+      awake = reduce ? 0 : SWAY_SECONDS;
+      if (raf) return;
+      last = 0;
+      raf = requestAnimationFrame(frame);
+    };
     const setOpen = (next: boolean, lead = next ? 0 : 1) => {
       window.clearTimeout(stagger);
       open = next;
       host.setAttribute("aria-expanded", String(open));
       flaps[lead].target = next ? 1 : 0;
-      stagger = window.setTimeout(() => { flaps[1 - lead].target = next ? 1 : 0; }, reduce ? 0 : 170);
+      stagger = window.setTimeout(() => { flaps[1 - lead].target = next ? 1 : 0; wake(); }, reduce ? 0 : 170);
+      wake();
     };
     const introTimer = reduce ? 0 : window.setTimeout(() => setOpen(true), introDelay);
     const resize = () => {
@@ -262,6 +272,7 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      wake();
     };
 
     const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), origin = new THREE.Vector3(), ahead = new THREE.Vector3();
@@ -284,6 +295,7 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
       return origin.x + (ahead.x - origin.x) * (Math.abs(step) < 1e-6 ? 0 : -origin.z / step);
     };
     const onMove = (event: PointerEvent) => {
+      wake();
       aim(event);
       pointer.x = ndc.x;
       pointer.y = -ndc.y;
@@ -310,11 +322,13 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
       if (flap >= 0) flaps[flap].held = true;
       host.setPointerCapture(event.pointerId);
       host.classList.add("is-dragging");
+      wake();
     };
     const onUp = (event: PointerEvent) => {
       if (drag?.id !== event.pointerId) return;
       const held = drag;
       drag = null;
+      wake();
       host.classList.remove("is-dragging");
       for (const flap of flaps) flap.held = false;
       if (!held.moved) {
@@ -325,7 +339,7 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
         setOpen(flap.speed > 1.4 || flap.speed >= -1.4 && flap.value > 0.5, held.flap);
       }
     };
-    const onLeave = () => { pointer.inside = false; pointer.over = -1; host.classList.remove("is-over"); };
+    const onLeave = () => { pointer.inside = false; pointer.over = -1; host.classList.remove("is-over"); wake(); };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
@@ -336,7 +350,8 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
     const frame = (now: number) => {
       const dt = last ? Math.min(0.034, (now - last) / 1000) : 1 / 60;
       last = now;
-      if (!reduce) clock += dt;
+      // Slow down over the last second, so the sway does not stop with a jerk.
+      if (!reduce) clock += dt * Math.min(1, awake);
       const angles = [0, 0], bends = [0, 0];
       flaps.forEach((flap, index) => {
         let goal = flap.target;
@@ -380,7 +395,8 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
       camera.position.set(0, 0, pose.distance);
       castShadow();
       renderer.render(scene, camera);
-      raf = requestAnimationFrame(frame);
+      awake -= dt;
+      raf = awake > 0 ? requestAnimationFrame(frame) : 0;
     };
 
     const observer = new ResizeObserver(resize);
@@ -394,7 +410,6 @@ export function Foldout({ image, cover, label, paperColor = "#f4f1ea", introDela
     host.addEventListener("keydown", onKey, options);
     host.setAttribute("aria-expanded", String(open));
     resize();
-    raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(introTimer);

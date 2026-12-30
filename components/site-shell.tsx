@@ -15,18 +15,26 @@ import { HeaderAccountMenu } from "./header-account-menu";
 import { FloatingContact } from "./listing-author";
 import { ServiceAppsMenu } from "./service-apps";
 import { HOME_FESTIVE_LIGHTS_ENABLED } from "@/lib/home-festive-lights";
-import { useFestiveMotion } from "./use-festive-motion";
+import { FESTIVE_PREPAINT, useFestiveMotion } from "./use-festive-motion";
 
 const compactHeaderQuery = "(max-width: 1200px)";
 
 const FeedbackWidget = dynamic(() => import("./feedback-widget").then(m => m.FeedbackWidget), { ssr: false });
+// An empty space keeps the button's place, so the header band does not shift when it loads.
+const MusicButton = dynamic(() => import("./music-button").then(m => m.MusicButton, () => () => null), { ssr: false, loading: () => <span className="music-button" style={{ visibility: "hidden" }}/> });
 const GiftOffer = dynamic(() => import("./gift-offer").then(m => m.GiftOffer), { ssr: false });
-const FernFrost = dynamic(() => import("./home-seasonal-effects").then(m => m.HomeFernFrost), { ssr: false });
+const FernFrost = dynamic(() => import("./home-fern-canvas").then(m => m.HomeFernFrost), { ssr: false });
 
 function HomeFernBand() {
   const { enabled } = useFestiveMotion();
   // Reserve the row before the client-only canvases load.
   return enabled ? <div className="home-fern-band" aria-hidden="true"><FernFrost/></div> : null;
+}
+
+// Visitors who switched Xmas off get neither the button nor its space.
+function HeaderMusic() {
+  const { enabled } = useFestiveMotion();
+  return enabled ? <MusicButton/> : null;
 }
 
 // Hugeicons Menu02Icon, Stroke Rounded (MIT). See public/HUGEICONS-LICENSE.txt.
@@ -78,8 +86,10 @@ export function Header(){
  });
  const aboutLinks=[["/services",t("Other Services","Dịch vụ khác")],["/vinhomes",t("Vinhomes collection","Bộ sưu tập Vinhomes")],["/tips-and-news",t("Tips & News","Cẩm nang & tin tức")],["/contact",t("Contact","Liên hệ")],["/landlords",t("Landlords","Dành cho chủ nhà")]];
  return <header className="site-header rental-site-header" ref={header}>
+  {/* Runs before the header is drawn, so visitors who switched Xmas off never see its layout. */}
+  {HOME_FESTIVE_LIGHTS_ENABLED && <script dangerouslySetInnerHTML={{ __html: FESTIVE_PREPAINT }}/>}
   {HOME_FESTIVE_LIGHTS_ENABLED && path === "/" && <HomeFernBand/>}
-  <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a></div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)} onOpenChange={setServicesOpen} hover suspended={dropdown!==null||favouritesOpen||preferencesOpen}/><div className="top-strip-favourites"><FavouritesDropdown onOpen={close} onOpenChange={setFavouritesOpen} suspended={dropdown!==null||preferencesOpen||servicesOpen}/></div><HeaderAccountMenu key={pathname} onOpen={close} customerIdentity={path === "/account" || path === "/saved"}/></div></div></div>
+  <div className="top-strip"><div className="container rental-header-band"><div className="rental-band-contact"><BackNavigation/><a className="top-strip-phone" href={`tel:${content.settings.contact_phone.replace(/[^+\d]/g,"")}`}><Phone size={16}/><span>{content.settings.contact_phone}</span></a>{HOME_FESTIVE_LIGHTS_ENABLED&&<HeaderMusic/>}</div><div className="top-strip-actions"><ServiceAppsMenu className="gary-apps-menu--header" onFollow={close} onOpen={()=>setDropdown(null)} onOpenChange={setServicesOpen} hover suspended={dropdown!==null||favouritesOpen||preferencesOpen}/><div className="top-strip-favourites"><FavouritesDropdown onOpen={close} onOpenChange={setFavouritesOpen} suspended={dropdown!==null||preferencesOpen||servicesOpen}/></div><HeaderAccountMenu key={pathname} onOpen={close} customerIdentity={path === "/account" || path === "/saved"}/></div></div></div>
   <div className="header-nav"><div className="container header-inner"><Brand/><nav className={open?"main-nav nav-open":"main-nav"} id="site-navigation" aria-label={t("Main navigation","Điều hướng chính")}>
    <div className="desktop-favourites"><FavouritesDropdown onOpen={close} onOpenChange={setFavouritesOpen} hover suspended={dropdown!==null||preferencesOpen||servicesOpen}/></div>
    <div className="district-navigation" {...menuHover("districts")}>

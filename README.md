@@ -80,7 +80,7 @@ Auth and permissions follow [Supabase sign-up](https://supabase.com/docs/referen
 - Edit neighbourhood introductions, images, homepage copy, and contact details.
 - Password sign-in, reset flow, editor authorization, and sign-out.
 
-Public browsing includes accent-insensitive Vietnamese search, combined filters, budget filtering, price/newest sorting, saved homes, three-home comparisons, property galleries, map links, landlord enquiries, and an English/Vietnamese interface. The website, Studio, sign-in, password reset, and editor dialogs share an English/Vietnamese switcher. The language preference persists across page visits and reloads and syncs between open tabs. Switching languages keeps the current Studio tab and unsaved form values; bilingual content fields and stored values stay intact. Unconfirmed property facts are not fabricated; price can be “on request,” and missing floor area is omitted or marked for confirmation.
+Public browsing includes Vietnamese search with or without accents, combined filters, budget filtering, price/newest sorting, saved homes, three-home comparisons, property galleries, map links, landlord enquiries, and an English/Vietnamese interface. The website, Studio, sign-in, password reset, and editor dialogs share an English/Vietnamese switcher. The language preference persists across page visits and reloads and syncs between open tabs. Switching languages keeps the current Studio tab and unsaved form values; bilingual content fields and stored values stay intact. Unconfirmed property facts are not fabricated; price can be “on request,” and missing floor area is omitted or marked for confirmation.
 
 ## Recovery after inactivity
 

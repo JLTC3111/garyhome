@@ -3,7 +3,7 @@ import { AnimatePresence } from "motion/react";
 import { PortalHelp, PortalHelpStart } from "./portal-help";
 import { DelayedLattice, SessionGate } from "./page-loading";
 import { ContentImage } from "./content-image";
-import { ServiceAppsMenu } from "./service-apps";
+import { StudioAppsMenu } from "./service-apps";
 import { PasswordInput } from "./password-input";
 import { useListingProvenance } from "./use-listing-provenance";
 import { listingCreationTime } from "@/lib/listing-provenance";
@@ -15,7 +15,7 @@ import { RentalPropertyFields } from "./rental-property-fields";
 import { AMENITIES, RENTAL_TYPES, isPublicRental, typeLabel, listingCode } from "@/lib/rentals";
 import { SelectField } from "./select-field";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, Save, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Check, ChevronRight, ContactRound, Eye, FileText, House, Image as ImageIcon, KeyRound, LayoutDashboard, LogOut, MapPin, Trash2, MessageSquare, MessageSquareQuote, BadgePercent, Plus, Search, Settings2, Upload, X, Save, Users, ShieldCheck, Newspaper, BookOpen, NotebookPen, Images, RotateCcw, LifeBuoy } from "lucide-react";
 import { StudioShell } from "./studio-sidebar";
 import { useSite } from "./site-context";
 import { browserBackendConfig } from "@/lib/browser-client";
@@ -57,12 +57,13 @@ import type { PhotoRenameHistory, RenamePhotoResult } from "@/lib/property-photo
 import type { PhotoRenameControls } from "./property-photo-rename";
 import { defaultListingAuthorId, resolveListingAuthor } from "@/lib/listing-author-default";
 import { formatPropertyPrice, propertyPriceError } from "@/lib/property-pricing";
-import { filterStudioListings, type ListingPriceSort } from "@/lib/listing-table";
-import { ListingPriceFilter, ListingStatusFilter } from "./listing-column-filters";
+import { filterStudioListings, type ListingCreatedSort, type ListingPriceSort } from "@/lib/listing-table";
+import { ListingCreatedFilter, ListingNeighbourhoodFilter, ListingPosterFilter, ListingPriceFilter, ListingStatusFilter } from "./listing-column-filters";
 import { listingIdError, normalizeListingId, previewListingId } from "@/lib/listing-id";
 import { request } from "@/lib/requests";
 import { LandlordManager } from "./landlord-manager";
 import { SubmissionManager } from "./submission-manager";
+import { HelpRequests, type OpenHelpRequest } from "./help-requests";
 import { BackNavigation } from "./back-navigation";
 import { CustomerManager } from "./customer-manager";
 import { TeamManager, emptyTeamDraft } from "./team-manager";
@@ -80,8 +81,8 @@ import type { ListingDeletion } from "@/lib/property-deletion-server";
 import { type CustomerSummary } from "@/lib/customer-data";
 import type { Enquiry, Neighbourhood, Property, Settings } from "@/lib/types";
 
-type Tab="landlords"|"overview"|"properties"|"enquiries"|"customers"|"media"|"neighbourhoods"|"settings"|"team"|"rental-content"|"feedback"|"assistance"|"news"|"tips"|"help";
-const tabs:[Tab,string,typeof Building2][]=[["overview","Overview",LayoutDashboard],["properties","Listings",House],["enquiries","Conversations",MessageSquare],["landlords","Introduced properties",FileText],["customers","Client Database",ContactRound],["feedback","Customer feedback",MessageSquareQuote],["assistance","Assistance attribution",BadgePercent],["media","Media library",ImageIcon],["neighbourhoods","Neighbourhoods",MapPin],["settings","Site settings",Settings2],["team","Team access",KeyRound],["rental-content","People & galleries",Images],["news","News articles",Newspaper],["tips","Rental tips",BookOpen],["help","Help & onboarding",BookOpen]];
+type Tab="landlords"|"overview"|"properties"|"enquiries"|"requests"|"customers"|"media"|"neighbourhoods"|"settings"|"team"|"rental-content"|"feedback"|"assistance"|"news"|"tips"|"help";
+const tabs:[Tab,string,typeof Building2][]=[["overview","Overview",LayoutDashboard],["properties","Listings",House],["enquiries","Conversations",MessageSquare],["requests","Help requests",LifeBuoy],["landlords","Introduced properties",FileText],["customers","Client Database",ContactRound],["feedback","Customer feedback",MessageSquareQuote],["assistance","Assistance attribution",BadgePercent],["media","Media library",ImageIcon],["neighbourhoods","Neighbourhoods",MapPin],["settings","Site settings",Settings2],["team","Team access",KeyRound],["rental-content","People & galleries",Images],["news","News articles",Newspaper],["tips","Rental tips",BookOpen],["help","Help & onboarding",BookOpen]];
 const amenityOptions=Object.keys(AMENITIES);
 const emptyProperty=():Property=>({id:crypto.randomUUID(),slug:"",title_en:"",title_vi:"",description_en:"",description_vi:"",district_slug:"tay-ho",address:"",price:null,price_max:null,price_vnd:null,price_vnd_max:null,currency:"USD",listing_type:"rent",property_type:"Apartment",bedrooms:1,bathrooms:null,area_sqm:null,amenities:[],images:[],featured:false,status:"draft",availability:"on_request",source_url:null,sort_order:100,created_at:new Date().toISOString(),updated_at:new Date().toISOString()});
 
@@ -104,8 +105,11 @@ function AdminWorkspace() {
   const text=useStudioText();
   const publicHome = site.portalOrigins.public + localizedPath("/", language);
   const customerAccount = `${site.portalOrigins.public}/account`;
-  const [tab,setTab]=useState<Tab>("properties");
+  const [tab,setTab]=useState<Tab>("properties");const [helpRequest,setHelpRequest]=useState<OpenHelpRequest>();
   const posting=useListingProvenance(content.properties.map(row=>row.id),tab==="properties");const [query,setQuery]=useState("");const [status,setStatus]=useState("");const [priceSort,setPriceSort]=useState<ListingPriceSort>("");const [priceMin,setPriceMin]=useState("");const [priceMax,setPriceMax]=useState("");
+  const [districts,setDistricts]=useState<string[]>([]);const [poster,setPoster]=useState("");const [createdFrom,setCreatedFrom]=useState("");const [createdTo,setCreatedTo]=useState("");
+  // Price and created date can sort together. The one picked last comes first.
+  const [createdSort,setCreatedSort]=useState<ListingCreatedSort>("");const [createdFirst,setCreatedFirst]=useState(false);
   const [editing,setEditing]=useState<Property|null>(null);const [newPropertyId,setNewPropertyId]=useState<string|null>(null);const [area,setArea]=useState<Neighbourhood|null>(null);const [newArea,setNewArea]=useState(false);const [lead,setLead]=useState<Enquiry|null>(null);
   // The saved values behind the open enquiry, and unsaved edits left in others.
   const [leadSource,setLeadSource]=useState<EnquiryFields|null>(null);const [leadDrafts,setLeadDrafts]=useState<Record<string,{lead:Enquiry;source:EnquiryFields}>>({});const [replyDrafts]=useState(()=>new ReplyDrafts());
@@ -126,7 +130,7 @@ function AdminWorkspace() {
   const workspaceReady=demo||studioDataReady;
   const sidebarItems:BranchedMenuItem[]=[navigationItem(tabs[0]),
     {value:"rentals",label:text("Rentals & content"),icon:<Building2 size={18}/>,children:visibleTabs.filter(([id])=>["properties","landlords","neighbourhoods","rental-content"].includes(id)).map(navigationItem)},
-    {value:"customer-care",label:text("Customer care"),icon:<Users size={18}/>,children:visibleTabs.filter(([id])=>["enquiries","customers","feedback"].includes(id)).map(navigationItem)},
+    {value:"customer-care",label:text("Customer care"),icon:<Users size={18}/>,children:visibleTabs.filter(([id])=>["enquiries","requests","customers","feedback"].includes(id)).map(navigationItem)},
     {value:"publishing",label:text("Assistance & publishing"),icon:<NotebookPen size={18}/>,children:visibleTabs.filter(([id])=>["assistance","news","tips"].includes(id)).map(navigationItem)},
     {value:"administration",label:text("Administration"),icon:<ShieldCheck size={18}/>,children:visibleTabs.filter(([id])=>["settings","team"].includes(id)).map(navigationItem)},
     ...visibleTabs.filter(([id])=>id==="help").map(navigationItem)
@@ -615,7 +619,9 @@ function AdminWorkspace() {
       if(currentAccount.current===requestingUser){setWorkspaceLoadFailed(true);setError(error instanceof Error?error.message:String(error));}
     }).finally(()=>{if(currentAccount.current===requestingUser)setRefreshing(false);});
   }
-  const filtered=filterStudioListings(content.properties,{query,status,priceSort,priceMin,priceMax,currency:site.currency,exchangeRate:site.exchangeRate,text:p=>`${listingCode(p)} ${p.title_en} ${p.title_vi} ${p.address}`});
+  const filtered=filterStudioListings(content.properties,{query,status,districts,poster,createdFrom,createdTo,records:posting.records,createdSort,createdFirst,priceSort,priceMin,priceMax,currency:site.currency,exchangeRate:site.exchangeRate,text:p=>`${listingCode(p)} ${p.title_en} ${p.title_vi} ${p.address}`});
+  const sortedBy=createdSort&&(createdFirst||!priceSort)?"created":priceSort?"price":"";
+  const sortNote=createdSort&&priceSort?text(createdFirst?"Sorted by created date, then by price.":"Sorted by price, then by created date."):"";
   const live=content.properties.filter(p=>p.status==="published").length;const draft=content.properties.filter(p=>p.status==="draft").length;const newLeads=enquiries.filter(e=>!e.read_at).length;
   const connectionLabel=demo?"Browser preview":sessionPhase==="offline"?"Offline":sessionPhase==="recovering"?"Reconnecting…":sessionPhase==="error"?"Connection needs attention":"Connected to Supabase";
   const listingTitle=editing&&(language==="vi"?[editing.title_vi,editing.title_en]:[editing.title_en,editing.title_vi]).find(title=>title.trim());
@@ -624,7 +630,7 @@ function AdminWorkspace() {
   </span>;
   return <StudioShell text={text} sidebar={({closeNavigation,compact,mobile})=><>
     <Brand href={publicHome} compact={compact}/><span className="studio-label">{text("STAFF PORTAL")}</span>
-    <BranchedMenu items={sidebarItems} active={tab==="media"?"properties":tab} label={text("CMS navigation")} onSelect={value=>{if(visibleTabs.some(([id])=>id===value)){setTab(value as Tab);setError("");closeNavigation();}}}/>
+    <BranchedMenu items={sidebarItems} active={tab==="media"?"properties":tab} label={text("CMS navigation")} onSelect={value=>{if(visibleTabs.some(([id])=>id===value)){setTab(value as Tab);setHelpRequest(undefined);setError("");closeNavigation();}}}/>
     <div className="admin-sidebar-bottom">
       {demo ? <div><span className="avatar">G</span><span className="admin-sidebar-identity"><strong>{text("Preview workspace")}</strong><small>{text("Saved on this device")}</small></span><button className="icon-button admin-sidebar-signout" type="button" aria-label={text("Exit preview")} data-tooltip={text("Exit preview")} onClick={exitDemo}><LogOut size={20}/></button></div>
         : <StaffAccountMenu key={user?.id} onDashboard={()=>{setTab("overview");setError("");closeNavigation();}} onSignedOut={discardStaffDrafts} profileHost={staffProfileHost} mobile={mobile}/>}
@@ -636,19 +642,20 @@ function AdminWorkspace() {
         <div className="admin-breadcrumb"><span>{text("Staff workspace")}</span><ChevronRight size={13}/><strong>{text(tabs.find(([id])=>id===(tab==="media"?"properties":tab))?.[1]||"")}</strong></div>
         <div className="admin-topbar-actions">
           {!demo&&<StaffChatPresence key={user?.id} watching={tab==="enquiries"}/>}
-          <ServiceAppsMenu className="gary-apps-menu--studio"/>
-          {demo?<>{connection}<SitePreferences studio/></>:<StudioNotifications key={user?.id+"-"+site.staffRole} embedded={mobile} openEnquiry={tab==="enquiries"?lead?.id:undefined} navigate={(category,recordId)=>{
+          <StudioAppsMenu/>
+          {demo?<>{connection}<SitePreferences studio hover/></>:<StudioNotifications key={user?.id+"-"+site.staffRole} embedded={mobile} openEnquiry={tab==="enquiries"?lead?.id:undefined} navigate={(category,recordId)=>{
             if(category==="enquiry"&&recordId){const conversation=enquiries.find(e=>e.id===recordId);if(conversation)openLead(conversation);else{const actor=user?.id;void site.refreshEnquiryInbox().then(rows=>{const match=rows.find(e=>e.id===recordId);if(match&&currentAccount.current===actor)openLead(match);}).catch(()=>refreshWorkspace());}}
             if(category==="profile"){window.dispatchEvent(new Event("gary-open-staff-profile"));return;}
-            setTab(category==="landlord"?"landlords":category==="enquiry"?"enquiries":category==="feedback"?"feedback":category==="commission"?"assistance":canViewTeam(site.staffRole)?"team":"overview");
+            if(category==="help")setHelpRequest(recordId?{id:recordId}:undefined);
+            setTab(category==="landlord"?"landlords":category==="help"?"requests":category==="enquiry"?"enquiries":category==="feedback"?"feedback":category==="commission"?"assistance":canViewTeam(site.staffRole)?"team":"overview");
           }}>{notifications=><>
             {!mobile&&notifications.render()}
             {connection}
-            <SitePreferences studio notifications={mobile?notifications:undefined}/>
+            <SitePreferences studio hover notifications={mobile?notifications:undefined}/>
           </>}</StudioNotifications>}
         </div>
       </header>
-      <div className="admin-content">{!demo&&<StaffPasswordReminder key={user?.id}/>}<div className="admin-page-heading"><div><div className="eyebrow">{tab==="overview"?text("A LITTLE OVERVIEW"): "GARY HOME STUDIO"}</div><h1>{tab==="overview"?text("Good homes. Well looked after."):text(tabs.find(([id])=>id===(tab==="media"?"properties":tab))?.[1]||"")}</h1><p>{tab==="overview"?text("Here’s what’s happening in your corner of Hanoi."):tab==="properties"?text("From a first draft to someone’s next chapter."):tab==="enquiries"?text("Every good move starts with a conversation."):tab==="customers"?text("Every customer deserves a little care."):tab==="media"?text("Original photos. An honest first impression."):tab==="neighbourhoods"?text("Help people find their kind of Hanoi."):tab==="team"?text("Invite team members and manage staff permissions."):text("The details that make this website yours.")}</p></div>{(tab==="properties"||tab==="media"||tab==="overview")&&<SpecularButton autoAnimate disabled={!workspaceReady} onClick={newListing}><Plus size={17} aria-hidden="true"/>{text("Add new listing")}</SpecularButton>}{tab==="neighbourhoods"&&<button className="button" disabled={!workspaceReady} onClick={()=>{setNewArea(true);setArea({slug:"",name:"",tagline_en:"",tagline_vi:"",description_en:"",description_vi:"",image:"",sort_order:content.neighbourhoods.length});setError("");}}><Plus size={17}/>{text("Add neighbourhood")}</button>}</div>{error&&workspaceReady&&<div className="form-error admin-error" role="alert">{text(error)}<button onClick={()=>setError("")} aria-label={text("Dismiss error")}><X size={15}/></button></div>}
+      <div className="admin-content">{!demo&&<StaffPasswordReminder key={user?.id}/>}<div className="admin-page-heading"><div><div className="eyebrow">{tab==="overview"?text("A LITTLE OVERVIEW"): "GARY HOME STUDIO"}</div><h1>{tab==="overview"?text("Good homes. Well looked after."):text(tabs.find(([id])=>id===(tab==="media"?"properties":tab))?.[1]||"")}</h1><p>{tab==="overview"?text("Here’s what’s happening in your corner of Hanoi."):tab==="properties"?text("From a first draft to someone’s next chapter."):tab==="enquiries"?text("Every good move starts with a conversation."):tab==="requests"?site.t("Someone is waiting for an answer.","Có khách đang chờ câu trả lời."):tab==="customers"?text("Every customer deserves a little care."):tab==="media"?text("Original photos. An honest first impression."):tab==="neighbourhoods"?text("Help people find their kind of Hanoi."):tab==="team"?text("Invite team members and manage staff permissions."):text("The details that make this website yours.")}</p></div>{(tab==="properties"||tab==="media"||tab==="overview")&&<SpecularButton autoAnimate disabled={!workspaceReady} onClick={newListing}><Plus size={17} aria-hidden="true"/>{text("Add new listing")}</SpecularButton>}{tab==="neighbourhoods"&&<button className="button" disabled={!workspaceReady} onClick={()=>{setNewArea(true);setArea({slug:"",name:"",tagline_en:"",tagline_vi:"",description_en:"",description_vi:"",image:"",sort_order:content.neighbourhoods.length});setError("");}}><Plus size={17}/>{text("Add neighbourhood")}</button>}</div>{error&&workspaceReady&&<div className="form-error admin-error" role="alert">{text(error)}<button onClick={()=>setError("")} aria-label={text("Dismiss error")}><X size={15}/></button></div>}
   {!workspaceReady ? (
     sessionPhase!=="ready" ? null : workspaceLoadFailed ? <>
       <div className="form-error" role="alert">{site.t("Couldn’t load the staff workspace. Check your connection and try again.", "Chưa thể tải không gian làm việc của nhân viên. Hãy kiểm tra kết nối rồi thử lại.")}</div>
@@ -663,7 +670,13 @@ function AdminWorkspace() {
     latest={latestDeletion} visible={tab==="properties"} recovery={galleryRecovery} unsavedCount={gallery.entries.length}
     onListingRestored={()=>{void refresh().catch(()=>{});}}/> :
     tab==="properties"&&galleryRecovery&&<StorageMediaPanel key={accountId} count={gallery.entries.length} title={site.t("Continue unsaved work","Tiếp tục phần chưa lưu")} icon={RotateCcw}>{galleryRecovery}</StorageMediaPanel>}
-  {tab==="properties"&&<section className="admin-panel"><div className="admin-table-tools listing-search-tools"><label><Search size={17}/><input placeholder={text("Search an ID, title or address…")} value={query} onChange={e=>setQuery(e.target.value)}/></label></div><div className="admin-table-scroll"><table className="admin-table admin-table--listings"><thead><tr><th>{text("Property")}</th><th>{text("Neighbourhood")}</th><th aria-sort={priceSort==="low"?"ascending":priceSort==="high"?"descending":"none"}><span className="listing-column-label">{text("Price")}<ListingPriceFilter sort={priceSort} min={priceMin} max={priceMax} currency={site.currency} onSort={setPriceSort} onMin={setPriceMin} onMax={setPriceMax} onReset={()=>{setPriceSort("");setPriceMin("");setPriceMax("");}} text={text}/></span></th><th><span className="listing-column-label">{text("Status")}<ListingStatusFilter status={status} onStatus={setStatus} text={text}/></span></th><th>{text("Created")}</th><th>{text("Posted by")}</th><th>{text("Actions")}</th></tr></thead><tbody>{filtered.map(p=>{
+  {tab==="properties"&&<section className="admin-panel"><div className="admin-table-tools listing-search-tools"><label><Search size={17}/><input placeholder={text("Search an ID, title or address…")} value={query} onChange={e=>setQuery(e.target.value)}/></label></div><div className="admin-table-scroll"><table className="admin-table admin-table--listings"><thead><tr><th>{text("Property")}</th>
+    <th><span className="listing-column-label">{text("Neighbourhood")}<ListingNeighbourhoodFilter districts={districts} neighbourhoods={content.neighbourhoods} onDistricts={setDistricts} text={text}/></span></th>
+    <th aria-sort={sortedBy!=="price"?"none":priceSort==="low"?"ascending":"descending"}><span className="listing-column-label">{text("Price")}<ListingPriceFilter sort={priceSort} note={sortNote} min={priceMin} max={priceMax} currency={site.currency} onSort={value=>{setPriceSort(value);setCreatedFirst(false);}} onMin={setPriceMin} onMax={setPriceMax} onReset={()=>{setPriceSort("");setPriceMin("");setPriceMax("");}} text={text}/></span></th>
+    <th><span className="listing-column-label">{text("Status")}<ListingStatusFilter status={status} onStatus={setStatus} text={text}/></span></th>
+    <th aria-sort={sortedBy!=="created"?"none":createdSort==="earliest"?"ascending":"descending"}><span className="listing-column-label">{text("Created at")}<ListingCreatedFilter sort={createdSort} note={sortNote} from={createdFrom} to={createdTo} onSort={value=>{setCreatedSort(value);setCreatedFirst(true);}} onFrom={setCreatedFrom} onTo={setCreatedTo} onReset={()=>{setCreatedSort("");setCreatedFrom("");setCreatedTo("");}} text={text}/></span></th>
+    <th><span className="listing-column-label">{text("Posted by")}<ListingPosterFilter poster={poster} onPoster={setPoster} text={text}/></span></th>
+    <th>{text("Actions")}</th></tr></thead><tbody>{filtered.map(p=>{
     const created=listingCreationTime(posting.records[p.id]?.created_at||p.created_at,language);
     const title=language==="vi"?p.title_vi||p.title_en:p.title_en;
     const listingLink=demo?undefined:studioListingLink(p,language,site.portalOrigins);
@@ -675,7 +688,7 @@ function AdminWorkspace() {
       </span>;
     return <tr key={p.id}><td><div className="admin-property-cell">
       {href?<a className="listing-thumbnail-link" href={href} target="_blank" rel="noopener noreferrer" aria-label={viewLabel}>{thumbnail}</a>:thumbnail}
-      <div><strong>{href?<a className="listing-title-link" href={href} target="_blank" rel="noopener noreferrer">{title}</a>:title}</strong><small>{listingCode(p)} · {typeLabel(p.property_type,language)} · {p.bedrooms} {text("beds")} {p.featured?text("· Featured"):""}</small></div></div></td><td>{content.neighbourhoods.find(n=>n.slug===p.district_slug)?.name||p.district_slug}</td><td>{formatPropertyPrice(p,language)??text("On request")}{p.price!==null&&p.price_vnd!=null&&<small>{formatPropertyPrice(p,language,"VND")}</small>}{p.listing_type==="rent"&&(p.price!==null||p.price_vnd!=null)&&<small>{p.price_period==="night"?text("/ night"):p.price_period==="week"?text("/ week"):text("/ month")}</small>}</td><td><span className={`status-badge status-${p.status}`}>{text(p.status)}</span></td><td className="listing-created">{created?<time dateTime={created.iso}><span>{created.date}</span><small>{created.time} GMT+7</small></time>:text("Not recorded")}</td><td className="listing-poster">{posting.records[p.id]?posting.records[p.id].actor_name||text("Recorded staff member"):text("Not recorded")}</td><td><div className="row-actions"><button type="button" data-button-variant="edit" disabled={openingProperty!==null} aria-busy={openingProperty===p.id} onClick={()=>void openProperty(p)}>{text("Edit")}</button>{canDeleteContent(site.staffRole)&&<button data-button-variant="danger" type="button" className="text-danger" aria-label={text("Delete listing")+" · "+listingCode(p)} onClick={()=>{setDeleteError("");setPendingDelete({kind:"property",id:p.id,version:p.updated_at,label:listingCode(p)+" · "+(language==="vi"?p.title_vi:p.title_en)});}}><Trash2 size={14}/>{text("Delete")}</button>}{href&&<a href={href} target="_blank" rel="noopener" aria-label={viewLabel} data-button-variant="view" data-button-size="icon"><ArrowUpRight size={17} aria-hidden="true"/></a>}</div></td></tr>;})}</tbody></table></div>{posting.error&&<p className="form-info" role="status">{posting.error}</p>}{!filtered.length&&<div className="admin-empty"><p>{text("No properties match this search.")}</p></div>}<div className="table-footer">{text("{count} properties",{count:filtered.length})} · {text("Creation times use Hanoi time (GMT+7). Earlier poster identities may not be recorded.")}</div></section>}
+      <div><strong>{href?<a className="listing-title-link" href={href} target="_blank" rel="noopener noreferrer">{title}</a>:title}</strong><small>{listingCode(p)} · {typeLabel(p.property_type,language)} · {p.bedrooms} {text("beds")} {p.featured?text("· Featured"):""}</small></div></div></td><td>{content.neighbourhoods.find(n=>n.slug===p.district_slug)?.name||p.district_slug}</td><td>{formatPropertyPrice(p,language)??text("On request")}{p.price!==null&&p.price_vnd!=null&&<small>{formatPropertyPrice(p,language,"VND")}</small>}{p.listing_type==="rent"&&(p.price!==null||p.price_vnd!=null)&&<small>{p.price_period==="night"?text("/ night"):p.price_period==="week"?text("/ week"):text("/ month")}</small>}</td><td><span className={`status-badge status-${p.status}`}>{text(p.status)}</span></td><td className="listing-created">{created?<time dateTime={created.iso}><span>{created.date}</span><small>{created.time} GMT+7</small></time>:text("Not recorded")}</td><td className="listing-poster">{posting.records[p.id]?posting.records[p.id].actor_name||text("Recorded staff member"):text("Not recorded")}</td><td><div className="row-actions"><button type="button" data-button-variant="edit" disabled={openingProperty!==null} aria-busy={openingProperty===p.id} onClick={()=>void openProperty(p)}>{text("Edit")}</button>{canDeleteContent(site.staffRole)&&<button data-button-variant="danger" type="button" className="text-danger" aria-label={text("Delete listing")+" · "+listingCode(p)} onClick={()=>{setDeleteError("");setPendingDelete({kind:"property",id:p.id,version:p.updated_at,label:listingCode(p)+" · "+(language==="vi"?p.title_vi:p.title_en)});}}><Trash2 size={14}/>{text("Delete")}</button>}{href&&<a href={href} target="_blank" rel="noopener" aria-label={viewLabel} data-button-variant="view" data-button-size="icon"><ArrowUpRight size={17} aria-hidden="true"/></a>}</div></td></tr>;})}</tbody></table></div>{posting.error&&<p className="form-info" role="status">{posting.error}</p>}{!filtered.length&&!(poster.trim()&&posting.error)&&<div className="admin-empty"><p>{text(poster.trim()&&posting.loading?"Loading who posted each listing…":"No properties match this search.")}</p></div>}<div className="table-footer">{text("{count} properties",{count:filtered.length})} · {text("Creation times use Hanoi time (GMT+7). Earlier poster identities may not be recorded.")}</div></section>}
   {tab==="enquiries"&&<StaffInbox enquiries={enquiries} selected={lead} changed={!!lead&&!!leadSource&&enquiryFieldsDiffer(lead,leadSource)} drafts={replyDrafts} busy={busy} error={lead&&leadError?.id===lead.id?leadError.message:""} demo={demo} userId={user?.id} canDelete={canDeleteContent(site.staffRole)}
     refreshing={refreshing} onRefresh={refreshWorkspace} onSelect={openLead} onClose={closeLead} onChange={setLead} onSeen={markLeadRead} onClaim={claimLead}
     onSave={()=>{if(lead)void saveLead(lead);}} onDiscard={()=>{if(lead&&leadSource)setLead({...lead,...leadSource});setLeadError(null);}}
@@ -685,6 +698,7 @@ function AdminWorkspace() {
   {(tab==="news"||tab==="tips")&&<EditorialManager key={user?.id||"preview"} kind={tab==="news"?"news":"tip"} upload={upload}/>}
   {tab==="rental-content"&&<RentalContentManager key={user?.id||"preview"} upload={upload}/>}
   {(tab==="feedback"||tab==="assistance")&&<SubmissionManager kind={tab}/>}
+  {tab==="requests"&&<HelpRequests open={helpRequest}/>}
   {tab==="team"&&canViewTeam(site.staffRole)&&<TeamManager key={(user?.id||"preview")+"-"+site.staffRole} draft={teamDraft} setDraft={setTeamDraft}/>}
   {tab==="customers"&&<CustomerManager key={user?.id||"preview"} openEnquiry={enquiry=>{openLead(enquiry);setTab("enquiries");}} draft={customerDraft} setDraft={setCustomerDraft}/>}
   {tab==="neighbourhoods"&&<div className="admin-area-grid">{content.neighbourhoods.map(n=><article className="admin-panel" key={n.slug}><img src={n.image} alt={n.name}/><div><h2>{n.name}</h2><p>{language==="vi"?n.tagline_vi||n.tagline_en:n.tagline_en}</p><button className="button button-outline button-small" onClick={()=>{setNewArea(false);setArea({...n});setError("");}}>{text("Edit neighbourhood")}<ArrowRight size={16}/></button></div></article>)}</div>}

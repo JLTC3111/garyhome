@@ -11,7 +11,7 @@ import { notificationActions,type StudioNotification,type StudioCategory } from 
 export type StudioNotificationControls={unread:number;render:(afterSelect?:()=>void)=>ReactNode;dismiss:()=>void};
 
 type NotificationTarget=Pick<StudioNotification,"id"|"category"|"action"|"details"|"created_at">;
-const intakeActions=new Set(["enquiry.received","enquiry.chat_started","enquiry.reply_received"]);
+const intakeActions=new Set(["enquiry.received","enquiry.chat_started","enquiry.reply_received","help.received"]);
 const intakeToastDuration=30000;
 
 export function StudioNotifications({navigate,embedded,openEnquiry,children}:{
@@ -55,13 +55,13 @@ export function StudioNotifications({navigate,embedded,openEnquiry,children}:{
   const channel=typeof client.channel==="function"?client.channel("gary-studio-notifications-"+userId)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"studio_notifications"},({new:row})=>{
       if(!active.current)return;
-      if(row.category==="enquiry"&&intakeActions.has(row.action)&&typeof row.id==="string"
+      if(intakeActions.has(row.action)&&typeof row.id==="string"
        &&typeof row.details?.record_id==="string"&&!delivered.current.has(row.id)){
        delivered.current.add(row.id);
        if(delivered.current.size>100)delivered.current.delete(delivered.current.values().next().value!);
        const conversation=row.details.record_id,reply=row.action==="enquiry.reply_received";
        // Several quick messages from one customer share a single pop-up.
-       if(!reply||conversation!==viewing.current||document.hidden)setIntakeAlerts(previous=>[...previous.filter(alert=>!reply||alert.action!==row.action||alert.details.record_id!==conversation).slice(-2),{id:row.id,category:"enquiry",action:row.action,details:row.details,created_at:row.created_at}]);
+       if(!reply||conversation!==viewing.current||document.hidden)setIntakeAlerts(previous=>[...previous.filter(alert=>!reply||alert.action!==row.action||alert.details.record_id!==conversation).slice(-2),{id:row.id,category:row.category,action:row.action,details:row.details,created_at:row.created_at}]);
       }
       refresh();
       // Accepting an invitation inserts the authorized membership in the same transaction.
@@ -118,7 +118,7 @@ export function StudioNotifications({navigate,embedded,openEnquiry,children}:{
   dismissAlert(item.id);
   dismiss();
   if(afterSelect)afterSelect();else if(trigger.current?.getClientRects?.().length)trigger.current.focus();
-  navigate(item.category,item.category==="enquiry"&&typeof item.details.record_id==="string"?item.details.record_id:undefined);
+  navigate(item.category,["enquiry","help"].includes(item.category)&&typeof item.details.record_id==="string"?item.details.record_id:undefined);
  }
  const render=(afterSelect?:()=>void)=><div className={embedded?"studio-notifications studio-notifications--embedded":"studio-notifications"} ref={root} onKeyDown={event=>{
   if(!embedded||!open||event.key!=="Escape")return;

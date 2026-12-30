@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { FESTIVE_PREPAINT, useFestiveMotion } from "./use-festive-motion";
+import { useFestiveMotion } from "./use-festive-motion";
 import { ContentImage } from "./content-image";
 import Link from "./localized-link";
 import { ArrowRight, ArrowUpRight, Home, MapPin, PlaneTakeoff } from "lucide-react";
@@ -45,7 +45,6 @@ export function HomePage({reviews=[],feedbackUnavailable=false,night=false}:{rev
  const published=rentals;
  const heading=(language==="vi"?content.settings.hero_title_vi:content.settings.hero_title_en).split("\n");
  return <>
-  {FestiveLights && <script dangerouslySetInnerHTML={{ __html: FESTIVE_PREPAINT }}/>}
   <section className={`hero restored-hero${showStrand ? " hero-with-string-lights" : ""}`}>
       {showStrand && FestiveLights && <FestiveLights enabled={seasonal} retainStrand={setStrandRetained}/>}
       <div className="container hero-grid">

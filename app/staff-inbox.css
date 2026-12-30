@@ -111,8 +111,11 @@ html[data-home-theme="dark"] .staff-availability[data-state=problem]{--state:var
 .staff-availability-text{display:grid;line-height:1.25;white-space:nowrap}
 .staff-availability-text strong{font-size:12px;font-weight:600}
 .staff-availability-text small{color:var(--state);font-size:11px;font-weight:600}
-.staff-availability-track{position:relative;flex-shrink:0;width:36px;height:20px;border-radius:10px;background:var(--state);transition:background .18s}
-.staff-availability-track::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--surface,var(--paper));transition:transform .18s}
+.staff-availability-track{position:relative;flex-shrink:0;width:36px;height:20px;border-radius:10px;background:var(--state);transition:background .18s,box-shadow .18s}
+.staff-availability-track::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--knob,var(--surface,var(--paper)));transition:transform .18s,background .18s}
+/* Away is an empty track with a grey circle. The other states fill the track with their colour. */
+.staff-availability[data-state=off] .staff-availability-track{--knob:#7f857f;background:#fff;box-shadow:inset 0 0 0 1px var(--studio-control-border)}
+html[data-home-theme="dark"] .staff-availability[data-state=off] .staff-availability-track{--knob:#a8aea8;background:var(--paper)}
 .staff-availability-switch[aria-checked=true] .staff-availability-track::after{transform:translateX(16px)}
 .staff-availability-retry{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:0 14px 0 10px;border:0;border-inline-start:1px solid var(--line);border-radius:0;background:transparent;color:var(--state);font-size:12px;font-weight:600;cursor:pointer}
 .staff-availability-root :is(.staff-availability button,.staff-availability-dismiss):hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}

@@ -19,3 +19,9 @@ const has = [{ type: "host" as const, value: "www.garyhome.vn" }];
 const missing = [{ type: "header" as const, key: "user-agent", value: BLOCKED_CRAWLER_PATTERN }];
 
 export const publicPageCache = ["/:locale(en|vi)", "/:locale(en|vi)/:path*"].map(source => ({ source, has, missing, headers }));
+
+/** Marks every stored copy of the published reviews. Clearing this tag makes the next visitor get the new list. */
+export const PUBLISHED_FEEDBACK_TAG = "published-feedback";
+export const reviewPageTags = ["", "/feedback", "/activities"].map(page => ({
+  source: "/:locale(en|vi)" + page, has, headers: [{ key: "Netlify-Cache-Tag", value: PUBLISHED_FEEDBACK_TAG }],
+}));

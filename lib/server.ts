@@ -42,9 +42,9 @@ export function mayShowSeedContent() {
 
 // Only use this for anonymous, published reads. The backend origin scopes
 // cache entries to the deployment's data source. Failed reads must throw.
-export function cachedPublicRead<T>(key: string[], read: () => Promise<T>, revalidate = 60) {
+export function cachedPublicRead<T>(key: string[], read: () => Promise<T>, revalidate = 60, tag?: string) {
   if (mayShowSeedContent()) return read();
-  return unstable_cache(read, ["gary-home-public-v1", backendConfig().url, ...key], { revalidate })();
+  return unstable_cache(read, ["gary-home-public-v1", backendConfig().url, ...key], { revalidate, tags: tag ? [tag] : [] })();
 }
 
 const LISTING_COPY_SECONDS = 24 * 60 * 60;

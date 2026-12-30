@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cachedPublicRead, publicSupabase } from "@/lib/server";
 import { ratingTotals, type RatingTotals } from "@/lib/feedback-ratings";
+import { PUBLISHED_FEEDBACK_TAG } from "@/lib/page-cache";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -42,11 +43,12 @@ export async function GET() {
     // Cached public aggregate reads use their own deadline so a disconnected
     // visitor cannot cancel a refresh shared by other visitors.
     const [published, housing] = await Promise.all([
-      cachedPublicRead(["feedback-ratings"], () => publishedRatings(db, AbortSignal.timeout(8000))),
+      cachedPublicRead(["feedback-ratings"], () => publishedRatings(db, AbortSignal.timeout(8000)), 60, PUBLISHED_FEEDBACK_TAG),
       cachedPublicRead(["housing-ratings"], () => housingRatings(AbortSignal.timeout(8000)), 300).catch(() => null),
     ]);
     return Response.json({ published, housing }, { headers: {
       "Cache-Control": housing ? "public, max-age=60, s-maxage=300, stale-while-revalidate=60" : "public, max-age=15, s-maxage=30",
+      "Netlify-Cache-Tag": PUBLISHED_FEEDBACK_TAG,
     } });
   } catch {
     return Response.json({ error: "Ratings unavailable" }, { status: 503, headers });

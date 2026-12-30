@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {assetSrcSet,assetUrl,listingMediaUrl,readAssetOrigin} from '../lib/asset-origin.ts';
 import {BLOCKED_CRAWLER_PATTERN,isBlockedCrawler} from '../lib/crawlers.ts';
-import {publicPageCache} from '../lib/page-cache.ts';
+import {PUBLISHED_FEEDBACK_TAG,publicPageCache,reviewPageTags} from '../lib/page-cache.ts';
 import {checkAssets,siteAssets,uploadAssets} from '../scripts/upload-site-assets.mjs';
 
 const base='https://media.example.com';
@@ -48,6 +48,14 @@ test('only localized public pages on the public host are shared, per currency an
   assert.deepEqual(rule.has,[{type:'host',value:'www.garyhome.vn'}]);
   assert.equal(rule.headers.find(item=>item.key==='Netlify-Vary').value,'query,cookie=gary-currency');
  }
+});
+
+test('every page that shows reviews can be cleared as soon as one is published',async()=>{
+ const app=new URL('../app/',import.meta.url),pages=[];
+ for(const file of (await readdir(app,{recursive:true})).filter(name=>name.endsWith('page.tsx')))if((await readFile(new URL(file,app),'utf8')).includes('loadPublicFeedback'))pages.push(('/'+file).replace(/\/page\.tsx$/,''));
+ assert.deepEqual(reviewPageTags.map(rule=>rule.source.replace('/:locale(en|vi)','')).sort(),pages.sort());
+ for(const rule of reviewPageTags)assert.deepEqual([rule.has,rule.headers],[[{type:'host',value:'www.garyhome.vn'}],[{key:'Netlify-Cache-Tag',value:PUBLISHED_FEEDBACK_TAG}]]);
+ assert.match(await readFile(new URL('../next.config.ts',import.meta.url),'utf8'),/return \[\.\.\.publicPageCache, \.\.\.reviewPageTags,/);
 });
 
 test('the uploader verifies each file, skips matches and never deletes',async()=>{

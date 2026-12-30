@@ -17,7 +17,7 @@ export function PublishedFeedback({initialReviews=[],unavailable=false,compact=f
     const property=(content.feedbackProperties??content.properties).find(item=>item.id===review.property_id&&isPublicRental(item));
     return <article className="feedback-review" key={review.id}>
       <header className="feedback-review-heading">
-        <div className="feedback-review-byline"><strong>{review.name||t(...UNNAMED_CUSTOMER)}</strong><time dateTime={review.published_at}>{new Date(review.published_at).toLocaleDateString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})}</time></div>
+        <div className="feedback-review-byline"><strong>{review.name||t(...UNNAMED_CUSTOMER)}</strong>{review.representative&&<span>{t(`Helped by ${review.representative}`,`Người hỗ trợ: ${review.representative}`)}</span>}<time dateTime={review.published_at}>{new Date(review.published_at).toLocaleDateString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})}</time></div>
         <div className="review-stars" role="img" aria-label={t(`${review.rating} out of 5 stars`,`${review.rating} trên 5 sao`)}>{[1,2,3,4,5].map(star=><Star key={star} size={16} fill={star<=review.rating?"currentColor":"none"} aria-hidden="true"/>)}</div>
       </header>
       <p>{review.message}</p>

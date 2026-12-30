@@ -16,6 +16,7 @@ async function harness(t){
  const modules=new Map();function load(file){if(modules.has(file))return modules.get(file).exports;const m={exports:{}};modules.set(file,m);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;function dep(id){
   if(id==='./site-context')return {useSite:()=>site};if(id==='next/image')return {__esModule:true,default:props=>React.createElement('img',props)};
   if(id==='./ui/calendar')return {Calendar};if(id==='./feedback-ratings')return {FeedbackRatingSummary:()=>null};
+  if(id==='./delete-confirmation')return {DeleteConfirmation:props=>React.createElement('dialog',props)};if(id==='motion/react')return {...require(id),AnimatePresence:({children})=>children};
   if(id==='./ui/popover')return {Popover,PopoverContent,PopoverAnchor};
    if(id==='next/link')return {__esModule:true,default:({children,...props})=>React.createElement('a',props,children)};
   if(id==='next/navigation')return {usePathname:()=>pathname,useRouter:()=>({back:()=>navigation.push('back'),push:href=>navigation.push(href)})};
@@ -72,33 +73,53 @@ const submitted=[{...waiting,id:'1',name:'A Customer',email:'customer@example.in
 /** The parts of the database client these lists use. Changes are kept in `calls`. */
 function database(tables,calls=[]){
  const query=(name,result)=>Object.assign(Promise.resolve({data:result,error:null}),Object.fromEntries(['select','order','limit','eq','abortSignal','single'].map(step=>[step,(...given)=>{if(step==='select'||step==='eq')calls.push([name,step,...given]);return query(name,result);}])));
- return {calls,from:name=>({...Object.fromEntries(['select'].map(step=>[step,(...given)=>query(name,tables[name]??[])[step](...given)])),update:value=>{calls.push([name,'update',value]);return query(name,{id:'changed'});}}),rpc:(...given)=>{calls.push(['rpc',...given]);return query('rpc',null);}};
+ return {calls,from:name=>({...Object.fromEntries(['select'].map(step=>[step,(...given)=>query(name,tables[name]??[])[step](...given)])),delete:()=>{calls.push([name,'delete']);return query(name,{id:'deleted'});}}),rpc:(...given)=>{calls.push(['rpc',...given]);return query('rpc',null);}};
 }
-test('staff find bug reports and ideas beside the reviews, filter them and mark them handled',async t=>{
- const h=await harness(t),db=database({feedback_submissions:submitted}),said=[];
- Object.assign(h.site,{user:{id:'staff'},staffRole:'editor',notice:text=>said.push(text),editorTask:async job=>job(db,new AbortController().signal)});
- const r=await h.render('SubmissionManager',{kind:'feedback'}),words=node=>typeof node==='string'?node:(node.children??[]).map(words).join(''),list=()=>r.root.findByProps({className:'submission-records'}).findAllByType('button');
+async function studio(t,rows,staffRole){
+ const h=await harness(t),db=database({feedback_submissions:rows}),said=[];
+ Object.assign(h.site,{user:{id:'staff'},staffRole,notice:text=>said.push(text),editorTask:async job=>job(db,new AbortController().signal)});
+ const r=await h.render('SubmissionManager',{kind:'feedback'}),words=node=>typeof node==='string'?node:(node.children??[]).map(words).join('');
+ const list=()=>r.root.findByProps({className:'submission-records'}).findAllByType('button'),form=()=>r.root.findAllByType('form')[0];
+ return {h,db,said,r,words,list,form,open:index=>act(async()=>list()[index].props.onClick()),actions:()=>form().findByProps({className:'property-order-actions'}).findAllByType('button'),buttons(){return this.actions().map(words);}};
+}
+test('staff find bug reports and ideas beside the reviews, with three states for everything',async t=>{
+ const page=await studio(t,submitted,'editor'),{db,r,words,list,form,open}=page;
  assert.deepEqual(list().map(row=>words(row.findByType('strong'))+' | '+words(row.findByType('small'))+' | '+words(row.findByProps({className:'status-badge'}))),
-  ['A Customer | General experience · 25/12/2026 | Awaiting moderation','The map does not open. | Bug report · /en/homes · 25/12/2026 | Received','Show the walking time to the lake. | Idea · /vi · 25/12/2026 | Handled']);
- const filter=async(index,value)=>act(async()=>r.root.findAllByProps({className:'submission-status-filter'})[index].find(node=>node.props.onValueChange).props.onValueChange(value));
+  ['A Customer | General experience · 25/12/2026 | New','The map does not open. | Bug report · /en/homes · 25/12/2026 | New','Show the walking time to the lake. | Idea · /vi · 25/12/2026 | New']);
+ const choice=index=>r.root.findAllByProps({className:'submission-status-filter'})[index].find(node=>node.props.onValueChange).props,filter=(index,value)=>act(async()=>choice(index).onValueChange(value));
+ assert.deepEqual(React.Children.toArray(choice(1).children).map(option=>option.props.children),['All statuses','New','Published','Not approved']);
  await filter(0,'bug');assert.equal(list().length,1);await filter(0,'');
- await filter(1,'pending');assert.deepEqual(list().map(row=>words(row.findByType('strong'))),['A Customer']);await filter(1,'');
- const save=()=>act(async()=>r.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{decision:'declined',reply:''}}));
- await act(async()=>list()[1].props.onClick());let detail=words(r.root.findByType('form'));
- for(const part of ['Bug report','No email address was left.','/en/homes\n390×844 · Test browser','Mark as handled'])assert.ok(detail.includes(part),part);
- assert.ok(!/undefined|null|\/ 5|Decision|Approve/.test(detail));
- await save();assert.deepEqual(db.calls.filter(([,step])=>step==='update'||step==='eq'),[['feedback_submissions','update',{status:'handled'}],['feedback_submissions','eq','id','2']]);assert.deepEqual(said,['Feedback updated.']);
- await act(async()=>list()[2].props.onClick());detail=words(r.root.findByType('form'));assert.ok(detail.includes('customer@example.invalid')&&detail.includes('Mark as not handled'));
- db.calls.length=0;await save();assert.deepEqual(db.calls.find(([,step])=>step==='update'),['feedback_submissions','update',{status:'pending'}]);
- await act(async()=>list()[0].props.onClick());assert.match(words(r.root.findByType('form')),/5 \/ 5.*Save decision/s);
- db.calls.length=0;await save();assert.deepEqual(db.calls.find(([name])=>name==='rpc'),['rpc','moderate_feedback',{submission_id:'1',decision:'declined',reply:''}],'reviews are moderated as before');
+ await filter(1,'approved');assert.equal(list().length,0);await filter(1,'pending');assert.equal(list().length,3);
+ await open(1);const detail=words(form());
+ for(const part of ['Bug report','No email address was left.','/en/homes\n390×844 · Test browser'])assert.ok(detail.includes(part),part);
+ assert.ok(!/undefined|null|\/ 5|Decision|Approve/.test(detail));assert.deepEqual(page.buttons(),['Close'],'nothing to decide');
+ await open(0);assert.match(words(form()),/5 \/ 5.*Save decision/s);
+ db.calls.length=0;await act(async()=>form().props.onSubmit({preventDefault(){},currentTarget:{decision:'declined',reply:''}}));
+ assert.deepEqual(db.calls.find(([name])=>name==='rpc'),['rpc','moderate_feedback',{submission_id:'1',decision:'declined',reply:''}],'reviews are moderated as before');
+});
+test('owners and admins can delete feedback once they confirm, and other staff cannot',async t=>{
+ const rows=[{...submitted[0],name:'',source:'connect',status:'approved'},submitted[1]],page=await studio(t,rows,'editor'),{h,db,said,r,form,open}=page,cleared=[];
+ t.mock.method(globalThis,'fetch',async(url,init)=>{cleared.push([url,init.method]);return new Response(null,{status:204});});db.auth={getSession:async()=>({data:{session:{access_token:'staff-token'}}})};
+ const dialog=()=>r.root.findAllByType('dialog')[0]?.props,ask=()=>act(async()=>page.actions().at(-1).props.onClick()),deleted=()=>db.calls.filter(([,step])=>step==='delete'||step==='eq');
+ for(const role of ['editor','manager']){h.site.staffRole=role;await h.language('en');await open(0);assert.deepEqual(page.buttons(),['Save decision','Close'],role);}
+ h.site.staffRole='admin';await h.language('en');assert.deepEqual(page.buttons(),['Save decision','Close','Delete']);
+ await ask();assert.deepEqual([dialog().target,dialog().description,dialog().holdAction],['Anonymous · A helpful experience.','This deletes it permanently. It also disappears from the website. Connect keeps its own copy, so the stars still count in the average.','delete']);
+ await act(async()=>dialog().onCancel());assert.equal(dialog(),undefined);assert.deepEqual(deleted(),[],'nothing happens without confirming');
+ const work=h.site.editorTask;h.site.editorTask=async()=>{throw new Error('Disconnected');};await h.language('en');await ask();await act(async()=>dialog().onConfirm());
+ assert.match(dialog().error,/Refresh before trying again/);assert.deepEqual([deleted(),said,cleared],[[],[],[]]);
+ h.site.editorTask=work;await h.language('en');await act(async()=>dialog().onConfirm());
+ assert.deepEqual(deleted(),[['feedback_submissions','delete'],['feedback_submissions','eq','id','1']]);assert.deepEqual(said,['Feedback deleted.']);
+ assert.deepEqual(cleared,[['/api/admin/published-feedback','POST']],'visitors get the list without it');assert.equal(dialog(),undefined);assert.equal(form(),undefined);
+ h.site.staffRole='owner';await h.language('en');await open(1);assert.deepEqual(page.buttons(),['Close','Delete']);await ask();
+ assert.deepEqual([dialog().target,dialog().description],['Bug report · The map does not open.','This deletes it permanently.']);
+ await act(async()=>dialog().onConfirm());assert.equal(cleared.length,1,'a bug report was never public');
 });
 test('customers see their own bug reports and ideas without a star rating',async t=>{
  const h=await harness(t),db=database({feedback_submissions:submitted});
  Object.assign(h.site,{user:{id:'customer'},accountTask:async job=>job(db,new AbortController().signal,'customer')});
  const r=await h.render('SubmissionHistory'),rows=()=>r.root.findAllByProps({className:'submission-history-row'}).map(row=>row.findByType('strong').children.join('')+' | '+row.findByType('small').children.at(-1));
- assert.deepEqual(rows(),['Feedback · 5/5 | Awaiting moderation','Bug report | Received','Idea | Handled']);assert.ok(db.calls.some(call=>call.join()==='feedback_submissions,eq,user_id,customer'));
- await h.language('vi');assert.deepEqual(rows(),['Phản hồi · 5/5 | Chờ duyệt','Báo lỗi | Đã nhận','Ý tưởng | Đã xử lý']);
+ assert.deepEqual(rows(),['Feedback · 5/5 | Awaiting moderation','Bug report | Received','Idea | Received']);assert.ok(db.calls.some(call=>call.join()==='feedback_submissions,eq,user_id,customer'));
+ await h.language('vi');assert.deepEqual(rows(),['Phản hồi · 5/5 | Chờ duyệt','Báo lỗi | Đã nhận','Ý tưởng | Đã nhận']);
 });
 test('the send button folds into a plane for mouse hover and keyboard focus, never for touch or reduced motion',async t=>{
  const h=await harness(t);let reduced=false;h.browser.matchMedia=()=>({matches:reduced,addEventListener(){},removeEventListener(){}});

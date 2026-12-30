@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import { useSite } from "./site-context";
 import { SelectField } from "./select-field";
+import { SubmissionRecords, useOpenedRecord } from "./submission-records";
 import { CONNECT_SERVICES, HELP_KIND, HELP_STATUS, type HelpRequest } from "@/lib/help-requests";
 import { UNNAMED_CUSTOMER } from "@/lib/submissions";
 
@@ -43,6 +44,8 @@ function Requests({ open }: { open?: OpenHelpRequest }) {
   }, [editorTask, version]);
 
   const row = rows.find(item => item.id === selected);
+  const heading = useRef<HTMLHeadingElement>(null), openedRow = useRef<HTMLButtonElement>(null);
+  useOpenedRecord(row?.id, heading, openedRow);
   // Those that still need someone come first. Each part stays in order, newest first.
   const shown = rows.filter(item => !status || item.status === status)
     .sort((a, b) => Number(a.status === "done") - Number(b.status === "done"));
@@ -86,15 +89,15 @@ function Requests({ open }: { open?: OpenHelpRequest }) {
           </SelectField>
         </label>
       </div>
-      <div className="submission-records">{shown.map(item => <button className={`submission-record ${selected === item.id ? "selected" : ""}`} type="button" disabled={busy} key={item.id} onClick={() => { setProblem(""); setSelected(item.id); }}>
+      <SubmissionRecords>{shown.map(item => <button ref={selected === item.id ? openedRow : undefined} className={`submission-record ${selected === item.id ? "selected" : ""}`} type="button" disabled={busy} key={item.id} onClick={() => { setProblem(""); setSelected(item.id); }}>
         <span><strong>{customer(item)}</strong><small>{item.message ? item.message.slice(0, 120) : t(...HELP_KIND[item.kind])}</small><small>{time(item.created_at)}</small></span>
         <span className="status-badge">{t(...HELP_STATUS[item.status])}</span>
-      </button>)}</div>
+      </button>)}</SubmissionRecords>
       {!shown.length && !problem && <p className="admin-empty">{status ? t("No requests with this status.", "Không có yêu cầu nào ở trạng thái này.") : t("Requests from Connect will appear here.", "Yêu cầu từ Connect sẽ xuất hiện tại đây.")}</p>}
     </>}
     {row && <form className="editor-form submission-review-editor" key={row.id + row.updated_at} onSubmit={save}>
       <div className="submission-review-heading">
-        <h3>{customer(row)}</h3>
+        <h3 ref={heading} tabIndex={-1}>{customer(row)}</h3>
         <p>{row.email && <a href={`mailto:${row.email}`}>{row.email}</a>}{row.email && row.phone && " · "}{row.phone && <a href={`tel:${row.phone.replace(/[^+\d]/g, "")}`}>{row.phone}</a>}</p>
         <strong>{t(...HELP_KIND[row.kind])}</strong>
       </div>

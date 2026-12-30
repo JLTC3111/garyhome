@@ -10,7 +10,7 @@ async function harness(t,{rows=[],demo=false}={}){
  const page=Object.assign(new EventTarget(),{hidden:false,activeElement:null,querySelector:()=>({})});
  set('IS_REACT_ACT_ENVIRONMENT',true);set('document',page);set('window',new EventTarget());
  set('FormData',class{constructor(values){this.get=name=>values[name]??null;}});
- const state={rows,language:'en',reads:0,writes:[],notices:[],failure:null,live:null};
+ const state={rows,language:'en',reads:0,writes:[],notices:[],failure:null,live:null,moves:[]};
  const db={
   from(table){assert.equal(table,'help_requests');const filters=[];let values;
    const q={select:()=>q,order:()=>q,limit:()=>q,update:next=>{values=next;return q;},eq:(...filter)=>{filters.push(filter);return q;},abortSignal:()=>q,
@@ -28,8 +28,10 @@ async function harness(t,{rows=[],demo=false}={}){
   const dep=id=>{if(id==='./site-context')return {useSite:()=>site};if(id==='./select-field')return {SelectField:'select'};if(id==='react-dom')return {createPortal:children=>children};if(id==='./swipe-toast')return {SwipeToast:'swipe-toast'};if(id==='./staff-avatar-image')return {StaffAvatarImage:()=>null};
    if(id.startsWith('.')||id.startsWith('@/')){const base=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(file),id);return load([base,base+'.ts',base+'.tsx'].find(p=>fs.existsSync(p)&&fs.statSync(p).isFile()));}return require(id);};
   vm.runInThisContext('(function(exports,require,module){'+code+'\n})',{filename:file})(m.exports,dep,m);return m.exports;}
+ // Only an opened request and its row are moved to; every other element stays absent, as before.
+ const createNodeMock=({type,props})=>type==='h3'||props.className?.startsWith('submission-record ')?Object.fromEntries(['focus','scrollIntoView'].map(step=>[step,(...given)=>{state.moves.push([type,step,...given]);}])):null;
  let renderer;const settle=async action=>act(async()=>{action?.();await new Promise(resolve=>setTimeout(resolve,5));});
- const show=async(file,name,props={})=>{const Component=load(root+'/components/'+file+'.tsx')[name];await act(async()=>{if(renderer)renderer.update(React.createElement(Component,props));else renderer=TestRenderer.create(React.createElement(Component,props));});await settle();return renderer.root;};
+ const show=async(file,name,props={})=>{const Component=load(root+'/components/'+file+'.tsx')[name];await act(async()=>{if(renderer)renderer.update(React.createElement(Component,props));else renderer=TestRenderer.create(React.createElement(Component,props),{createNodeMock});});await settle();return renderer.root;};
  t.after(async()=>{await act(async()=>renderer?.unmount());for(const[key,descriptor]of kept){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
  const list=()=>renderer.root.findByProps({className:'submission-records'}).findAllByType('button').map(button=>[words(button.findByType('strong')),words(button.findByProps({className:'status-badge'}))]);
  return {state,site,show,settle,list,text:()=>words(renderer.root),get root(){return renderer.root;},form:()=>renderer.root.findAllByType('form')[0],
@@ -39,13 +41,13 @@ async function harness(t,{rows=[],demo=false}={}){
 
 test('requests that still need someone come first, and a filter shows one status',async t=>{
  const h=await harness(t,{rows:[finished,request,reply].map(row=>({...row}))});await h.show('help-requests','HelpRequests');
- assert.deepEqual(h.list(),[['Taylor','New'],['Gary customer','New'],['Older Customer','Done']]);
+ assert.deepEqual(h.list(),[['Taylor','New'],['Anonymous','New'],['Older Customer','Done']]);
  assert.match(h.text(),/I need a home near the lake\./);assert.match(h.text(),/Left feedback and wants a reply/,'said when there is no message');
  const filter=value=>h.settle(()=>h.root.findAllByType('select').find(select=>select.props.onValueChange).props.onValueChange(value));
  await filter('done');assert.deepEqual(h.list(),[['Older Customer','Done']]);
  await filter('in_progress');assert.deepEqual(h.list(),[]);assert.match(h.text(),/No requests with this status/);
  await filter('');h.state.language='vi';await h.settle(()=>h.root.findByProps({className:'text-link'}).props.onClick());
- assert.deepEqual(h.list()[1],['Khách hàng của Gary','Mới']);assert.match(h.text(),/Yêu cầu hỗ trợ/);
+ assert.deepEqual(h.list()[1],['Ẩn danh','Mới']);assert.match(h.text(),/Yêu cầu hỗ trợ/);
 });
 test('a request shows how to reach the customer and saves only the status and the note',async t=>{
  const h=await harness(t,{rows:[{...request},{...reply}]});await h.show('help-requests','HelpRequests');
@@ -57,7 +59,7 @@ test('a request shows how to reach the customer and saves only the status and th
  assert.match(words(h.form()),/No message was left\..*Service: Housing, Jobs\nHelped by: Jamie Example\nRating: 5 \/ 5/s);
  await h.open(0);await h.save({status:'done',staff_note:' Viewing on Friday. '});
  assert.deepEqual(h.state.writes,[{values:{status:'done',staff_note:'Viewing on Friday.'},filters:[['id','r1'],['updated_at',request.updated_at]]}]);
- assert.deepEqual(h.list(),[['Gary customer','New'],['Taylor','Done']]);assert.match(words(h.form()),/Last changed by: The editor/);
+ assert.deepEqual(h.list(),[['Anonymous','New'],['Taylor','Done']]);assert.match(words(h.form()),/Last changed by: The editor/);
  assert.equal(h.state.reads,1,'saving does not read the whole list again');assert.equal(h.state.notices.length,1);
 });
 test('a colleague’s change is not overwritten, and failures are said',async t=>{
@@ -77,8 +79,8 @@ test('a notice opens its own request, also when that request is newer than the l
  const h=await harness(t,{rows:[{...request}]});const first={id:'r1'};await h.show('help-requests','HelpRequests',{open:first});
  assert.match(words(h.form()),/Taylor/);
  h.state.rows.unshift({...reply});await h.show('help-requests','HelpRequests',{open:{id:'r2'}});
- assert.match(words(h.form()),/Gary customer/);assert.equal(h.state.reads,2);
- await h.open(0);await h.show('help-requests','HelpRequests',{open:{id:'r2'}});assert.match(words(h.form()),/Gary customer/);
+ assert.match(words(h.form()),/Anonymous/);assert.equal(h.state.reads,2);
+ await h.open(0);await h.show('help-requests','HelpRequests',{open:{id:'r2'}});assert.match(words(h.form()),/Anonymous/);
 });
 test('staff online see a new help request at once and can open it',async t=>{
  const h=await harness(t),opened=[];
@@ -87,4 +89,22 @@ test('staff online see a new help request at once and can open it',async t=>{
  await arrive('n1','help','help.received');await arrive('n2','help','help.status_changed');await arrive('n3','feedback','feedback.received');
  const [toast,...others]=h.root.findAllByType('swipe-toast');assert.equal(others.length,0);assert.equal(words(toast),'New help request');
  await h.settle(()=>toast.props.action.run());assert.deepEqual(opened,[['help','r1']]);
+});
+
+test('an opened request comes into view, and closing it leads back to its row',async t=>{
+ const shown=[['h3','focus',{preventScroll:true}],['h3','scrollIntoView',{block:'start'}]];
+ const h=await harness(t,{rows:[{...request},{...reply}]});await h.show('help-requests','HelpRequests');assert.deepEqual(h.state.moves,[]);
+ await h.open(1);assert.deepEqual(h.state.moves.splice(0),shown);
+ await h.settle(()=>h.form().findAllByType('button').at(-1).props.onClick());assert.deepEqual(h.state.moves.splice(0),[['button','focus']]);
+ // A notice opens its request before the list is there.
+ await h.show('help-requests','HelpRequests',{open:{id:'r1'}});assert.deepEqual(h.state.moves,shown);
+});
+
+test('a long list grows with the page and shows twenty rows at a time',async t=>{
+ const h=await harness(t,{rows:Array.from({length:45},(_,index)=>({...request,id:'r'+index}))});await h.show('help-requests','HelpRequests');
+ const more=()=>h.root.findAllByProps({className:'button button-outline submission-show-more'})[0];
+ for(const [rows,label] of [[20,'Show more · 25'],[40,'Show more · 5']]){assert.equal(h.list().length,rows);assert.equal(words(more()),label);await h.settle(()=>more().props.onClick());}
+ assert.equal(h.list().length,45);assert.equal(more(),undefined);
+ const box=fs.readFileSync(root+'/app/customer-experience.css','utf8').match(/\.submission-records\{([^}]*)\}/)[1];
+ assert.doesNotMatch(box,/overflow|height/,'a scrollbar of its own would stop the page from scrolling');
 });

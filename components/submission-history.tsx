@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useSite } from "./site-context";
-import { FEEDBACK_KINDS, SUBMISSION_STATUS, feedbackRows, feedbackStatus, type AssistanceReport, type FeedbackSubmission } from "@/lib/submissions";
+import { FEEDBACK_KINDS, SUBMISSION_STATUS, customerStatus, feedbackRows, type AssistanceReport, type FeedbackSubmission } from "@/lib/submissions";
 import { notifyPublicFeedbackChanged } from "@/lib/published-feedback";
 import { listingCode } from "@/lib/rentals";
 
@@ -23,7 +23,7 @@ function History(){
   {failed&&<p className="form-error" role="alert">{t("Couldn’t confirm the latest records. Refresh before trying again.","Chưa thể xác nhận dữ liệu mới nhất. Tải lại trước khi thử lại.")}</p>}
   {loading?<p role="status">{t("Loading your submissions…","Đang tải thông tin đã gửi…")}</p>:<>
    {!feedback.length&&!reports.length&&!failed&&<p className="muted">{t("Submissions sent while signed in will appear here.","Thông tin được gửi khi đăng nhập sẽ xuất hiện tại đây.")}</p>}
-   {feedback.map(row=><article className="submission-history-row" key={row.id}><div><strong>{row.kind==="review"?`${t("Feedback","Phản hồi")} · ${row.rating}/5`:t(...FEEDBACK_KINDS[row.kind])}</strong><p>{row.message}</p><small>{new Date(row.created_at).toLocaleDateString(language==="vi"?"vi-VN":"en-GB")} · {t(...SUBMISSION_STATUS[feedbackStatus(row)])}</small></div><button className="text-link" type="button" disabled={!!busy} onClick={()=>void withdraw(row.id)}>{busy===row.id?t("Removing…","Đang xóa…"):t("Withdraw & remove","Rút lại & xóa")}</button></article>)}
+   {feedback.map(row=><article className="submission-history-row" key={row.id}><div><strong>{row.kind==="review"?`${t("Feedback","Phản hồi")} · ${row.rating}/5`:t(...FEEDBACK_KINDS[row.kind])}</strong><p>{row.message}</p><small>{new Date(row.created_at).toLocaleDateString(language==="vi"?"vi-VN":"en-GB")} · {t(...customerStatus(row))}</small></div><button className="text-link" type="button" disabled={!!busy} onClick={()=>void withdraw(row.id)}>{busy===row.id?t("Removing…","Đang xóa…"):t("Withdraw & remove","Rút lại & xóa")}</button></article>)}
    {reports.map(row=><article className="submission-history-row" key={row.id}><div><strong>{t("Help record","Thông tin hỗ trợ")} · {listingCode((content.feedbackProperties??content.properties).find(p=>p.id===row.property_id)||{id:row.property_code||row.property_id||row.id})}</strong><p>{row.helper_name} · {row.helped_where} · {new Date(row.helped_on+"T00:00:00+07:00").toLocaleDateString(language==="vi"?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})}{row.helped_time?` · ${row.helped_time.slice(0,5)}`:""}</p><small>{t(...SUBMISSION_STATUS[row.status])}</small></div></article>)}
   </>}
  </section>;

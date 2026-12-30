@@ -1,11 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import {createRequire} from 'node:module';import React from 'react';import TestRenderer,{act} from 'react-test-renderer';import ts from 'typescript';import {setTimeout as delay} from 'node:timers/promises';
 const root=path.resolve(import.meta.dirname,'..'),require=createRequire(import.meta.url);
-async function harness(t,compact=true,studio=false,{unavailable=false,stored={}}={}){
- const old=new Map(),browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible'}),network={onLine:true},intervals=new Map();let next=0;
+async function harness(t,compact=true,studio=false,{unavailable=false,cookie=''}={}){
+ const old=new Map(),browser=new EventTarget(),page=Object.assign(new EventTarget(),{visibilityState:'visible',cookie}),network={onLine:true},intervals=new Map();let next=0;
  const set=(key,value)=>{old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});};
  set('IS_REACT_ACT_ENVIRONMENT',true);set('window',browser);set('document',page);set('navigator',network);set('setInterval',(fn,ms)=>{const id=++next;intervals.set(id,{fn,ms});return id;});set('clearInterval',id=>intervals.delete(id));
  const realNow=Date.now;let later=0;t.mock.method(Date,'now',()=>realNow()+later);const wait=minutes=>{later+=minutes*60000;};
- set('localStorage',{getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}});
+ const stored={};set('localStorage',{getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}});
  const state={rows:[],reads:[],subscriptions:[],removed:[],error:false,language:'en'};
  const db={from(table){let fields,limit;const q={select:value=>{fields=value;return q;},order:()=>q,limit:value=>{limit=value;return q;},abortSignal:()=>q,then:(resolve,reject)=>{state.reads.push({table,fields,limit});return Promise.resolve(state.error?{data:null,error:Error('Disconnected')}:{data:state.rows.slice(0,limit),error:null}).then(resolve,reject);}};return q;},channel(name){const entry={name,callback:null,filter:null,active:true};state.subscriptions.push(entry);const c={on(_type,filter,callback){entry.filter=filter;entry.callback=callback;return c;},subscribe(){return c;}};entry.channel=c;return c;},removeChannel(channel){state.removed.push(channel);state.subscriptions.find(entry=>entry.channel===channel).active=false;return Promise.resolve('ok');}};
  const site={publicClient:db,content:{properties:[]},get language(){return state.language;},t:(en,vi)=>state.language==='vi'?vi:en,accountTask:()=>{throw Error('Public reviews must not acquire an auth session');}};
@@ -21,7 +21,7 @@ async function harness(t,compact=true,studio=false,{unavailable=false,stored={}}
    state.publicReads.push(url);
    if(state.ratingsOutage)return Response.json({message:'unavailable'},{status:400});
    const source=url.searchParams.get('source');
-   if(source&&state.beforeUpdate)return Response.json({code:'42703',message:'column feedback_public.source does not exist'},{status:400});
+   if((source||url.searchParams.get('select').includes('representative'))&&state.beforeUpdate)return Response.json({code:'42703',message:'column does not exist'},{status:400});
    const rows=source?state.rows.filter(row=>'eq.'+(row.source??'home')===source):state.rows;
    const ratings=rows.slice(offset,offset+limit).map(({rating})=>({rating}));
    const range=ratings.length?`${offset}-${offset+ratings.length-1}`:'*';
@@ -32,6 +32,7 @@ async function harness(t,compact=true,studio=false,{unavailable=false,stored={}}
  state.readRatings=()=>GET(new Request('https://example.test/api/feedback/ratings'));
  set('fetch',async (url,options)=>{
   if(url==='/api/feedback/ratings')return state.readRatings();
+  if(url==='/api/admin/published-feedback'){(state.cleared??=[]).push([options.method,options.headers.Authorization]);if(state.clearFails)throw new Error('Disconnected');return new Response(null,{status:204});}
   if(url!=='https://connect.garyhome.vn/api/ratings/home')throw new Error('Unexpected network call');
   state.connectReads.push(options);
   return state.housing===null?new Response(null,{status:503}):Response.json(state.housing);
@@ -169,18 +170,37 @@ test('visitors share one copy, so opening the section reads nothing from Supabas
 test('the section reads at once when the page had no reviews to show, or when they changed in this browser',async t=>{
  const opened=async(t,options)=>{const h=await harness(t,true,false,options);await h.settle();return h.state.reads.length;};
  await t.test('unavailable',async t=>{assert.equal(await opened(t,{unavailable:true}),1);});
- for(const [minutes,reads] of [[5,1],[90,0]])await t.test(minutes+' minutes ago',async t=>{
-  const stored={'gary-public-feedback-version':String(Date.now()-minutes*60000)};
-  assert.equal(await opened(t,{stored}),reads);
- });
+ await t.test('changed here',async t=>{assert.equal(await opened(t,{cookie:'gary-language=vi; gary-feedback-changed='+(Date.now()-300000)}),1);});
+ await t.test('other cookies',async t=>{assert.equal(await opened(t,{cookie:'gary-language=vi; not-gary-feedback-changed=1'}),0);});
+});
+test('a review published in Studio shows in an open page of the same browser, although Studio has another address',async t=>{
+ const h=await harness(t),{notifyPublicFeedbackChanged}=h.load(root+'/lib/published-feedback.ts');
+ const show=async state=>{h.page.visibilityState=state;await h.settle(()=>h.page.dispatchEvent(new Event('visibilitychange')));};
+ const publish=address=>{h.browser.location=new URL(address);notifyPublicFeedbackChanged();return h.page.cookie.replace(/=\d{13};/,'=now;');};
+ await show('hidden');h.wait(1);h.state.rows=[review];
+ assert.equal(publish('http://localhost:3000/admin'),'gary-feedback-changed=now; Path=/; Max-Age=3600; SameSite=Lax');
+ assert.equal(publish('https://preview.example/admin'),'gary-feedback-changed=now; Path=/; Max-Age=3600; SameSite=Lax; Secure');
+ assert.equal(publish('https://staff.garyhome.vn/admin'),'gary-feedback-changed=now; Path=/; Max-Age=3600; SameSite=Lax; Secure; Domain=garyhome.vn');
+ assert.equal(h.state.reads.length,0);await show('visible');assert.match(JSON.stringify(h.renderer.toJSON()),/An approved review published/);
+ await show('hidden');await show('visible');assert.equal(h.state.reads.length,1,'and it is read only once');
+});
+test('only staff can clear the stored reviews',async()=>{
+ const cleared=[];let refuse;class StaffRequestError extends Error{constructor(message,status){super(message);this.status=status;}}
+ const stubs={'next/cache':{revalidateTag:(...values)=>cleared.push(values)},'@/lib/page-cache':{PUBLISHED_FEEDBACK_TAG:'published-feedback'},'@/lib/requests':{request:job=>job(new AbortController().signal)},
+  '@/lib/staff-server':{StaffRequestError,staffRequest:async(_request,_signal,access)=>{assert.equal(access,'view','everyone who may publish');if(refuse)throw refuse;}}};
+ const code=ts.transpileModule(fs.readFileSync(root+'/app/api/admin/published-feedback/route.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,m={exports:{}};
+ vm.runInThisContext('(function(exports,require,module){'+code+'\n})')(m.exports,id=>stubs[id],m);
+ const status=async()=>(await m.exports.POST(new Request('https://staff.garyhome.vn/api/admin/published-feedback',{method:'POST'}))).status;
+ assert.equal(await status(),204);assert.deepEqual(cleared,[['published-feedback',{expire:0}]]);
+ refuse=new StaffRequestError('Sign in again.',401);assert.equal(await status(),401);refuse=Error('Disconnected');assert.equal(await status(),503);assert.equal(cleared.length,1);
 });
 test('the shared copy lasts ten minutes, and an older one is replaced before it is shown',async t=>{
  const h=await harness(t),{loadPublicFeedback}=h.load(root+'/lib/published-feedback-server.ts');let minutes=5,asked;
  h.state.rows=[review];h.state.publicReads.length=0;
  // Like Next: an expired copy is still returned, and read again in the background.
- h.state.cache=async(key,read,seconds)=>{asked=[key,seconds];if(minutes*60>seconds)read().catch(()=>{});return {readAt:Date.now()-minutes*60000,reviews:[{rating:1}]};};
+ h.state.cache=async(key,read,seconds,tag)=>{asked=[key,seconds,tag];if(minutes*60>seconds)read().catch(()=>{});return {readAt:Date.now()-minutes*60000,reviews:[{rating:1}]};};
  assert.deepEqual(await loadPublicFeedback(6),{reviews:[{rating:1}],unavailable:false});
- assert.deepEqual(asked,[['feedback-copy','6'],600]);assert.equal(h.state.publicReads.length,0);
+ assert.deepEqual(asked,[['feedback-copy','6'],600,'published-feedback']);assert.equal(h.state.publicReads.length,0);
  minutes=180;assert.deepEqual(await loadPublicFeedback(6),{reviews:[{rating:5}],unavailable:false});assert.equal(h.state.publicReads.length,1,'one read serves the cache and the visitor');
  h.state.ratingsOutage=true;assert.deepEqual(await loadPublicFeedback(6),{reviews:[],unavailable:true});
 });
@@ -188,32 +208,44 @@ test('the shared copy lasts ten minutes, and an older one is replaced before it 
 test('a published Connect review shows its name or a stand-in, and its stars count once',async t=>{
  const h=await harness(t),names=()=>h.renderer.root.findAllByProps({className:'feedback-review'}).map(card=>card.findByType('header').findByType('strong').children.join(''));
  h.state.housing={count:3,totalStars:12};
- h.state.rows=[review,{...review,id:'c1',source:'connect',name:'Taylor',rating:4},{...review,id:'c2',source:'connect',name:'',rating:4}];
+ h.state.rows=[review,{...review,id:'c1',source:'connect',name:'Taylor',representative:'',rating:4},{...review,id:'c2',source:'connect',name:'',representative:'Jamie Example',rating:4}];
  await h.settle(h.emit);await h.settle();
- assert.deepEqual(names(),['Approved Customer','Taylor','Gary customer']);
+ assert.deepEqual(names(),['Approved Customer','Taylor','Anonymous']);
+ const helpers=()=>h.renderer.root.findAllByProps({className:'feedback-review-byline'}).map(byline=>byline.findAllByType('span').map(line=>line.children.join('')).join());
+ assert.deepEqual(helpers(),['','','Helped by Jamie Example']);
  assert.match(summaryText(h),/4\.25 \/ 5/);assert.match(summaryText(h),/4 ratings/);
- h.state.language='vi';await h.settle(h.emit);assert.equal(names()[2],'Khách hàng của Gary');
+ h.state.language='vi';await h.settle(h.emit);assert.equal(names()[2],'Ẩn danh');assert.equal(helpers()[2],'Người hỗ trợ: Jamie Example');
  // The website can go live before the database update.
  h.state.beforeUpdate=true;h.state.rows=[review];
  assert.deepEqual(await (await h.state.readRatings()).json(),{published:{count:1,totalStars:5},housing:{count:3,totalStars:12}});
 });
 
+test('reviews still show when the database cannot say yet who helped',async t=>{
+ const h=await harness(t),{loadPublicFeedback}=h.load(root+'/lib/published-feedback-server.ts');
+ h.state.publicReads.length=0;h.state.beforeUpdate=true;h.state.rows=[{rating:5}];
+ assert.deepEqual(await loadPublicFeedback(6),{reviews:[{rating:5}],unavailable:false});
+ assert.deepEqual(h.state.publicReads.map(url=>url.searchParams.get('select')),['id,name,rating,message,property_id,staff_reply,published_at,representative','id,name,rating,message,property_id,staff_reply,published_at']);
+ h.state.publicReads.length=0;h.state.beforeUpdate=false;await loadPublicFeedback(6);assert.equal(h.state.publicReads.length,1,'one read once it does');
+});
 test('staff decide about Connect reviews, while Gary Home reviews still need permission',async t=>{
  const row={kind:'review',rating:4,property_id:null,publish_consent:false,status:'pending',created_at:'2026-12-30T03:00:00Z'},saved=[];
  const rows=[{...row,id:'named',source:'connect',representative:'Jamie Example',name:'Taylor',email:'taylor@example.invalid',message:'Very kind.'},
   {...row,id:'unnamed',source:'connect',representative:'',name:'',email:'',message:'Ok!'},
   // As a database without the update returns it.
   {...row,id:'home',name:'Home Customer',email:'home@example.invalid',message:'A private review.'}];
- const db={from:table=>{const q={select:()=>q,order:()=>q,limit:()=>q,abortSignal:async()=>({data:table==='feedback_submissions'?rows:[],error:null})};return q;},
+ const db={auth:{getSession:async()=>({data:{session:{access_token:'staff-token'}}})},from:table=>{const q={select:()=>q,order:()=>q,limit:()=>q,abortSignal:async()=>({data:table==='feedback_submissions'?rows:[],error:null})};return q;},
   rpc:(name,values)=>({abortSignal:async()=>{saved.push([name,values]);return {error:null};}})};
  const h=await harness(t,false,{editorTask:task=>task(db,new AbortController().signal)});
  const words=node=>typeof node==='string'?node:(node.children??[]).map(words).join(''),list=()=>h.renderer.root.findByProps({className:'submission-records'}).findAllByType('button');
- assert.deepEqual(list().map(button=>words(button).replace(/ · \d\d\/.*/,'')),['TaylorFrom Connect · Jamie Example','Gary customerFrom Connect','Home CustomerGeneral experience']);
+ assert.deepEqual(list().map(button=>words(button).replace(/ · \d\d\/.*/,'')),['TaylorFrom Connect · Jamie Example','AnonymousFrom Connect','Home CustomerGeneral experience']);
  const form=()=>h.renderer.root.findByType('form'),open=async index=>{await h.settle(()=>list()[index].props.onClick());return {text:words(form()),approve:!form().findByProps({value:'approved'}).props.disabled};};
- const named=await open(0);assert.ok(named.approve);assert.match(named.text,/taylor@example\.invalid.*From Connect.*Helped by: Jamie Example\nConnect does not ask customers/s);
- const unnamed=await open(1);assert.ok(unnamed.approve);assert.match(unnamed.text,/^Gary customerNo email address was left\./);assert.doesNotMatch(unnamed.text,/Helped by|undefined/);
+ const named=await open(0);assert.ok(named.approve);assert.match(named.text,/taylor@example\.invalid.*From Connect.*Helped by: Jamie Example\nVisitors see this name with the published review\.\nConnect does not ask customers/s);
+ const unnamed=await open(1);assert.ok(unnamed.approve);assert.match(unnamed.text,/^AnonymousNo email address was left\./);assert.doesNotMatch(unnamed.text,/Helped by|undefined/);
  const home=await open(2);assert.ok(!home.approve);assert.match(home.text,/permission not given/);assert.doesNotMatch(home.text,/Connect/);
  await open(0);h.set('FormData',class{constructor(values){this.get=name=>values[name]??null;}});
  await h.settle(()=>form().props.onSubmit({preventDefault(){},currentTarget:{decision:'approved',reply:'Thank you!'}}));
  assert.deepEqual(saved,[['moderate_feedback',{submission_id:'named',decision:'approved',reply:'Thank you!'}]]);
+ assert.deepEqual(h.state.cleared,[['POST','Bearer staff-token']],'visitors get the new list');
+ h.state.clearFails=true;await open(1);await h.settle(()=>form().props.onSubmit({preventDefault(){},currentTarget:{decision:'declined',reply:''}}));
+ assert.equal(saved.length,2);assert.equal(h.state.cleared.length,2);assert.equal(h.renderer.root.findAllByProps({role:'alert'}).length,0,'the decision is saved either way');
 });

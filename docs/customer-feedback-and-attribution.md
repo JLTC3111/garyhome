@@ -5,9 +5,10 @@ The Feedback navigation link opens `/feedback`. The Team Activities link has bee
 ## Customer feedback
 
 - Guests and signed-in customers can submit a name, email, 1–5 rating, message and optional property reference.
-- Every submission starts as **Awaiting moderation**. Publication requires the customer's separate optional permission and approval by a staff editor, manager, admin or owner. Reviews from Connect need only the approval.
+- Every submission starts as **New** in Studio and becomes **Published** or **Not approved**. Publication requires the customer's separate optional permission and approval by a staff editor, manager, admin or owner. Reviews from Connect need only the approval.
+- Owners and admins can delete a submission. It is gone for good, and so is its published review. Other staff cannot, because reviews name the staff who helped.
 - In **Studio → Customer feedback**, select a submission, optionally add a public Gary Home reply, choose a decision and save.
-- Public reviews contain only the submitted name, rating, message, optional property, staff reply and publication date. Email and account IDs are not in the public table.
+- Public reviews contain only the submitted name, rating, message, optional property, staff reply and publication date. A review from Connect also names who helped the customer. Email and account IDs are not in the public table.
 - Signed-in customers can review or withdraw their own feedback in **Customer Portal → Feedback & help** or at the bottom of `/feedback`. Withdrawal also deletes the published copy. Guest submissions do not attach to a future account by matching email; correction/deletion requests go through the team.
 - No sample reviews or ratings are seeded. The public review list is empty until real submissions are approved.
 
@@ -16,10 +17,13 @@ The Feedback navigation link opens `/feedback`. The Team Activities link has bee
 Written Housing feedback sent on Customer Connect arrives in **Studio → Customer feedback**, marked "From Connect". Both sites use the same database, so a trigger in Connect copies it there: name, stars, comment, the representative, and the email if the customer gave one. Phone numbers and feedback on other services stay in Connect. Requests for help have their own page, described below.
 
 - Connect does not ask for permission to publish. Staff read each comment and decide. Reviews sent on Gary Home still need the customer's permission.
-- A comment without a name is shown as "Gary customer".
-- The copied row is separate. Declining it here does not change the stars Connect counts.
+- A comment without a name is shown as "Anonymous". Connect asks for a name when someone writes a comment about Housing.
+- The published review says "Helped by" and the name the customer wrote. Staff cannot change that name.
+- The copied row is separate. Declining or deleting it here does not change the stars Connect counts.
 
 Migration: `supabase/migrations/20261230140000_home_connect_reviews.sql`, then Connect's `20261230150000_customer_connect_home_reviews.sql`. The website also works before they are applied; comments from Connect then simply do not arrive.
+
+`supabase/migrations/20261230190000_home_review_helpers_and_deletion.sql` adds who helped to the public reviews, including those already published, and lets only owners and admins delete feedback. Until it is applied, reviews appear without that name.
 
 ### Help requests
 
@@ -35,7 +39,11 @@ Migration: `supabase/migrations/20261230160000_home_help_requests.sql`, then Con
 
 ### Traffic
 
-Visitors share one copy of the published reviews, read again at most every 10 minutes (`SHARED_FEEDBACK_SECONDS`). Netlify and the browser keep the page itself for a few minutes more (`lib/page-cache.ts`), so a new review reaches every visitor within about 15 minutes. A browser reads Supabase itself only when a review is published or removed while the section is open, after 10 minutes on the page, or for an hour in the browser where staff made the change.
+Visitors share one copy of the published reviews, read again at most every 10 minutes (`SHARED_FEEDBACK_SECONDS`). Netlify and the browser keep the page itself for a few minutes more (`lib/page-cache.ts`).
+
+When staff publish or remove a review, Studio calls `POST /api/admin/published-feedback`. It clears every stored copy marked `published-feedback`, on Netlify too, so the next visitor gets the new list. If that call fails, the copies run out by themselves within about 15 minutes.
+
+A browser reads Supabase itself only when a review is published or removed while the section is open, after 10 minutes on the page, or for an hour in the browser where staff made the change. Studio and the public pages have different addresses, so that browser remembers the change in a cookie for `garyhome.vn`.
 
 ### Bugs and ideas
 
@@ -43,7 +51,7 @@ The feedback widget has three tabs: **Review** (the form above), **Bugs** and **
 
 - Bugs and Ideas ask for a message and consent. The email address is optional, and there is no name or star rating.
 - The page's path is attached, without its query or hash because those can hold a private link. A bug report also includes the browser and window size.
-- They arrive in **Studio → Customer feedback**, where staff can filter by type and mark each one as handled. They are never published and do not count towards the rating.
+- They arrive in **Studio → Customer feedback**, where staff can filter by type. They stay **New** until an owner or admin deletes them. They are never published and do not count towards the rating.
 - Signed-in customers see them in **Customer Portal → Feedback & help** and can withdraw them.
 
 Migration: `supabase/migrations/20261225120000_home_feedback_bugs_and_ideas.sql`. Apply it before releasing the widget. Until then Studio and customer accounts keep working, and sending a bug or an idea says the form is temporarily unavailable.

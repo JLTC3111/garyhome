@@ -7,7 +7,8 @@ import {publicRoutes,reach,read,root} from './helpers/source-files.mjs';
 
 // Reads every stylesheet and the markup it styles, so new pages are checked without being listed here.
 // When a test below fails, use a theme token such as var(--home-surface), or add the class to the dark rules
-// in app/public-theme.css (site) or app/studio-theme.css (Studio).
+// in app/public-theme.css (site) or app/studio-theme.css (Studio). For the light theme, use var(--muted), var(--olive) or
+// var(--orange-text) for small text, and var(--home-input-border) for the edge of a field.
 
 /** Rules that are right as they are, with the reason. */
 const INTENDED={
@@ -26,6 +27,9 @@ const INTENDED={
  '.top-strip-actions>.top-strip-phone':'the phone number has moved to the header band',
  '.admin-sidebar > nav button':'the menu there now has its own colours, under .branched-menu',
 };
+
+/** These colour an icon, which needs 3:1. */
+const ICONS=['.save-button.is-saved','.feedback-rating label'];
 
 const at=file=>path.join(root,file),SITE='--home-background --home-surface --home-elevated'.split(' ');
 // Studio shows its listing preview in the public palette, and takes only the logo from the site shell. Customers never open the guide editor.
@@ -144,21 +148,22 @@ function styled(subject,area){
 }
 /** The rules that set a property, filed under a class or tag that an element must have. */
 const filed=Object.fromEntries(['background','border','color'].map(property=>[property,Map.groupBy(rules.filter(rule=>rule.values[property]!==undefined).flatMap(rule=>[...new Set(rule.subjects.map(subject=>subject.classes.length?'.'+subject.classes[0]:subject.tag))].map(key=>({key,rule}))),entry=>entry.key)]));
-/** Whether a dark or later rule sets this property for the element instead. */
-const replaced=(rule,property,element,conditions,area,suits)=>[...[...element.classes].map(name=>'.'+name),element.tag].some(key=>filed[property].get(key)?.some(({rule:other})=>(!other.area||other.area===area)&&(other.dark||other.order>rule.order&&suits(other.values[property]))
+/** Whether a later rule, or at night a dark one, sets this property for the element instead. */
+const replaced=(rule,property,element,conditions,area,suits,night=true)=>[...[...element.classes].map(name=>'.'+name),element.tag].some(key=>filed[property].get(key)?.some(({rule:other})=>(!other.area||other.area===area)&&(other.dark?night:other.order>rule.order&&suits(other.values[property]))
  &&other.subjects.some(subject=>subject.conditions.every(condition=>conditions.includes(condition))&&matches(subject,element,other.dark?false:undefined))));
 /** Whether two selectors ask for the same element, in the same state. */
 const same=(subject,target)=>subject.classes.length>0&&fits(subject,{tag:target.tag,classes:new Set(target.classes)})&&subject.conditions.every(condition=>target.conditions.includes(condition));
 
 const tokensOf=list=>Object.assign({},...list.map(rule=>Object.fromEntries(Object.entries(rule.values).filter(([name])=>name.startsWith('--')))));
-/** What the theme tokens mean in dark mode, for each part of the site. */
-const tokens=Object.fromEntries(Object.keys(areas).map(area=>{
- const page=rules.filter(rule=>(!rule.area||rule.area===area)&&steps(rule.selector).length===1&&/^(?:html|:root)/.test(rule.selector)),rank=rule=>rule.dark?2:rule.area?1:0;
+/** What the theme tokens mean in the dark or the light theme, for each part of the site. */
+const tokensOn=night=>Object.fromEntries(Object.keys(areas).map(area=>{
+ const page=rules.filter(rule=>(night||!rule.dark)&&(!rule.area||rule.area===area)&&steps(rule.selector).length===1&&/^(?:html|:root)/.test(rule.selector)),rank=rule=>rule.dark?2:rule.area?1:0;
  return [area,tokensOf(page.toSorted((a,b)=>rank(a)-rank(b)||a.order-b.order))];
 }));
-/** Put the dark colours in place of theme tokens, and work out mixed colours. */
-function resolve(value='',area,own={}){
- for(let turn=0;turn<20&&value.includes('var(');turn++)value=value.replace(/var\((--[\w-]+)(?:,\s*((?:[^()]|\([^()]*\))*))?\)/,(text,name,fallback)=>own[name]??tokens[area][name]??fallback??'unknown');
+const tokens=tokensOn(true),daylight=tokensOn(false);
+/** Put the theme's colours in place of its tokens, and work out mixed colours. */
+function resolve(value='',area,own={},theme=tokens){
+ for(let turn=0;turn<20&&value.includes('var(');turn++)value=value.replace(/var\((--[\w-]+)(?:,\s*((?:[^()]|\([^()]*\))*))?\)/,(text,name,fallback)=>own[name]??theme[area][name]??fallback??'unknown');
  for(const mix=/color-mix\(in srgb,((?:[^()]|\([^()]*\))*)\)/;mix.test(value);)value=value.replace(mix,(text,parts)=>{
   const [[a,share],[b,rest]]=split(parts,/,/).map(part=>[fixed(part)[0]??[0,0,0,0],/\s([\d.]+)%$/.exec(part)?.[1]/100]),part=share||(rest?1-rest:.5),alpha=a[3]*part+b[3]*(1-part);
   return `rgba(${[0,1,2].map(i=>alpha?(a[i]*a[3]*part+b[i]*b[3]*(1-part))/alpha:0)},${alpha})`;
@@ -180,28 +185,45 @@ test('every fixed light colour or dark text has a dark version',()=>{
  report(problems,'These stay light, or dark on dark, in the dark theme');
 });
 
-test('dark theme text stands out from what is behind it',()=>{
- const problems=new Set(),setsToken=rules.filter(rule=>Object.keys(rule.values).some(name=>name.startsWith('--'))),setsBackground=rules.filter(rule=>rule.dark&&rule.values.background);
- for(const rule of rules)for(const area of Object.keys(areas)){
+for(const night of [true,false])test(`${night?'dark':'light'} theme text stands out from what is behind it`,()=>{
+ const theme=night?tokens:daylight,problems=new Set(),setsToken=rules.filter(rule=>(night||!rule.dark)&&Object.keys(rule.values).some(name=>name.startsWith('--'))),setsBackground=rules.filter(rule=>rule.dark===night&&rule.values.background);
+ for(const rule of rules)if(night||!rule.dark)for(const area of Object.keys(areas)){
   const {color,background,'--action-fill':fill,'--action-hover':hover}=rule.values,here=other=>!other.area||other.area===area,used=rule.subjects.filter(subject=>known(subject,area));
   if(!color&&!fill&&!hover||intended(rule)||!here(rule)||!used.length)continue;
   // Tokens may be set on the element itself, by this rule or another one.
   const setting=setsToken.filter(other=>other===rule||here(other)&&other.subjects.some(subject=>used.some(target=>same(subject,target)))),own=tokensOf([...setting.filter(other=>!other.dark),...setting.filter(other=>other.dark)]);
   // Buttons keep their colours in tokens: one pair at rest, and one when pointed at.
   const pairs=[[color,background],[fill&&(own['--action-ink']??'var(--action-on-fill)'),fill],[hover&&(own['--action-hover-ink']??'var(--action-on-fill)'),hover]];
-  if(!rule.dark&&used.every(subject=>styled(subject,area).every(element=>['color','background'].some(property=>replaced(rule,property,element,subject.conditions,area,()=>true)))))pairs.shift();
+  if(!rule.dark&&used.every(subject=>styled(subject,area).every(element=>['color','background'].some(property=>replaced(rule,property,element,subject.conditions,area,()=>true,night)))))pairs.shift();
   for(const [ink,paint] of pairs){
-   const [text]=fixed(resolve(ink,area,own));
+   const [text]=fixed(resolve(ink,area,own,theme));
    if(!text||text[3]<.5)continue;
    // The nearest background: its own, else the closest parent in the selector that has one, else any panel.
    const parents=used.flatMap(subject=>subject.chains.flat()).map(({choices})=>setsBackground.findLast(other=>here(other)&&other.subjects.some(subject=>choices.some(choice=>same(subject,choice))))?.values.background);
-   const grounds=[paint,...parents].map(value=>resolve(value,area,own)),behind=grounds.flatMap(value=>fixed(value).slice(0,1))[0],panels=SITE.map(name=>fixed(tokens[area][name])[0]);
-   if(grounds[0].includes('unknown'))continue;
+   const grounds=[paint,...parents].map(value=>resolve(value,area,own,theme)),behind=grounds.flatMap(value=>fixed(value).slice(0,1)).find(colour=>night||colour[3]>=.5),panels=night?SITE.map(name=>fixed(theme[area][name])[0]):[[255,255,255,1],fixed(theme[area]['--paper'])[0]];
+   // By day, pale text stands on a dark panel, which its own rule may not name.
+   if(grounds[0].includes('unknown')||!night&&!behind&&luminance(text)>.4)continue;
    const least=Math.min(...(behind?panels.map(panel=>over(behind,panel)):panels).map(ground=>contrast(over(text,ground),ground)));
-   if(least<4.5)problems.add(`${area}, ${rule.at}: ${rule.selector} { ${ink} on ${paint??'a panel'} } is ${least.toFixed(1)}:1, and needs 4.5:1`);
+   const needed=ICONS.some(name=>rule.selector.includes(name))?3:4.5;
+   if(least<needed)problems.add(`${area}, ${rule.at}: ${rule.selector} { ${ink} on ${paint??'a panel'} } is ${least.toFixed(1)}:1, and needs ${needed}:1`);
   }
  }
- report(problems,'This text is too faint in the dark theme');
+ report(problems,`This text is too faint in the ${night?'dark':'light'} theme`);
+});
+
+test('the edge of a form field stands out in the light theme',()=>{
+ const problems=new Set(),field=({tag,classes})=>/^(?:input|textarea|select)$/.test(tag??'')||classes.includes('site-select-trigger');
+ for(const rule of rules)if(!rule.dark&&rule.values.border&&!intended(rule))for(const area of Object.keys(areas)){
+  // Only fields that the markup shows, and that no later rule gives another edge.
+  const shown=rule.subjects.filter(subject=>field(subject)&&known(subject,area)).flatMap(subject=>drawn[area].filter(element=>matches(subject,element)).map(element=>({subject,element})));
+  if(rule.area&&rule.area!==area||!shown.length||shown.every(({subject,element})=>replaced(rule,'border',element,subject.conditions,area,()=>true,false)))continue;
+  const [edge]=fixed(resolve(rule.values.border,area,{},daylight)),paper=fixed(daylight[area]['--paper'])[0];
+  // A see-through pale edge belongs to the form on a dark panel.
+  if(!edge||edge[3]===0||edge[3]<1&&luminance(edge)>.4)continue;
+  const least=contrast(over(edge,paper),paper);
+  if(least<3)problems.add(`${area}, ${rule.at}: ${rule.selector} { border: ${rule.values.border} } is ${least.toFixed(1)}:1, and needs 3:1`);
+ }
+ report(problems,'These fields are hard to find in the light theme');
 });
 
 test('no text is smaller than 11px, apart from the second line of the logo',()=>{

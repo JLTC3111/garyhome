@@ -219,6 +219,11 @@
   }
 }
 
+/* On phones the strand hangs where the tabs of the testimonials section would float, so there they keep their place. */
+@media (max-width: 680px) {
+  .rental-site-header:has(> .hero-string-lights) ~ main .activity-switch { position: static; top: auto; }
+}
+
 .rental-site-header[data-lights-cursor="grab"] { cursor: grab; }
 .rental-site-header[data-lights-cursor="grabbing"] { cursor: grabbing; }
 

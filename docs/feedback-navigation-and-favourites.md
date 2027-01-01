@@ -4,7 +4,7 @@ The header has **Apartments → About Us → Feedback**. Feedback is the rightmo
 
 ## Published feedback
 
-Customers submit private feedback with separate permission to publish. Staff approve/publish it in Studio → Customer feedback. The existing `moderate_feedback` transaction creates the sanitized `feedback_public` copy. Homepage **Our activities → Feedback**, the full Activities page and `/feedback` all use that same public source. The homepage shows the six newest reviews. No duplicate entry or manual copy to homepage content is needed.
+Customers submit private feedback with separate permission to publish. Staff approve/publish it in Studio → Customer feedback. The existing `moderate_feedback` transaction creates the sanitized `feedback_public` copy. The homepage **Reviews** tab, the full Activities page and `/feedback` all use that same public source. The homepage shows the six newest reviews. No duplicate entry or manual copy to homepage content is needed.
 
 The public reader uses an anonymous, session-independent Supabase client, never a customer's auth lock or private feedback submissions. It listens for changes to `feedback_public`, refreshes on focus/reconnection and has a 30-second read fallback. Realtime and polling pause while hidden or offline and release listeners/timers on unmount. Moderation and withdrawal also notify other tabs in the same browser without transmitting review content. Declining or withdrawing feedback removes its public copy and refreshes the visible list. Names, ratings, original customer messages, public staff replies and linked public rental IDs may be shown; email, account IDs and private moderation fields are excluded.
 

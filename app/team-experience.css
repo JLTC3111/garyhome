@@ -138,7 +138,7 @@
 .staff-photo-editor small{display:block;font-size:11px;color:var(--muted);margin-top:9px}
 .staff-password-form{margin-top:26px}
 .staff-password-form h3{font-size:18px}
-.staff-password-form input{background:#fff;color:var(--ink);font-size:16px;border:1px solid var(--line);min-height:46px}
+.staff-password-form input{background:#fff;color:var(--ink);font-size:16px;border:1px solid var(--home-input-border);min-height:46px}
 .staff-password-reminder{display:flex;align-items:center;gap:13px;margin-bottom:25px;border:1px solid #e0c7a1;background:#fff5e3;border-radius:9px;padding:12px 10px 12px 18px;font-size:12px;line-height:1.7;color:#705123}
 .staff-password-reminder>svg{flex-shrink:0}
 .staff-password-reminder>.text-link{margin-left:auto;white-space:nowrap;min-height:35px;font-size:12px}

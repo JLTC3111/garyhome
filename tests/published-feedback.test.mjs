@@ -108,6 +108,24 @@ test('the rating summary weights every published review and Housing star beyond 
  assert.match(summaryText(h),/60 lượt đánh giá/);
 });
 
+test('the testimonials section shows the average once, beside its heading, and reads it only when a visitor comes near',async t=>{
+ const h=await harness(t),{PublishedFeedback}=h.load(root+'/components/published-feedback.tsx'),{FeedbackRatingCard}=h.load(root+'/components/feedback-ratings.tsx');
+ h.state.rows=[review];h.state.housing={count:1,totalStars:4};
+ const views=[],show=async element=>{let view;await act(async()=>{view=TestRenderer.create(element,{createNodeMock:()=>({})});await delay(150);});views.push(view);return view;};
+ const list=await show(React.createElement(PublishedFeedback,{compact:true,testimonials:true,initialReviews:[review]}));
+ assert.equal(list.root.findAllByProps({className:'feedback-ratings'}).length,0);assert.equal(list.root.findAllByProps({className:'feedback-review'}).length,1);
+ assert.equal(list.root.findAllByType('h3')[0].props.className,'sr-only');assert.equal(list.root.findAllByProps({className:'muted'}).length,1);
+ const watching=[];h.set('IntersectionObserver',class{constructor(run){this.run=run;watching.push(this);}observe(){}disconnect(){this.closed=true;}});
+ const words=view=>JSON.stringify(view.toJSON()?.children?.flatMap(function all(node){return node?.children?.flatMap(all)??node;}).join('')),near=(from=0)=>act(async()=>{watching.slice(from).forEach(observer=>observer.run([{isIntersecting:true}]));await delay(60);});
+ const before=h.state.publicReads.length,card=await show(React.createElement(FeedbackRatingCard));
+ assert.equal(card.toJSON().props['data-loading'],'');assert.equal(card.toJSON().children,null);assert.equal(h.state.publicReads.length,before);
+ await near();assert.equal(card.toJSON().props['data-loading'],undefined);assert.match(words(card),/4\.5 \/ 5.*Average from 2 ratings/);
+ assert.equal(card.root.findAllByType('span').find(node=>node.props.style).props.style.width,'90%');assert.ok(watching[0].closed);
+ h.state.language='vi';await act(async()=>card.update(React.createElement(FeedbackRatingCard)));assert.match(words(card),/4,5 \/ 5.*Trung bình từ 2 lượt đánh giá/);
+ for(const change of [{rows:[],housing:{count:0,totalStars:0}},{ratingsOutage:true}]){Object.assign(h.state,change);const from=watching.length,empty=await show(React.createElement(FeedbackRatingCard));await near(from);assert.equal(empty.toJSON(),null);}
+ for(const view of views)await act(async()=>view.unmount());
+});
+
 test('Connect-only ratings show without reviews, and outages never appear as zero-star feedback',async t=>{
  const h=await harness(t,false);
  h.state.housing={count:1,totalStars:4};

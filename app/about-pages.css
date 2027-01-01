@@ -4,7 +4,8 @@
 .about-navigation>button[aria-expanded="true"]{color:var(--green)}
 .about-dropdown{position:absolute;top:calc(100% + 14px);right:0;width:280px;background:#fffefb;border:1px solid #d9e1d2;border-radius:16px;padding:10px;box-shadow:0 16px 40px #18332320;z-index:70;animation:about-drop-in 140ms ease-out}
 .about-dropdown>a{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 15px;border-radius:9px;font-size:14px;font-weight:500;line-height:1.6;color:#304b39;min-height:48px}
-.about-dropdown>a:hover,.about-dropdown>a:focus-visible{background:#eaf0e2;color:#1f3d29;outline:none}
+.about-dropdown>a:hover,.about-dropdown>a:focus-visible{background:#eaf0e2;color:#1f3d29}
+.about-dropdown>a:focus-visible{outline-offset:-2px}
 .about-dropdown>a>svg{flex:none;opacity:.7}
 .about-breadcrumb{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12px;line-height:1.8;color:#65765e;margin-bottom:37px}
 .about-breadcrumb a{text-decoration:underline;text-underline-offset:4px}
@@ -14,7 +15,7 @@
 .about-section-hero>img{width:100%;height:440px;object-fit:cover;border-radius:18px 18px 80px 18px}
 .service-directory{display:grid;grid-template-columns:1fr 1fr;gap:34px 52px;margin-top:75px}
 .service-directory>section{--service-icon:26px;--service-icon-gap:12px;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:22px;align-content:start;align-items:start;border-top:1px solid #dce2d4;padding-top:28px}
-.service-number{grid-column:1;grid-row:1;align-self:center;font-size:12px;font-weight:500;line-height:1;color:#849477;flex:none}
+.service-number{grid-column:1;grid-row:1;align-self:center;font-size:12px;font-weight:500;line-height:1;color:var(--olive);flex:none}
 .service-title{grid-column:2;grid-row:1;display:flex;align-items:center;gap:var(--service-icon-gap);min-width:0}
 .service-title>svg{display:block;width:var(--service-icon);height:var(--service-icon);color:#71865d}
 .service-directory>section>p{grid-column:2;grid-row:2;padding-left:calc(var(--service-icon) + var(--service-icon-gap))}
@@ -23,8 +24,8 @@
 .service-directory p{font-size:13px;line-height:1.95;color:#61705a;margin:15px 0 18px}
 .rental-guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 .rental-guide-card{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:29px;background:#f1f3e9;border:1px solid #dee5d6;border-radius:14px;transition:background 150ms ease,border-color 150ms ease}
-.rental-guide-card:hover,.rental-guide-card:focus-visible{background:#e7eddd;border-color:#9cae8a;outline:2px solid transparent}
-.guide-card-top{display:flex;justify-content:space-between;gap:20px;width:100%;font-size:11px;letter-spacing:.1em;color:#627452;margin-bottom:36px}
+.rental-guide-card:hover,.rental-guide-card:focus-visible{background:#e7eddd;border-color:#9cae8a}
+.guide-card-top{display:flex;justify-content:space-between;gap:20px;width:100%;font-size:11px;letter-spacing:.1em;color:var(--muted);margin-bottom:36px}
 .rental-guide-card>svg{color:#7b8e66;margin-bottom:22px}
 .rental-guide-card h2{font-size:29px;line-height:1.2;margin-bottom:15px}
 .rental-guide-card p{font-size:13px;line-height:1.9;color:#5a6c52;margin-bottom:25px}

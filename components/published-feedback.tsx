@@ -6,11 +6,12 @@ import { FeedbackRatingSummary } from "./feedback-ratings";
 import { usePublicFeedback } from "./use-public-feedback";
 import { isPublicRental,listingCode } from "@/lib/rentals";
 import { UNNAMED_CUSTOMER,type PublicFeedback } from "@/lib/submissions";
-export function PublishedFeedback({initialReviews=[],unavailable=false,compact=false}:{initialReviews?:PublicFeedback[];unavailable?:boolean;compact?:boolean}){
+export function PublishedFeedback({initialReviews=[],unavailable=false,compact=false,testimonials=false}:{initialReviews?:PublicFeedback[];unavailable?:boolean;compact?:boolean;testimonials?:boolean}){
  const {t,language,content}=useSite(),{reviews,failed,refresh,ratingsVersion}=usePublicFeedback(initialReviews,unavailable,compact?6:50),Heading=compact?"h3":"h2";
- return <section className={`feedback-reviews ${compact?"homepage-feedback-reviews":""}`} aria-label={t("Published customer feedback","Phản hồi khách hàng đã đăng")}><Heading>{t("From our customers","Phản hồi khách hàng")}</Heading>
-  <FeedbackRatingSummary refreshKey={ratingsVersion}/>
-  <p className="muted">{t("Our team reads written reviews before publishing them.","Đội ngũ của chúng tôi đọc các nhận xét trước khi đăng.")}</p>
+ const checked=<p className="muted">{t("Our team reads written reviews before publishing them.","Đội ngũ của chúng tôi đọc các nhận xét trước khi đăng.")}</p>;
+ // The testimonials section names the tab and shows the average itself, so there the cards come first.
+ return <section className={`feedback-reviews ${testimonials?"testimonial-reviews":""}`} aria-label={t("Published customer feedback","Phản hồi khách hàng đã đăng")}><Heading className={testimonials?"sr-only":undefined}>{t("From our customers","Phản hồi khách hàng")}</Heading>
+  {!testimonials&&<><FeedbackRatingSummary refreshKey={ratingsVersion}/>{checked}</>}
   {failed&&<div className="form-info" role="status"><p>{t("Reviews could not be refreshed. Please try again.","Chưa thể cập nhật đánh giá. Vui lòng thử lại.")}</p><button className="text-link" type="button" onClick={refresh}><RefreshCw size={15}/>{t("Refresh reviews","Tải lại đánh giá")}</button></div>}
   {!reviews.length&&!failed&&<div className="feedback-empty"><MessageSquare size={28}/><Heading>{t("Your voice belongs here.","Chúng tôi mong nghe ý kiến của bạn.")}</Heading><p>{t("Approved customer reviews will appear here.","Đánh giá đã được duyệt sẽ xuất hiện tại đây.")}</p></div>}
   <div className="published-feedback-list">{reviews.map(review=>{
@@ -25,6 +26,7 @@ export function PublishedFeedback({initialReviews=[],unavailable=false,compact=f
       {review.staff_reply&&<div className="feedback-staff-reply"><strong><Reply size={15} aria-hidden="true"/>Gary Home</strong><p>{review.staff_reply}</p></div>}
     </article>;
   })}</div>
+  {testimonials&&checked}
   {compact&&<Link className="text-link" href="/feedback">{t("Read or share feedback","Đọc hoặc gửi phản hồi")}</Link>}
  </section>;
 }

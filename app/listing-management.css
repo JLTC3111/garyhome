@@ -31,7 +31,7 @@
 .listing-date-range{grid-template-columns:1fr}
 .listing-price-range label{display:grid;align-items:stretch;gap:4px;min-height:0;padding:0;font-size:11px;color:var(--muted)}
 .listing-price-range label:hover{background:transparent}
-:is(.listing-price-range,.listing-poster-search) input{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px}
+:is(.listing-price-range,.listing-poster-search) input{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--home-input-border);border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px}
 .listing-column-popover .listing-poster-search{color:var(--muted)}
 .listing-column-popover .listing-poster-search:hover{background:transparent}
 .listing-poster-search svg{flex:none}

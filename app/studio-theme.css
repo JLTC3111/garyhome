@@ -74,6 +74,7 @@ html[data-home-theme="dark"]:not([data-home-public="true"]):has(.admin-shell, .a
   --green: var(--home-accent);
   --olive: var(--home-accent);
   --orange: var(--home-copper);
+  --orange-text: var(--home-copper);
   --line: var(--home-border);
   --border: var(--line);
   --navy: var(--ink);

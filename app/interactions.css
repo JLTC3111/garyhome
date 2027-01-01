@@ -108,7 +108,7 @@
 .faq-item{border-bottom:1px solid var(--line)}
 .faq-item:first-child{border-top:1px solid var(--line)}
 .faq-item h3>button{display:flex;align-items:center;justify-content:space-between;gap:20px;text-align:left;width:100%;padding:23px 2px;font-size:14px;font-weight:500;min-height:66px}
-.faq-item h3>button:hover{color:var(--orange)}
+.faq-item h3>button:hover{color:var(--orange-text)}
 .faq-item h3 svg{color:var(--olive);transition:transform .24s}
 .faq-item.is-open h3 svg{transform:rotate(45deg)}
 .faq-item .motion-disclosure>p{font-size:13px;color:#66735f;padding:0 31px 24px 2px;line-height:1.85}

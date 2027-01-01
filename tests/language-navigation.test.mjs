@@ -62,14 +62,19 @@ async function harness(t,{url='/en/homes',storedLanguage='en',serverLanguage='en
  function Probe(){site=useSite();return React.createElement('span',null,site.t('Find a home','Tìm nhà'));}
  // These server props deliberately stay unchanged as the persistent layout
  // observes new usePathname values, including history back/forward traversal.
- const render=()=>React.createElement(SiteProvider,{initial,initialLanguage:serverLanguage},React.createElement(Probe));
+ // The dev server (vinext) changes the address in an effect around the page, so after the page's own effects.
+ // Next.js, which runs the live site, changes it before them.
+ let arriving;
+ function Router({children}){React.useLayoutEffect(()=>{if(arriving){browser.location=arriving;arriving=undefined;}});return children;}
+ const render=()=>React.createElement(Router,null,React.createElement(SiteProvider,{initial,initialLanguage:serverLanguage},React.createElement(Probe)));
  t.after(async()=>{
   if(renderer)await act(async()=>renderer.unmount());
   for(const [key,descriptor]of originals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
  });
  await act(async()=>{renderer=TestRenderer.create(render());});
- async function navigate(href){
-  browser.location=new URL(href,browser.location);pathname=browser.location.pathname;
+ async function navigate(href,{addressLast=false}={}){
+  const target=new URL(href,browser.location);pathname=target.pathname;
+  if(addressLast)arriving=target;else browser.location=target;
   await act(async()=>renderer.update(render()));
  }
  async function storageLanguage(value){
@@ -133,6 +138,17 @@ test('language switch replaces the listing URL in place and keeps repeated query
  assert.deepEqual(h.navigation[1],{method:'replaceState',href:'/en/homes/can-ho-tay-ho?amenity=Balcony&amenity=Lake+view&currency=VND#availability'});
  assert.equal(h.storage.get('gary-language'),'en');
  assert.deepEqual(h.network,['/api/config']);
+});
+
+test('one click changes the language for good when the address changes after the page, as on the dev server',async t=>{
+ const h=await harness(t,{url:'/en/homes?district=tay-ho#results'});
+ for(const language of ['vi','en','vi']){
+  await act(async()=>h.site.setLanguage(language));assert.equal(h.site.language,language);
+  await h.navigate(h.navigation.at(-1).href,{addressLast:true});
+  assert.equal(h.site.language,language,'the new page keeps the language that was chosen');assert.equal(h.page.documentElement.lang,language);
+  assert.equal(h.browser.location.pathname+h.browser.location.search+h.browser.location.hash,`/${language}/homes?district=tay-ho#results`);
+ }
+ assert.equal(h.navigation.length,3,'each change needs one click');
 });
 
 test('cross-tab language storage updates cannot override an explicit locale URL',async t=>{

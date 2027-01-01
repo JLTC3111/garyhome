@@ -122,7 +122,8 @@ export function SiteProvider({ children, initial, initialLanguage = "en", initia
     return () => { active = false; controller.abort(); clearInterval(timer); window.removeEventListener("online", refreshRate); document.removeEventListener("visibilitychange", returned); };
   }, [initial.exchangeRate]);
   useLayoutEffect(() => {
-    const selected = localizedRoute(window.location.pathname)?.language ?? readLanguagePreference() ?? initialLanguage;
+    // The dev server changes the address bar after this effect, so read the path of the page that is shown.
+    const selected = localizedRoute(pathname ?? window.location.pathname)?.language ?? readLanguagePreference() ?? initialLanguage;
     // Legacy browser-only preferences must settle before paint during hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     updateLanguage(selected);

@@ -20,7 +20,7 @@
 .portal-staff>.button{background:#f4f7f8;border-color:#f4f7f8;color:#1c3342}
 .portal-staff>.button:hover{background:#dce8ed}
 .portal-switcher{display:inline-flex;align-items:stretch;gap:5px;padding:5px;border:1px solid #d9dfd2;background:#f2f3ed;border-radius:10px;width:fit-content;max-width:100%}
-.portal-switcher>a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:43px;padding:10px 17px;font-size:12px;border-radius:6px;color:#6b7662;line-height:1.4}
+.portal-switcher>a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:43px;padding:10px 17px;font-size:12px;border-radius:6px;color:var(--muted);line-height:1.4}
 .portal-switcher>a:hover{background:#e5eadf}
 .portal-switcher>a.portal-switcher-customer.active{background:var(--green);color:white}
 .portal-switcher>a.portal-switcher-staff.active{background:#1c3342;color:white}

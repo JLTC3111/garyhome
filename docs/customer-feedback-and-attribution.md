@@ -1,6 +1,6 @@
 # Feedback and property assistance
 
-The Feedback navigation link opens `/feedback`. The Team Activities link has been removed from the top navigation; supplied customer, feedback and team photos remain available in Our Activities.
+The Feedback navigation link opens `/feedback`. The Team Activities link has been removed from the top navigation; supplied customer, feedback and team photos remain available in the homepage testimonials section and on `/activities`.
 
 ## Customer feedback
 
@@ -58,7 +58,7 @@ Migration: `supabase/migrations/20261225120000_home_feedback_bugs_and_ideas.sql`
 
 ### Rating count and average
 
-The homepage feedback tab, Activities, Feedback and Studio show the same totals. Gary Home counts all its own published reviews, including those beyond the first 6 or 50 cards. Published reviews from Connect are left out there, because Connect already counts their stars. Connect contributes each 1–5 star rating submitted for Housing once, including submissions that also selected another service. Help-only requests are excluded. The average is the sum of all stars divided by the combined count. With no ratings, the average is omitted.
+The testimonials section (homepage and `/activities`), Feedback and Studio show the same totals. In that section the average stands beside the heading and loads when a visitor comes near it. Gary Home counts all its own published reviews, including those beyond the first 6 or 50 cards. Published reviews from Connect are left out there, because Connect already counts their stars. Connect contributes each 1–5 star rating submitted for Housing once, including submissions that also selected another service. Help-only requests are excluded. The average is the sum of all stars divided by the combined count. With no ratings, the average is omitted.
 
 `GET /api/feedback/ratings` reads public Gary Home stars and requests only the count and star total from `https://connect.garyhome.vn/api/ratings/home`. If Connect is unavailable, the summary labels the published-only result. Release the Connect endpoint first so the combined summary is available when Gary Home is released.
 

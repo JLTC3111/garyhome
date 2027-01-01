@@ -264,9 +264,9 @@ test('search fields share light input tokens and keep readable text', () => {
   const value = name => tokenRule.nodes.find(node => node.prop === `--home-input-${name}`)?.value;
   const light = {
     fill: '#f0f3ea',
-    border: '#a9b9a5',
+    border: '#758975',
     'fill-hover': '#ffffff',
-    'border-hover': '#78957e',
+    'border-hover': '#5d7561',
     'fill-focus': '#ffffff',
     'border-focus': '#3f6a4c',
     ink: '#243c31',
@@ -275,6 +275,9 @@ test('search fields share light input tokens and keep readable text', () => {
     'focus-ring': '#3f6a4c'
   };
   for (const [name, hex] of Object.entries(light)) assert.equal(value(name), hex, name);
+  for (const around of ['#ffffff', '#faf9f5', light.fill]) assert.ok(contrast(light.border, around) >= 3, `a field's edge on ${around}`);
+  const [rest, pointed, focused] = ['border', 'border-hover', 'border-focus'].map(name => contrast(light[name], light.fill));
+  assert.ok(rest < pointed && pointed < focused, 'the edge darkens when pointed at, and again in use');
   assert.equal(value('focus-shadow'), 'inset 0 0 0 1px var(--home-input-border-focus)');
   assert.equal(value('ring-focus'), '0 0 0 2px var(--home-input-border-focus)');
   const dark = theme.nodes.find(node => node.selector === 'html:root[data-home-public][data-home-public="true"][data-home-theme][data-home-theme="dark"]');
